@@ -148,31 +148,39 @@ These are not optional. They decide whether people trust the app.
 
 Estimates assume one person working part-time; they are rough.
 
+> **Status (December 2026):** a working web prototype is in [`gem-drive/`](../gem-drive/README.md).
+> It covers Phases 0, 1 and 3 and most of Phase 2, but everything is stored in the
+> browser and runs on a fictional sample city. Still to do: Supabase login and
+> storage (the database schema is written and tested), the processing worker
+> (plate/face blur, server-side trimming), Mux, real maps and street data, and
+> notifications. ✅ = done in the prototype, 🟡 = done in the prototype but needs
+> the real backend.
+
 ### Phase 0: groundwork (done ✅ / 1 week)
 - ✅ HUD overlay prototype (`dashcam-hud/`).
-- Clickable prototype of the main screens with fake data, to test the idea with friends.
+- ✅ Clickable prototype of the main screens with fake data, to test the idea with friends.
 - Pick a name and check the domain and app-store availability.
 
 ### Phase 1: watch (2–3 weeks)
-- Next.js app, Supabase project, login.
-- Gem and drive tables; add 10–20 drives yourself by hand.
-- Feed, drive player with the HUD, gem page, city map.
+- ✅ Next.js app. 🟡 Supabase project and login (schema ready in `gem-drive/supabase/`).
+- ✅ Gem and drive tables; 15 sample gems and 18 sample drives (fictional city).
+- ✅ Feed, drive player with the HUD, gem page, city map.
 - **Goal:** friends can browse and watch drives on their phones.
 
 ### Phase 2: post (3–4 weeks)
-- Upload flow (video + GPX), storage, the processing worker.
-- Start/end route trimming, plate and face blur.
+- 🟡 Upload flow (video + GPX), stored in the browser. Processing worker not built.
+- 🟡 Hiding the start of the route (done in the browser). Plate and face blur not built.
 - Mux / Cloudflare Stream integration; processing status and notifications.
 - **Goal:** someone other than you can post a drive from start to finish.
 
 ### Phase 3: talk (2–3 weeks)
-- Reviews, comments, likes, saves, follows.
-- Moments in the player.
-- Reporting and an admin page.
+- ✅ Reviews, comments, likes, saves, follows.
+- ✅ Moments in the player.
+- ✅ Reporting and an admin page.
 - **Goal:** a small invite-only group (20–50 people) in one city uses it for a month.
 
 ### Phase 4: grow (ongoing)
-- Collections, search, notifications, scout badges.
+- ✅ Collections, search, scout badges. Notifications not built.
 - Share-to-TikTok exports (good free marketing).
 - Street names and speed limits from OpenStreetMap.
 - Mobile app with Expo; App Store and Google Play.
