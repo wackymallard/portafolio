@@ -16,7 +16,16 @@ npm install
 npm run dev
 ```
 
-Then open <http://localhost:3000>. Other commands:
+Then open <http://localhost:3000>.
+
+Optional: to send video viewing analytics to Mux Data, copy `.env.example` to
+`.env.local` and set `NEXT_PUBLIC_MUX_ENV_KEY` to your Mux environment key
+(Mux dashboard → Settings → Environments). It's a public key: it ends up in
+every visitor's browser and can't upload or change anything. Views of drives
+that have a video then show up in Mux Data. Sample drives have no video, so they
+don't report anything.
+
+Other commands:
 
 | Command | What it does |
 | --- | --- |
@@ -51,7 +60,8 @@ You are signed in as "New Scout" (@you), who is also a moderator so you can try 
 | Plate and face blurring | **Not built.** The post page warns about this. It needs a server-side worker |
 | Map | Real map engine (MapLibre), but drawn from the sample city's shapes: no basemap or text labels |
 | "Near me" | Uses the centre of the sample city, not your location |
-| Login, server storage, notifications, video streaming | Not built |
+| Video viewing analytics (Mux Data) | Real, when `NEXT_PUBLIC_MUX_ENV_KEY` is set |
+| Login, server storage, notifications, video streaming (Mux Video) | Not built |
 
 ## How the code is laid out
 

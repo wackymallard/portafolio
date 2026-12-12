@@ -26,12 +26,17 @@ type Props = {
   autoPlay?: boolean;
   /** Override the horizon (0..1) for videos where the camera points up or down. */
   horizon?: number;
+  /** Labels for Mux Data viewing analytics. Only used when a video plays and
+   *  NEXT_PUBLIC_MUX_ENV_KEY is set. */
+  analytics?: { videoId: string; title: string; viewerId?: string };
 };
+
+const MUX_ENV_KEY = process.env.NEXT_PUBLIC_MUX_ENV_KEY;
 
 const NO_LAYERS: Layers = { arrows: false, banner: false, speed: false, info: false, trip: false, minimap: false };
 
 const HudPlayer = forwardRef<PlayerHandle, Props>(function HudPlayer(
-  { track, videoUrl, videoOffset = 0, markers = [], autoPlay = false, horizon = 0.46 }, ref,
+  { track, videoUrl, videoOffset = 0, markers = [], autoPlay = false, horizon = 0.46, analytics }, ref,
 ) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
@@ -42,6 +47,36 @@ const HudPlayer = forwardRef<PlayerHandle, Props>(function HudPlayer(
   const [overlay, setOverlay] = useState(true);
   const [units, setUnits] = useUnits();
   const hasVideo = !!videoUrl;
+
+  // Mux Data: reports views, startup time and stalls of the video to the Mux
+  // dashboard. The environment key is public by design (it ships to every
+  // browser); it can't upload or change anything.
+  const videoId = analytics?.videoId, videoTitle = analytics?.title, viewerId = analytics?.viewerId;
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!MUX_ENV_KEY || !v || !videoUrl || !videoId) return;
+    const initTime = Date.now();
+    let cancelled = false, monitored = false;
+    import('mux-embed').then(({ default: mux }) => {
+      if (cancelled) return;
+      mux.monitor(v, {
+        debug: false,
+        data: {
+          env_key: MUX_ENV_KEY,
+          player_name: 'Gem Drive HUD player',
+          player_init_time: initTime,
+          video_id: videoId,
+          video_title: videoTitle,
+          viewer_user_id: viewerId,
+        },
+      });
+      monitored = true;
+    }).catch(() => { /* analytics must never break playback */ });
+    return () => {
+      cancelled = true;
+      if (monitored) import('mux-embed').then(({ default: mux }) => mux.destroyMonitor(v)).catch(() => {});
+    };
+  }, [videoUrl, videoId, videoTitle, viewerId]);
 
   const t0 = startT(track), t1 = endT(track);
 

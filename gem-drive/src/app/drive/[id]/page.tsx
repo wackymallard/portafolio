@@ -7,7 +7,7 @@ import HudPlayer, { PlayerHandle } from '@/components/HudPlayer';
 import ReportButton from '@/components/ReportButton';
 import ShareButton from '@/components/ShareButton';
 import {
-  addComment, addMoment, commentsForDrive, deleteOwn, driveById, gemById, isFollowing, isLiked, isSaved, likeCount,
+  addComment, addMoment, commentsForDrive, deleteOwn, driveById, gemById, isFollowing, isLiked, isSaved, likeCount, me,
   momentsForDrive, toggleFollow, toggleLike, toggleSave, userById, useDB, verdictSummary,
 } from '@/lib/data/store';
 import { useTrack, useVideoUrl } from '@/lib/data/tracks';
@@ -47,7 +47,8 @@ export default function DrivePage() {
         <div className="stack">
           {ready ? (
             <HudPlayer ref={player} track={track!} videoUrl={videoUrl}
-              videoOffset={drive.source.kind === 'upload' ? drive.source.videoOffset : 0} markers={markers} />
+              videoOffset={drive.source.kind === 'upload' ? drive.source.videoOffset : 0} markers={markers}
+              analytics={{ videoId: drive.id, title: drive.title, viewerId: me(db).id }} />
           ) : (
             <div className="player" style={{ aspectRatio: '16 / 9', display: 'grid', placeItems: 'center' }}>
               <span className="muted">{error ?? 'Loading drive…'}</span>
