@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dash Cam HUD</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>Dash Cam HUD</h1>
+    <p>Speed, location, minimap and turn-by-turn directions drawn over dash cam footage.</p>
+  </header>
+
+  <main>
+    <div class="stage">
+      <canvas id="view" width="1280" height="720"></canvas>
+    </div>
+
+    <section class="controls">
+      <div class="row transport">
+        <button id="play" class="primary" title="Play / pause (space)">Play</button>
+        <input id="seek" type="range" min="0" max="1000" value="0" aria-label="Seek">
+        <span id="time" class="mono">0:00 / 0:00</span>
+        <select id="rate" aria-label="Playback speed">
+          <option value="1">1×</option>
+          <option value="2">2×</option>
+          <option value="4">4×</option>
+        </select>
+      </div>
+
+      <div class="grid">
+        <fieldset>
+          <legend>Source</legend>
+          <button id="useSample">Use sample drive</button>
+          <label class="file">Load video…<input id="videoFile" type="file" accept="video/*"></label>
+          <label class="file">Load GPX…<input id="gpxFile" type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml"></label>
+          <button id="downloadGpx">Download sample GPX</button>
+          <label>GPS offset (s)
+            <input id="offset" type="number" step="0.5" value="0" title="Shift the GPS track against the video to line them up">
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Overlay</legend>
+          <label><input type="checkbox" data-layer="arrows" checked> Road arrows</label>
+          <label><input type="checkbox" data-layer="banner" checked> Next turn</label>
+          <label><input type="checkbox" data-layer="speed" checked> Speed</label>
+          <label><input type="checkbox" data-layer="info" checked> Location</label>
+          <label><input type="checkbox" data-layer="trip" checked> Trip / ETA</label>
+          <label><input type="checkbox" data-layer="minimap" checked> Minimap</label>
+          <label>Units
+            <select id="units">
+              <option value="metric">km/h, km</option>
+              <option value="imperial">mph, mi</option>
+            </select>
+          </label>
+          <label>Horizon
+            <input id="horizon" type="range" min="0.30" max="0.65" step="0.005" value="0.46" title="Move this to where the horizon is in your video so the road arrows sit on the road">
+          </label>
+        </fieldset>
+
+        <fieldset>
+          <legend>Export</legend>
+          <button id="record">Record WebM</button>
+          <p class="hint">Plays from the current position and saves the overlaid video when it ends or you press Stop.</p>
+        </fieldset>
+      </div>
+
+      <p id="status" class="status"></p>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
