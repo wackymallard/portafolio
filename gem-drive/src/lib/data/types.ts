@@ -44,7 +44,14 @@ export type Gem = {
 
 export type DriveSource =
   | { kind: 'sample'; from: NodeId; driverFactor: number; startHour: number }
-  | { kind: 'upload'; trackKey: string; videoKey: string | null; videoOffset: number; videoStart: number; videoEnd: number };
+  | {
+      kind: 'upload'; trackKey: string;
+      /** Video kept in this browser (IndexedDB), when Mux isn't configured. */
+      videoKey: string | null;
+      /** Video hosted on Mux with signed playback, already trimmed. */
+      mux?: { assetId: string; playbackId: string };
+      videoOffset: number; videoStart: number; videoEnd: number;
+    };
 
 export type Drive = {
   id: string;

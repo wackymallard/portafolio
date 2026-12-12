@@ -48,6 +48,23 @@ const HudPlayer = forwardRef<PlayerHandle, Props>(function HudPlayer(
   const [units, setUnits] = useUnits();
   const hasVideo = !!videoUrl;
 
+  // Mux streams are HLS. Safari plays them natively; elsewhere hls.js feeds
+  // the stream to the video element.
+  const isHls = !!videoUrl && /\.m3u8(\?|$)/.test(videoUrl);
+  useEffect(() => {
+    const v = videoRef.current;
+    if (!isHls || !v || !videoUrl) return;
+    if (v.canPlayType('application/vnd.apple.mpegurl')) { v.src = videoUrl; return; }
+    let hls: import('hls.js').default | null = null, cancelled = false;
+    import('hls.js').then(({ default: Hls }) => {
+      if (cancelled || !Hls.isSupported()) return;
+      hls = new Hls();
+      hls.loadSource(videoUrl);
+      hls.attachMedia(v);
+    });
+    return () => { cancelled = true; hls?.destroy(); };
+  }, [isHls, videoUrl]);
+
   // Mux Data: reports views, startup time and stalls of the video to the Mux
   // dashboard. The environment key is public by design (it ships to every
   // browser); it can't upload or change anything.
@@ -157,7 +174,8 @@ const HudPlayer = forwardRef<PlayerHandle, Props>(function HudPlayer(
   return (
     <div className="player">
       <canvas ref={canvasRef} width={HUD_W} height={HUD_H} onClick={() => play(!playingRef.current)} />
-      {hasVideo && <video ref={videoRef} src={videoUrl!} playsInline preload="auto" onLoadedMetadata={onVideoReady} style={{ display: 'none' }} />}
+      {hasVideo && <video ref={videoRef} src={isHls ? undefined : videoUrl!} crossOrigin={isHls ? 'anonymous' : undefined}
+        playsInline preload="auto" onLoadedMetadata={onVideoReady} style={{ display: 'none' }} />}
       <div className="controls">
         <button className="btn small" onClick={() => play(!playing)} aria-label={playing ? 'Pause' : 'Play'} style={{ minWidth: 64 }}>
           {playing ? '❚❚ Pause' : '▶ Play'}

@@ -231,7 +231,10 @@ export function createGem(input: { name: string; category: Category; description
 
 /** Publish a drive: the track and video go to blob storage, the rest to the table. */
 export async function publishDrive(input: {
-  gemId: string; title: string; description: string; track: Track; video: Blob | null;
+  gemId: string; title: string; description: string; track: Track;
+  /** Kept in this browser. Leave null when the video went to Mux. */
+  video: Blob | null;
+  mux?: { assetId: string; playbackId: string };
   videoOffset: number; hiddenStart: number; thumbnail?: string;
 }): Promise<string> {
   const id = newId('d');
@@ -244,7 +247,7 @@ export async function publishDrive(input: {
     d.drives.push({
       id, gemId: input.gemId, userId: d.meId, title: input.title.trim(), description: input.description.trim(),
       source: {
-        kind: 'upload', trackKey, videoKey, videoOffset: input.videoOffset,
+        kind: 'upload', trackKey, videoKey, ...(input.mux ? { mux: input.mux } : {}), videoOffset: input.videoOffset,
         videoStart: S[0].t - input.videoOffset, videoEnd: S[S.length - 1].t - input.videoOffset,
       },
       duration: S[S.length - 1].t - S[0].t, distance: input.track.length, hiddenStart: input.hiddenStart,

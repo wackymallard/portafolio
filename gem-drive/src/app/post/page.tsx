@@ -1,10 +1,11 @@
 'use client';
 // Post a drive in four steps: files -> privacy -> destination -> details.
-// In production, "Publish" uploads the files and a server worker does the
-// cutting, blurring and encoding; here the privacy cut is applied to the GPS
-// track and to playback in the browser.
+// The privacy cut is applied to the GPS track here. When the server has Mux
+// keys, the video is uploaded to Mux and the same part is cut from it there
+// (signed playback only; the uncut upload is deleted). Without Mux keys the
+// video stays in this browser. Plate and face blurring is not built yet.
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import CityMap from '@/components/CityMap';
 import HudPlayer from '@/components/HudPlayer';
@@ -16,6 +17,12 @@ import { createGem, liveGems, publishDrive, useDB } from '@/lib/data/store';
 import { trackCoords } from '@/lib/data/tracks';
 import { CATEGORIES, type Category, type Gem } from '@/lib/data/types';
 import { clockTime, distance, useUnits } from '@/lib/format';
+import { type MuxProgress, muxUploadsEnabled, uploadToMux } from '@/lib/mux/client';
+
+const MUX_STAGE: Record<MuxProgress['stage'], string> = {
+  uploading: 'Uploading video', processing: 'Mux is processing the video',
+  trimming: 'Cutting the hidden start from the video', ready: 'Video ready',
+};
 
 type Step = 1 | 2 | 3 | 4;
 const STEP_NAMES = ['Files', 'Privacy', 'Destination', 'Details'];
@@ -72,6 +79,11 @@ export default function PostPage() {
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
+  const [muxOn, setMuxOn] = useState(false);
+  const [muxProgress, setMuxProgress] = useState<MuxProgress | null>(null);
+  // Mux upload done but publishing failed later: don't upload again on retry.
+  const [muxDone, setMuxDone] = useState<{ key: string; mux: { assetId: string; playbackId: string }; offset: number } | null>(null);
+  useEffect(() => { muxUploadsEnabled().then(setMuxOn); }, []);
 
   // Gems near the end of the drive, closest first.
   const endLL = useMemo(() => {
@@ -132,6 +144,24 @@ export default function PostPage() {
     if (!published) return;
     setBusy(true);
     try {
+      // Video first, so a failed upload doesn't leave a new gem behind.
+      let mux: { assetId: string; playbackId: string } | undefined;
+      let videoOffset = videoUrl ? offset : 0;
+      if (muxOn && video) {
+        const S = published.track.samples;
+        // Track time = video time + offset; keep the video for the published part only.
+        const keep = { start: S[0].t - offset, end: S[S.length - 1].t - offset };
+        const key = `${video.name}:${video.size}:${keep.start}:${keep.end}`;
+        let done = muxDone?.key === key ? muxDone : null;
+        if (!done) {
+          const v = await uploadToMux(video, keep, setMuxProgress);
+          done = { key, mux: { assetId: v.assetId, playbackId: v.playbackId }, offset: offset + v.clipStart };
+          setMuxDone(done);
+        }
+        // The trimmed video starts clipStart seconds into the original.
+        mux = done.mux;
+        videoOffset = done.offset;
+      }
       let gemId = chosenGem?.id;
       let destName = chosenGem?.name ?? newGem.name;
       if (!gemId) {
@@ -151,12 +181,13 @@ export default function PostPage() {
       const finalTrack = { ...published.track, name: title, destination: destName };
       const thumbnail = await makeThumbnail(finalTrack, videoUrl, offset);
       const id = await publishDrive({
-        gemId, title, description, track: finalTrack, video, videoOffset: videoUrl ? offset : 0,
+        gemId, title, description, track: finalTrack, video: mux ? null : video, mux, videoOffset,
         hiddenStart: Math.round(published.hidden), thumbnail,
       });
       router.push(`/drive/${id}`);
     } catch (e) {
       setError(`Could not publish: ${(e as Error).message}`);
+      setMuxProgress(null);
       setBusy(false);
     }
   };
@@ -274,7 +305,16 @@ export default function PostPage() {
             <span className="muted">Destination: {chosenGem?.name ?? newGem.name}</span>
             <span className="muted">Published drive: {distance(published.track.length, units)}, {clockTime(endT(published.track) - startT(published.track))}, first {distance(published.hidden, units)} hidden</span>
             <span className="muted">{video ? `Video: ${video.name}` : 'No video: shown as a drawn road scene'}</span>
+            {video && <span className="muted">{muxOn
+              ? 'The video is uploaded to Mux privately; the hidden start is cut from it there and the uncut upload is deleted.'
+              : 'The video stays in this browser.'}</span>}
           </div>
+          {muxProgress && (
+            <div className="card small" role="status">
+              {MUX_STAGE[muxProgress.stage]}{muxProgress.percent != null && muxProgress.stage === 'uploading' ? ` ${muxProgress.percent}%` : muxProgress.stage === 'ready' ? '' : '…'}
+              {muxProgress.stage !== 'ready' && <span className="muted"> Keep this page open.</span>}
+            </div>
+          )}
           {finalPreview && <HudPlayer track={finalPreview} videoUrl={videoUrl} videoOffset={offset} />}
         </section>
       )}
@@ -285,7 +325,9 @@ export default function PostPage() {
           ? <button className="btn primary" disabled={!canNext[step]} onClick={() => setStep((step + 1) as Step)}>Next →</button>
           : <button className="btn primary" disabled={!canNext[4] || busy} onClick={publish}>{busy ? 'Publishing…' : 'Publish drive'}</button>}
       </div>
-      {step === 1 && <p className="tiny muted">In this prototype your files stay in this browser; nothing is uploaded.</p>}
+      {step === 1 && <p className="tiny muted">{muxOn
+        ? 'Your GPS file stays in this browser. The video is uploaded to Mux when you publish.'
+        : 'In this prototype your files stay in this browser; nothing is uploaded.'}</p>}
     </main>
   );
 }

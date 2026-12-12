@@ -25,6 +25,22 @@ every visitor's browser and can't upload or change anything. Views of drives
 that have a video then show up in Mux Data. Sample drives have no video, so they
 don't report anything.
 
+Optional: to host videos on **Mux Video**, set the four `MUX_` variables
+described in `.env.example` (an access token and a signing key). They are
+secret and only used on the server. With them set, posting a drive:
+
+1. uploads the video from the browser straight to Mux, with signed (private)
+   playback only;
+2. once Mux has processed it, makes a clip without the hidden start of the
+   route and **deletes the uncut upload**, which may show where the driver lives;
+3. plays the clip in the drive player through a link the server signs, valid
+   for 6 hours.
+
+**Don't set the Mux keys on a public deployment yet.** There's no login, so
+anyone who can open the site could upload to your Mux account, and the
+playback route signs links for any drive. Both need a login check first.
+Without the keys, videos stay in the browser as before.
+
 Other commands:
 
 | Command | What it does |
@@ -61,7 +77,8 @@ You are signed in as "New Scout" (@you), who is also a moderator so you can try 
 | Map | Real map engine (MapLibre), but drawn from the sample city's shapes: no basemap or text labels |
 | "Near me" | Uses the centre of the sample city, not your location |
 | Video viewing analytics (Mux Data) | Real, when `NEXT_PUBLIC_MUX_ENV_KEY` is set |
-| Login, server storage, notifications, video streaming (Mux Video) | Not built |
+| Video hosting and the privacy cut on Mux | Real, when the `MUX_` keys are set. Tested against a fake Mux server, not the real one yet |
+| Login, server storage, notifications | Not built |
 
 ## How the code is laid out
 
@@ -73,10 +90,13 @@ src/
   lib/hud/render.ts      draws the HUD and the road scene on a canvas
   lib/city/city.ts       the sample city: streets, routing, map shapes, street lookup
   lib/data/              types, sample data, the browser store, IndexedDB blobs
+  lib/mux/server.ts      Mux API calls, upload -> trim -> ready steps, signed playback links
+  lib/mux/client.ts      browser side of the upload
+  app/api/mux/           the server routes that hold the Mux keys
 supabase/
   migrations/0001_init.sql   the real database schema (Postgres + PostGIS)
   tests/                     security checks for that schema
-tests/core.test.ts       unit tests
+tests/                 unit tests (core.test.ts, mux.test.ts)
 ```
 
 The player keeps its own clock in track time. When a video covers that moment,
@@ -94,8 +114,9 @@ video shorter than its GPS track still plays to the end.
    The pages only use the functions that store exports, so they shouldn't
    need to change much.
 3. Build the processing worker. It reads a raw upload, blurs plates and faces,
-   trims the hidden start and end of the video and track, uploads the result to
-   Mux or Cloudflare Stream, and sets the drive's status to `live`. Users can't
+   and sets the drive's status to `live`. (Cutting the hidden start on Mux is
+   already done, in `lib/mux/server.ts`; blurring has to happen before the video
+   reaches Mux, or Mux has to be given the blurred copy.) Users can't
    set that status themselves: a database trigger only lets the worker
    (service role) or a moderator change it.
 4. Replace the sample city with OpenStreetMap: a vector basemap, and street

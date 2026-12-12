@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import { CITY_REF, routeToSpot } from '../city/city';
 import { Track, buildTrackFromRoute } from '../hud/track';
 import { xyToLL } from '../geo';
+import { muxPlaybackUrl } from '@/lib/mux/client';
 import { getBlob } from './blobs';
 import type { Drive, Gem } from './types';
 
@@ -56,7 +57,14 @@ export function useTrack(drive: Drive | undefined, gem: Gem | undefined) {
 export function useVideoUrl(drive: Drive | undefined): string | null {
   const [url, setUrl] = useState<string | null>(null);
   const key = drive?.source.kind === 'upload' ? drive.source.videoKey : null;
+  const playbackId = drive?.source.kind === 'upload' ? drive.source.mux?.playbackId : undefined;
   useEffect(() => {
+    if (playbackId) {
+      let alive = true;
+      setUrl(null);
+      muxPlaybackUrl(playbackId).then((u) => alive && setUrl(u)).catch(() => alive && setUrl(null));
+      return () => { alive = false; };
+    }
     if (!key) { setUrl(null); return; }
     let objectUrl: string | null = null;
     let alive = true;
@@ -69,7 +77,7 @@ export function useVideoUrl(drive: Drive | undefined): string | null {
       alive = false;
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
-  }, [key]);
+  }, [key, playbackId]);
   return url;
 }
 
