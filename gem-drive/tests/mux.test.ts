@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createVerify, generateKeyPairSync } from 'node:crypto';
-import { MuxClient, type MuxEnv, muxEnabled, muxEnv, processStep, signPlaybackToken } from '../src/lib/mux/server';
+import { MuxClient, MuxError, type MuxEnv, checkUploadPasscode, muxEnabled, muxEnv, processStep, signPlaybackToken, uploadGate } from '../src/lib/mux/server';
 
 const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const pem = privateKey.export({ type: 'pkcs1', format: 'pem' }).toString();
@@ -105,4 +105,22 @@ test('Mux is only enabled with both the access token and the signing key', () =>
   assert.equal(muxEnabled(muxEnv({ MUX_TOKEN_ID: 'a', MUX_TOKEN_SECRET: 'b' })), false);
   assert.equal(muxEnabled(muxEnv({ MUX_TOKEN_ID: 'a', MUX_TOKEN_SECRET: 'b', MUX_SIGNING_KEY_ID: 'c', MUX_SIGNING_PRIVATE_KEY: 'd' })), true);
   assert.equal(muxEnv({}).apiBase, 'https://api.mux.com');
+});
+
+test('uploads need the passcode everywhere except npm run dev', () => {
+  const req = (code?: string) => new Request('http://x/api/mux/upload', { method: 'POST', headers: code ? { 'x-upload-passcode': code } : {} });
+  const status = (fn: () => void) => { try { fn(); return 200; } catch (e) { return (e as MuxError).status; } };
+
+  // Development without a passcode: open, for local testing.
+  assert.deepEqual(uploadGate({ NODE_ENV: 'development' }), { required: false, configured: false });
+  assert.equal(status(() => checkUploadPasscode(req(), { NODE_ENV: 'development' })), 200);
+  // Production without a passcode: uploads are refused outright.
+  assert.equal(status(() => checkUploadPasscode(req('anything'), { NODE_ENV: 'production' })), 503);
+  // With a passcode: only the right one works, in production and in dev.
+  for (const NODE_ENV of ['production', 'development']) {
+    const e = { NODE_ENV, UPLOAD_PASSCODE: 'tacos-at-midnight' };
+    assert.equal(status(() => checkUploadPasscode(req(), e)), 401);
+    assert.equal(status(() => checkUploadPasscode(req('tacos'), e)), 401);
+    assert.equal(status(() => checkUploadPasscode(req('tacos-at-midnight'), e)), 200);
+  }
 });

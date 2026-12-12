@@ -7,16 +7,22 @@ export type MuxStage = 'uploading' | 'processing' | 'trimming' | 'ready';
 export type MuxProgress = { stage: MuxStage; percent?: number };
 export type MuxVideo = { assetId: string; playbackId: string; duration: number; clipStart: number };
 
-let configPromise: Promise<boolean> | null = null;
+export type MuxConfig = { uploads: boolean; passcode: boolean };
+let configPromise: Promise<MuxConfig> | null = null;
 
-/** Whether this server has Mux keys. Without them videos stay in the browser. */
-export function muxUploadsEnabled(): Promise<boolean> {
+/** Whether this server uploads videos to Mux (without Mux keys they stay in
+ *  the browser), and whether it wants the upload passcode. */
+export function muxConfig(): Promise<MuxConfig> {
   configPromise ??= fetch('/api/mux/config')
-    .then((r) => (r.ok ? r.json() : { uploads: false }))
-    .then((j) => !!j.uploads)
-    .catch(() => false);
+    .then((r) => (r.ok ? r.json() : {}) as Promise<Partial<MuxConfig>>)
+    .then((j) => ({ uploads: !!j.uploads, passcode: !!j.passcode }))
+    .catch(() => ({ uploads: false, passcode: false }));
   return configPromise;
 }
+
+const PASSCODE_KEY = 'gemdrive:upload-passcode';
+export const savedPasscode = () => (typeof localStorage === 'undefined' ? '' : localStorage.getItem(PASSCODE_KEY) ?? '');
+export const savePasscode = (v: string) => localStorage.setItem(PASSCODE_KEY, v);
 
 async function api<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(url, init);
@@ -47,9 +53,10 @@ export async function uploadToMux(
   file: Blob,
   keep: { start: number; end: number },
   onProgress: (p: MuxProgress) => void,
-  opts: { signal?: AbortSignal; pollMs?: number; timeoutMs?: number } = {},
+  opts: { signal?: AbortSignal; pollMs?: number; timeoutMs?: number; passcode?: string } = {},
 ): Promise<MuxVideo> {
-  const { uploadId, url } = await api<{ uploadId: string; url: string }>('/api/mux/upload', { method: 'POST' });
+  const auth: Record<string, string> = opts.passcode ? { 'x-upload-passcode': opts.passcode } : {};
+  const { uploadId, url } = await api<{ uploadId: string; url: string }>('/api/mux/upload', { method: 'POST', headers: auth });
   onProgress({ stage: 'uploading', percent: 0 });
   await put(url, file, (percent) => onProgress({ stage: 'uploading', percent }), opts.signal);
 
@@ -59,7 +66,7 @@ export async function uploadToMux(
     if (opts.signal?.aborted) throw new Error('Upload cancelled');
     const r = await api<{ stage: MuxStage; clipAssetId?: string } & Partial<MuxVideo>>('/api/mux/process', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...auth },
       body: JSON.stringify({ uploadId, clipAssetId, ...keep }),
     });
     if (r.clipAssetId) clipAssetId = r.clipAssetId;

@@ -17,7 +17,7 @@ import { createGem, liveGems, publishDrive, useDB } from '@/lib/data/store';
 import { trackCoords } from '@/lib/data/tracks';
 import { CATEGORIES, type Category, type Gem } from '@/lib/data/types';
 import { clockTime, distance, useUnits } from '@/lib/format';
-import { type MuxProgress, muxUploadsEnabled, uploadToMux } from '@/lib/mux/client';
+import { type MuxProgress, muxConfig, savePasscode, savedPasscode, uploadToMux } from '@/lib/mux/client';
 
 const MUX_STAGE: Record<MuxProgress['stage'], string> = {
   uploading: 'Uploading video', processing: 'Mux is processing the video',
@@ -80,10 +80,15 @@ export default function PostPage() {
   const [description, setDescription] = useState('');
   const [busy, setBusy] = useState(false);
   const [muxOn, setMuxOn] = useState(false);
+  const [needPasscode, setNeedPasscode] = useState(false);
+  const [passcode, setPasscode] = useState('');
   const [muxProgress, setMuxProgress] = useState<MuxProgress | null>(null);
   // Mux upload done but publishing failed later: don't upload again on retry.
   const [muxDone, setMuxDone] = useState<{ key: string; mux: { assetId: string; playbackId: string }; offset: number } | null>(null);
-  useEffect(() => { muxUploadsEnabled().then(setMuxOn); }, []);
+  useEffect(() => {
+    muxConfig().then((c) => { setMuxOn(c.uploads); setNeedPasscode(c.uploads && c.passcode); });
+    setPasscode(savedPasscode());
+  }, []);
 
   // Gems near the end of the drive, closest first.
   const endLL = useMemo(() => {
@@ -154,7 +159,8 @@ export default function PostPage() {
         const key = `${video.name}:${video.size}:${keep.start}:${keep.end}`;
         let done = muxDone?.key === key ? muxDone : null;
         if (!done) {
-          const v = await uploadToMux(video, keep, setMuxProgress);
+          const v = await uploadToMux(video, keep, setMuxProgress, { passcode: needPasscode ? passcode : undefined });
+          if (needPasscode) savePasscode(passcode);
           done = { key, mux: { assetId: v.assetId, playbackId: v.playbackId }, offset: offset + v.clipStart };
           setMuxDone(done);
         }
@@ -196,7 +202,7 @@ export default function PostPage() {
     1: !!track,
     2: safeConfirm,
     3: !!chosenGem || (gemChoice === 'new' && newGem.name.trim().length > 1),
-    4: title.trim().length > 3,
+    4: title.trim().length > 3 && !(muxOn && video && needPasscode && !passcode),
   };
 
   const destLabel = chosenGem?.name ?? (newGem.name || 'Destination');
@@ -309,6 +315,11 @@ export default function PostPage() {
               ? 'The video is uploaded to Mux privately; the hidden start is cut from it there and the uncut upload is deleted.'
               : 'The video stays in this browser.'}</span>}
           </div>
+          {muxOn && video && needPasscode && (
+            <label className="field">Upload passcode (ask whoever runs this site)
+              <input type="password" value={passcode} onChange={(e) => setPasscode(e.target.value)} autoComplete="off" style={{ width: 240 }} />
+            </label>
+          )}
           {muxProgress && (
             <div className="card small" role="status">
               {MUX_STAGE[muxProgress.stage]}{muxProgress.percent != null && muxProgress.stage === 'uploading' ? ` ${muxProgress.percent}%` : muxProgress.stage === 'ready' ? '' : '…'}

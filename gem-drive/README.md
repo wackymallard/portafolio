@@ -36,9 +36,11 @@ secret and only used on the server. With them set, posting a drive:
 3. plays the clip in the drive player through a link the server signs, valid
    for 6 hours.
 
-**Don't set the Mux keys on a public deployment yet.** There's no login, so
-anyone who can open the site could upload to your Mux account, and the
-playback route signs links for any drive. Both need a login check first.
+**Uploads need a passcode.** There's no login yet, so set `UPLOAD_PASSCODE`
+too and give it only to people you want posting. The post page asks for it.
+Without it, a deployed site doesn't upload to Mux at all (only `npm run dev`
+works without one). The playback route still signs links for any drive, which
+needs a login check once drives are stored on a server.
 Without the keys, videos stay in the browser as before.
 
 Other commands:

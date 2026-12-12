@@ -11,7 +11,7 @@
 // Every asset uses a *signed* playback policy, so nothing can be watched
 // without a token from this server.
 
-import { createSign } from 'node:crypto';
+import { createHash, createSign, timingSafeEqual } from 'node:crypto';
 
 export type MuxEnv = {
   tokenId?: string;
@@ -39,6 +39,29 @@ export function muxEnv(e: Record<string, string | undefined> = process.env): Mux
  *  nothing uploaded could ever be watched. */
 export function muxEnabled(env: MuxEnv): boolean {
   return !!(env.tokenId && env.tokenSecret && env.signingKeyId && env.signingKey);
+}
+
+// Until there is a login, uploads are protected by a shared passcode
+// (UPLOAD_PASSCODE). It is required everywhere except `npm run dev`, so a
+// deployed site with Mux keys can't be used by strangers to fill the Mux
+// account. Without a passcode set, a non-dev server refuses all uploads.
+export type UploadGate = { required: boolean; configured: boolean };
+
+export function uploadGate(e: Record<string, string | undefined> = process.env): UploadGate {
+  const configured = !!e.UPLOAD_PASSCODE;
+  return { required: configured || e.NODE_ENV !== 'development', configured };
+}
+
+const digest = (v: string) => createHash('sha256').update(v).digest();
+
+/** Throws a 401/503 MuxError unless the request may upload. */
+export function checkUploadPasscode(request: Request, e: Record<string, string | undefined> = process.env): void {
+  const gate = uploadGate(e);
+  if (!gate.required) return;
+  if (!gate.configured) throw new MuxError('Uploads are turned off: set UPLOAD_PASSCODE on the server to allow them', 503);
+  const given = request.headers.get('x-upload-passcode') ?? '';
+  // Compare digests so the check takes the same time whatever was typed.
+  if (!timingSafeEqual(digest(given), digest(e.UPLOAD_PASSCODE!))) throw new MuxError('Wrong upload passcode', 401);
 }
 
 export class MuxError extends Error {
