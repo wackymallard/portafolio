@@ -1,0 +1,4 @@
+# Machine-specific or rebuildable graphify files
+cache/
+.graphify_python
+.graphify_root

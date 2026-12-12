@@ -1,0 +1,374 @@
+{
+  "dashcam-hud/app.js": {
+    "mtime": 1797060664.1334398,
+    "seen": 1797064937.2331467,
+    "ast_hash": "d9662fdd467fd17caae866a06af8bcd3",
+    "semantic_hash": "d9662fdd467fd17caae866a06af8bcd3"
+  },
+  "dashcam-hud/styles.css": {
+    "mtime": 1797060452.1275086,
+    "seen": 1797064937.2331533,
+    "ast_hash": "3db1dec6147ea077b3549cfedfd2f91b",
+    "semantic_hash": "3db1dec6147ea077b3549cfedfd2f91b"
+  },
+  "davinci-vertical-corrector/tools/build_macro.py": {
+    "mtime": 1797054344.5358703,
+    "seen": 1797064937.2331555,
+    "ast_hash": "b7c1598419e60b874b247e5b1a0730e9",
+    "semantic_hash": "b7c1598419e60b874b247e5b1a0730e9"
+  },
+  "davinci-vertical-corrector/tools/dctl_harness.c": {
+    "mtime": 1797054344.536444,
+    "seen": 1797064937.233157,
+    "ast_hash": "3728159c77a125ed7d376172b6521991",
+    "semantic_hash": "3728159c77a125ed7d376172b6521991"
+  },
+  "davinci-vertical-corrector/tools/reference.py": {
+    "mtime": 1797054344.536444,
+    "seen": 1797064937.233158,
+    "ast_hash": "d279216ee9473a0dde5961cb9522df20",
+    "semantic_hash": "d279216ee9473a0dde5961cb9522df20"
+  },
+  "davinci-vertical-corrector/tools/render_demo.py": {
+    "mtime": 1797054344.536444,
+    "seen": 1797064937.2331588,
+    "ast_hash": "8e347dfd7df56ef36bd09136077f20f7",
+    "semantic_hash": "8e347dfd7df56ef36bd09136077f20f7"
+  },
+  "davinci-vertical-corrector/tools/test_reference.py": {
+    "mtime": 1797054344.536444,
+    "seen": 1797064937.23316,
+    "ast_hash": "21ef014893f196e49d71483b3bedf4b4",
+    "semantic_hash": "21ef014893f196e49d71483b3bedf4b4"
+  },
+  "gem-drive/next.config.ts": {
+    "mtime": 1797062162.1381807,
+    "seen": 1797064937.2331607,
+    "ast_hash": "e738533abcab7dfd2ca4024a43c3859a",
+    "semantic_hash": "e738533abcab7dfd2ca4024a43c3859a"
+  },
+  "gem-drive/package.json": {
+    "mtime": 1797063789.5244834,
+    "seen": 1797064937.2331617,
+    "ast_hash": "cbb54f9c0eed496be85842e7cbea56fe",
+    "semantic_hash": "cbb54f9c0eed496be85842e7cbea56fe"
+  },
+  "gem-drive/scripts/copy-maplibre-worker.mjs": {
+    "mtime": 1797062247.6649554,
+    "seen": 1797064937.2331626,
+    "ast_hash": "e18b508ce31421ab72a082303ce1ec39",
+    "semantic_hash": "e18b508ce31421ab72a082303ce1ec39"
+  },
+  "gem-drive/src/app/admin/page.tsx": {
+    "mtime": 1797062162.1356773,
+    "seen": 1797064937.2331636,
+    "ast_hash": "e2a4d071d7d743b5a7aa86f5e21eef4c",
+    "semantic_hash": "e2a4d071d7d743b5a7aa86f5e21eef4c"
+  },
+  "gem-drive/src/app/api/mux/_respond.ts": {
+    "mtime": 1797063788.5545967,
+    "seen": 1797064937.2331648,
+    "ast_hash": "91bb2a53faa46e5b24ecff95bf48715e",
+    "semantic_hash": "91bb2a53faa46e5b24ecff95bf48715e"
+  },
+  "gem-drive/src/app/api/mux/config/route.ts": {
+    "mtime": 1797063788.5533864,
+    "seen": 1797064937.2331655,
+    "ast_hash": "f8faf96eabed88196c81ef2fced38777",
+    "semantic_hash": "f8faf96eabed88196c81ef2fced38777"
+  },
+  "gem-drive/src/app/api/mux/playback/route.ts": {
+    "mtime": 1797063788.559568,
+    "seen": 1797064937.2331662,
+    "ast_hash": "c10a9235e3186cbb38ca2473a0596579",
+    "semantic_hash": "c10a9235e3186cbb38ca2473a0596579"
+  },
+  "gem-drive/src/app/api/mux/process/route.ts": {
+    "mtime": 1797063788.5579736,
+    "seen": 1797064937.2331672,
+    "ast_hash": "ae886bca1932a38d9dde9db62bf9b4ca",
+    "semantic_hash": "ae886bca1932a38d9dde9db62bf9b4ca"
+  },
+  "gem-drive/src/app/api/mux/upload/route.ts": {
+    "mtime": 1797063788.556762,
+    "seen": 1797064937.2331681,
+    "ast_hash": "650502b5421f8318376c30ec99f8abff",
+    "semantic_hash": "650502b5421f8318376c30ec99f8abff"
+  },
+  "gem-drive/src/app/collection/[id]/page.tsx": {
+    "mtime": 1797062162.1333795,
+    "seen": 1797064937.2331688,
+    "ast_hash": "483adde50399714886f44c50413be36f",
+    "semantic_hash": "483adde50399714886f44c50413be36f"
+  },
+  "gem-drive/src/app/drive/[id]/page.tsx": {
+    "mtime": 1797063339.7175126,
+    "seen": 1797064937.2331696,
+    "ast_hash": "21f57a93e5e5c4d78f75dea8407b930f",
+    "semantic_hash": "21f57a93e5e5c4d78f75dea8407b930f"
+  },
+  "gem-drive/src/app/gem/[id]/page.tsx": {
+    "mtime": 1797062036.575087,
+    "seen": 1797064937.2331707,
+    "ast_hash": "594e93c0f007d864bb79fb34795898f7",
+    "semantic_hash": "594e93c0f007d864bb79fb34795898f7"
+  },
+  "gem-drive/src/app/globals.css": {
+    "mtime": 1797061897.1168494,
+    "seen": 1797064937.2331715,
+    "ast_hash": "17889224a8a12ec647b5908f764d399f",
+    "semantic_hash": "17889224a8a12ec647b5908f764d399f"
+  },
+  "gem-drive/src/app/layout.tsx": {
+    "mtime": 1797061907.216141,
+    "seen": 1797064937.2331724,
+    "ast_hash": "6aa013e97a9418755955f824dfbdd369",
+    "semantic_hash": "6aa013e97a9418755955f824dfbdd369"
+  },
+  "gem-drive/src/app/map/page.tsx": {
+    "mtime": 1797061984.5498927,
+    "seen": 1797064937.2331731,
+    "ast_hash": "e2e68ffa977dd9ceb8863b2374a0e1c4",
+    "semantic_hash": "e2e68ffa977dd9ceb8863b2374a0e1c4"
+  },
+  "gem-drive/src/app/page.tsx": {
+    "mtime": 1797061974.2903728,
+    "seen": 1797064937.233174,
+    "ast_hash": "7514c9f75d6636941541a641d413be8d",
+    "semantic_hash": "7514c9f75d6636941541a641d413be8d"
+  },
+  "gem-drive/src/app/post/page.tsx": {
+    "mtime": 1797063981.8899443,
+    "seen": 1797064937.233175,
+    "ast_hash": "eb6baa7732ba94c0878ae6fd5ab2f0c9",
+    "semantic_hash": "eb6baa7732ba94c0878ae6fd5ab2f0c9"
+  },
+  "gem-drive/src/app/profile/[id]/page.tsx": {
+    "mtime": 1797062162.1321406,
+    "seen": 1797064937.2331758,
+    "ast_hash": "01ef9d1b0c7dd6c4c8e3f265f2ba18cf",
+    "semantic_hash": "01ef9d1b0c7dd6c4c8e3f265f2ba18cf"
+  },
+  "gem-drive/src/app/search/page.tsx": {
+    "mtime": 1797062162.134552,
+    "seen": 1797064937.2331765,
+    "ast_hash": "159c958314c95e8ea93988bef4408c4e",
+    "semantic_hash": "159c958314c95e8ea93988bef4408c4e"
+  },
+  "gem-drive/src/components/Avatar.tsx": {
+    "mtime": 1797061907.2198048,
+    "seen": 1797064937.2331774,
+    "ast_hash": "dfaa81e515ba6df7e93039b4b39a120b",
+    "semantic_hash": "dfaa81e515ba6df7e93039b4b39a120b"
+  },
+  "gem-drive/src/components/CityMap.tsx": {
+    "mtime": 1797062252.3606858,
+    "seen": 1797064937.2331781,
+    "ast_hash": "0258ba97dc5a1e7ce7505aaf5ba323a1",
+    "semantic_hash": "0258ba97dc5a1e7ce7505aaf5ba323a1"
+  },
+  "gem-drive/src/components/ClientGate.tsx": {
+    "mtime": 1797061907.217502,
+    "seen": 1797064937.2331789,
+    "ast_hash": "3c9bf331f568f10c7403ab75c55a3ccf",
+    "semantic_hash": "3c9bf331f568f10c7403ab75c55a3ccf"
+  },
+  "gem-drive/src/components/CollectionPicker.tsx": {
+    "mtime": 1797062036.573829,
+    "seen": 1797064937.2331798,
+    "ast_hash": "594e087f453ecb7a4945ec1273d15f6c",
+    "semantic_hash": "594e087f453ecb7a4945ec1273d15f6c"
+  },
+  "gem-drive/src/components/DriveCard.tsx": {
+    "mtime": 1797061940.1431057,
+    "seen": 1797064937.2331805,
+    "ast_hash": "acd6fd6f415516bcc02b97372fabb8ad",
+    "semantic_hash": "acd6fd6f415516bcc02b97372fabb8ad"
+  },
+  "gem-drive/src/components/DriveThumb.tsx": {
+    "mtime": 1797062463.0347674,
+    "seen": 1797064937.2331815,
+    "ast_hash": "62a5b11e2744ad9f8369d6d1321cd103",
+    "semantic_hash": "62a5b11e2744ad9f8369d6d1321cd103"
+  },
+  "gem-drive/src/components/HudPlayer.tsx": {
+    "mtime": 1797063817.1925607,
+    "seen": 1797064937.2331822,
+    "ast_hash": "35055f14e4393b105149eb48246935fd",
+    "semantic_hash": "35055f14e4393b105149eb48246935fd"
+  },
+  "gem-drive/src/components/Nav.tsx": {
+    "mtime": 1797061907.2186353,
+    "seen": 1797064937.233183,
+    "ast_hash": "393920808b245101bbbf441c4aa4b8c6",
+    "semantic_hash": "393920808b245101bbbf441c4aa4b8c6"
+  },
+  "gem-drive/src/components/ReportButton.tsx": {
+    "mtime": 1797062012.012173,
+    "seen": 1797064937.2331839,
+    "ast_hash": "9409087c10dd43ee9e8a0648112ee8cb",
+    "semantic_hash": "9409087c10dd43ee9e8a0648112ee8cb"
+  },
+  "gem-drive/src/components/ShareButton.tsx": {
+    "mtime": 1797062012.0133984,
+    "seen": 1797064937.2331848,
+    "ast_hash": "46e693735900c7510248e56af5228d5d",
+    "semantic_hash": "46e693735900c7510248e56af5228d5d"
+  },
+  "gem-drive/src/lib/city/city.ts": {
+    "mtime": 1797062463.0194185,
+    "seen": 1797064937.2331858,
+    "ast_hash": "3476c2169c59cc037632f3ffa92a6570",
+    "semantic_hash": "3476c2169c59cc037632f3ffa92a6570"
+  },
+  "gem-drive/src/lib/data/blobs.ts": {
+    "mtime": 1797061716.531452,
+    "seen": 1797064937.2331862,
+    "ast_hash": "900979928ae8fcfe331c9e7cac0aaa02",
+    "semantic_hash": "900979928ae8fcfe331c9e7cac0aaa02"
+  },
+  "gem-drive/src/lib/data/seed.ts": {
+    "mtime": 1797061793.5634484,
+    "seen": 1797064937.233187,
+    "ast_hash": "a6b16e906aa1aff934b631bf96bd3491",
+    "semantic_hash": "a6b16e906aa1aff934b631bf96bd3491"
+  },
+  "gem-drive/src/lib/data/store.ts": {
+    "mtime": 1797063811.0238853,
+    "seen": 1797064937.233188,
+    "ast_hash": "ae849317dade1144125fc6b469c115b8",
+    "semantic_hash": "ae849317dade1144125fc6b469c115b8"
+  },
+  "gem-drive/src/lib/data/tracks.ts": {
+    "mtime": 1797063811.024222,
+    "seen": 1797064937.2331884,
+    "ast_hash": "18780f1b40bdaa62df5f3eeb62bb8be6",
+    "semantic_hash": "18780f1b40bdaa62df5f3eeb62bb8be6"
+  },
+  "gem-drive/src/lib/data/types.ts": {
+    "mtime": 1797063811.022785,
+    "seen": 1797064937.233189,
+    "ast_hash": "3dbb7ee8ff84566384515a2583554978",
+    "semantic_hash": "3dbb7ee8ff84566384515a2583554978"
+  },
+  "gem-drive/src/lib/format.ts": {
+    "mtime": 1797061866.5914452,
+    "seen": 1797064937.2331898,
+    "ast_hash": "147c5b2d9763b5ca2311b42ee2e74701",
+    "semantic_hash": "147c5b2d9763b5ca2311b42ee2e74701"
+  },
+  "gem-drive/src/lib/geo.ts": {
+    "mtime": 1797061501.0834615,
+    "seen": 1797064937.2331915,
+    "ast_hash": "d811c83610fdafcd22ce0acbb0e47387",
+    "semantic_hash": "d811c83610fdafcd22ce0acbb0e47387"
+  },
+  "gem-drive/src/lib/hud/render.ts": {
+    "mtime": 1797061646.4943275,
+    "seen": 1797064937.2331922,
+    "ast_hash": "368a6f08b5c3d02bc7919b96d015ba0c",
+    "semantic_hash": "368a6f08b5c3d02bc7919b96d015ba0c"
+  },
+  "gem-drive/src/lib/hud/track.ts": {
+    "mtime": 1797062463.0194185,
+    "seen": 1797064937.233193,
+    "ast_hash": "3a94138ac051b946c7b321ec4245e6e4",
+    "semantic_hash": "3a94138ac051b946c7b321ec4245e6e4"
+  },
+  "gem-drive/src/lib/mux/client.ts": {
+    "mtime": 1797063802.408483,
+    "seen": 1797064937.2331934,
+    "ast_hash": "d82017671b3ec280a76dc5405b770a96",
+    "semantic_hash": "d82017671b3ec280a76dc5405b770a96"
+  },
+  "gem-drive/src/lib/mux/server.ts": {
+    "mtime": 1797063913.005055,
+    "seen": 1797064937.2331946,
+    "ast_hash": "5aa75caf9d93b0b7dc533021df459ae3",
+    "semantic_hash": "5aa75caf9d93b0b7dc533021df459ae3"
+  },
+  "gem-drive/src/types/mux-embed.d.ts": {
+    "mtime": 1797063339.7161207,
+    "seen": 1797064937.2331953,
+    "ast_hash": "86761e93894531135ece8e145f93f755",
+    "semantic_hash": "86761e93894531135ece8e145f93f755"
+  },
+  "gem-drive/supabase/migrations/0001_init.sql": {
+    "mtime": 1797062755.6554053,
+    "seen": 1797064937.2331958,
+    "ast_hash": "afe952f378f8bc4382bea507da67f5f2",
+    "semantic_hash": "afe952f378f8bc4382bea507da67f5f2"
+  },
+  "gem-drive/supabase/tests/local_stubs.sql": {
+    "mtime": 1797062774.585555,
+    "seen": 1797064937.2331965,
+    "ast_hash": "6ed5330dc8c93f1f3d0251a9c500c38d",
+    "semantic_hash": "6ed5330dc8c93f1f3d0251a9c500c38d"
+  },
+  "gem-drive/supabase/tests/rls.sql": {
+    "mtime": 1797062774.584253,
+    "seen": 1797064937.2331972,
+    "ast_hash": "2b722022f13fdd6ebd34183e4fb3f7e1",
+    "semantic_hash": "2b722022f13fdd6ebd34183e4fb3f7e1"
+  },
+  "gem-drive/tests/core.test.ts": {
+    "mtime": 1797062471.143418,
+    "seen": 1797064937.2331984,
+    "ast_hash": "3f8263bb5ec0b047433d72d31141e416",
+    "semantic_hash": "3f8263bb5ec0b047433d72d31141e416"
+  },
+  "gem-drive/tests/mux.test.ts": {
+    "mtime": 1797063860.0884805,
+    "seen": 1797064937.233199,
+    "ast_hash": "55f77447485a3ff744ab708299714821",
+    "semantic_hash": "55f77447485a3ff744ab708299714821"
+  },
+  "gem-drive/tsconfig.json": {
+    "mtime": 1797062172.0594316,
+    "seen": 1797064937.2331996,
+    "ast_hash": "25b8777412d065a7ab9cf2c62cc61223",
+    "semantic_hash": "25b8777412d065a7ab9cf2c62cc61223"
+  },
+  "dashcam-hud/PLAN.md": {
+    "mtime": 1797062783.5206468,
+    "seen": 1797064937.2332006,
+    "ast_hash": "b36ef7f1be6cd6547aaec3f2122a49a0",
+    "semantic_hash": "b36ef7f1be6cd6547aaec3f2122a49a0"
+  },
+  "dashcam-hud/README.md": {
+    "mtime": 1797060699.5194976,
+    "seen": 1797064937.2332015,
+    "ast_hash": "ff3c14874d77cc71803032b2b9925c24",
+    "semantic_hash": "ff3c14874d77cc71803032b2b9925c24"
+  },
+  "dashcam-hud/index.html": {
+    "mtime": 1797060444.779509,
+    "seen": 1797064937.233202,
+    "ast_hash": "208f2e2b59674d01f64e26531d4df445",
+    "semantic_hash": "208f2e2b59674d01f64e26531d4df445"
+  },
+  "davinci-vertical-corrector/README.md": {
+    "mtime": 1797054344.535385,
+    "seen": 1797064937.2332027,
+    "ast_hash": "7e80e6d9c9cfdb900650a622143ef0bc",
+    "semantic_hash": "7e80e6d9c9cfdb900650a622143ef0bc"
+  },
+  "gem-drive/README.md": {
+    "mtime": 1797064035.0178413,
+    "seen": 1797064937.2332034,
+    "ast_hash": "a81a1c98c4d93981201e41e82cc431bb",
+    "semantic_hash": "a81a1c98c4d93981201e41e82cc431bb"
+  },
+  "dashcam-hud/docs/preview.png": {
+    "mtime": 1797060696.1212337,
+    "seen": 1797064937.2332044,
+    "ast_hash": "372d1f02329a8d0d46722dad85707b9a",
+    "semantic_hash": "372d1f02329a8d0d46722dad85707b9a"
+  },
+  "davinci-vertical-corrector/docs/before_after.png": {
+    "mtime": 1797054344.5358703,
+    "seen": 1797064937.2332053,
+    "ast_hash": "c35e88e2a1628d7ff7a55e5a1ec75f08",
+    "semantic_hash": "c35e88e2a1628d7ff7a55e5a1ec75f08"
+  }
+}
