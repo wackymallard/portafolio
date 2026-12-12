@@ -82,6 +82,23 @@ You are signed in as "New Scout" (@you), who is also a moderator so you can try 
 | Video hosting and the privacy cut on Mux | Real, when the `MUX_` keys are set. Tested against a fake Mux server, not the real one yet |
 | Login, server storage, notifications | Not built |
 
+## Glossary
+
+The product plan ([`../dashcam-hud/PLAN.md`](../dashcam-hud/PLAN.md)) and the
+code use different names for some of the same things:
+
+| Plan word | In the code (`src/lib/data/types.ts`) | Database table | Where you see it |
+| --- | --- | --- | --- |
+| Gem | `Gem` | `gems` | Gem page, map pins |
+| Drive | `Drive` | `drives` | Drive page with the player |
+| Scout | `User` | `profiles` | Profile page, the scout card on a drive, follows |
+| Review | `Review` (with a `Verdict`: worth / okay / skip) | `reviews` | Gem page; `verdictSummary()` shows "% worth the drive" on gem, drive and collection pages |
+| Moment | `Moment` | `moments` | Drive page: pinned with the player's track time, clicking one seeks there |
+| Collection | `Collection` | `collections`, `collection_gems` | Collection page, profile tab |
+
+A Moment's time is in **track time**, not video time, so moments stay in the
+right place when Mux cuts the hidden start off the video.
+
 ## How the code is laid out
 
 ```

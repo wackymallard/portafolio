@@ -1,5 +1,13 @@
 // Data model. Mirrors the tables in supabase/migrations/0001_init.sql so
 // the browser store can be swapped for Supabase later.
+//
+// Glossary: the product plan's words (dashcam-hud/PLAN.md) and their names here.
+//   Gem        -> Gem         (table gems)
+//   Drive      -> Drive       (table drives)
+//   Scout      -> User        (table profiles): a person who posts drives
+//   Review     -> Review      (table reviews): one Verdict per person per gem
+//   Moment     -> Moment      (table moments): a tip pinned to track time t
+//   Collection -> Collection  (tables collections + collection_gems)
 
 import type { LatLon } from '../geo';
 import type { EdgeSpot, NodeId } from '../city/city';
