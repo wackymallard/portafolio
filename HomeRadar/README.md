@@ -91,6 +91,49 @@ cp .env.example .env
 Your phone and computer must be on the same Wi-Fi for Expo Go to reach the
 dev server.
 
+## Try it on your phone
+
+1. On your phone, install **Expo Go** from the App Store or Play Store.
+2. On your computer, run `pnpm mobile` in the `HomeRadar` folder. A QR code
+   appears in the terminal.
+3. **iPhone**: scan the QR code with the Camera app. **Android**: scan it from
+   inside Expo Go.
+4. On iPhone, allow Expo Go to "find and connect to devices on your local
+   network" when asked. Without it, the app can't load.
+
+If the phone can't connect (guest Wi-Fi, a VPN, or a router that keeps
+devices apart), stop it and run
+`pnpm --filter @homeradar/mobile start --tunnel` instead. If Expo Go says the
+project uses a different SDK, note which SDK it asks for.
+
+Expo Go shows its own permission messages, not HomeRadar's. HomeRadar's own
+texts only appear in a development or App Store build.
+
+### What to check
+
+These are the things that could only be tested on a real phone:
+
+- [ ] **Try demo**: dots glide, trails fade, **Pause** freezes them, the
+      floor switcher shows Upstairs. Scrolling is smooth.
+- [ ] **Reduce motion** on (iPhone: Settings → Accessibility → Motion):
+      dots jump instead of gliding and there are no trails.
+- [ ] **Set up my house → Main → Choose from Photos**: the picker opens and a
+      photo or screenshot of your plan (HEIC is fine) loads.
+- [ ] **Choose a file**: a PNG or JPEG from Files loads.
+- [ ] **Scale**: you can drag both pins with a finger, and tapping moves the
+      nearer pin. The page doesn't scroll while you drag.
+- [ ] **Rooms**: dragging draws a rectangle, tapping a room selects it, and
+      the keyboard doesn't hide the name box.
+- [ ] **Map**: your plan shows up dark. If it looks wrong (white, black or
+      missing), tap **Plan: original** and note what you saw.
+- [ ] Close Expo Go completely, reopen the app, and tap **Open my house**:
+      your plan and rooms are still there.
+- [ ] The bottom tab labels aren't cut off, and nothing hides behind the
+      notch or the home bar.
+
+If something fails, a screenshot and the red error screen's text (if any)
+are the most useful things to send back.
+
 ## Using your own floor plan
 
 1. On the first screen tap **Set up my house**, then pick a floor (Upper, Main
@@ -202,6 +245,8 @@ Tested here (Linux, headless Chromium at phone size, 390 × 844):
 - The app as a web build: demo, floor switching, pause, the visitor, phone
   only, all tabs, reduced motion, and the full upload → scale → rooms → map
   flow with a test plan image. The plan survives a reload.
+- The iOS and Android JavaScript bundles build (`expo export`), and every
+  native library matches the versions Expo SDK 58 expects.
 - `next build` of the web stub.
 - The bridge: health, status page, and a WebSocket client receiving live
   snapshots from the bundled build.
