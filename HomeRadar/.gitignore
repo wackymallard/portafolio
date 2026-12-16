@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.turbo/
+.next/
+.expo/
+web-build/
+expo-env.d.ts
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+/apps/mobile/ios/
+/apps/mobile/android/
+/apps/bridge/data/
+coverage/
+next-env.d.ts

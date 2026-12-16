@@ -13,8 +13,8 @@ network.
 | Location | `HomeRadar/` folder inside this repo. The DaVinci project is untouched. |
 | Household | Juan only (blue `#4C9EFF`). Orange `#F2994A` is kept as the colour for a second person. Unknown = dashed `#C9D1D9`. |
 | Milestone 1 apps | Expo first. `apps/web` is a stub page until milestone 2. |
-| Main floor rooms | **Waiting on your list** (names, rough sizes in metres, and what is next to what). |
-| Demo data | Milestone 1 uses your Main floor and Juan. Before App Store submission the demo switches to a fictional house, so your real plan and name don't ship inside the app. |
+| Your floor plan | **You upload it in the app** (photo library or Files), set the scale from one wall you know, and drag rectangles over it to mark rooms. This replaces the hard-coded floor and moves the image half of the editor into milestone 1. |
+| Demo data | "Try demo" uses a fictional sample house with fictional people, so your plan and name never ship inside the app (App Review sees the demo). "My house" uses your uploaded plan. |
 | Cloud | None. No Supabase, no analytics, no crash reporting unless you opt in later. |
 
 ## Repository layout
@@ -58,6 +58,7 @@ mm readings need no unit conversion.
 
 ```ts
 Floor        { id, name, level, widthMm, heightMm, image?, rooms, sensors }
+FloorImage   { uri, widthPx, heightPx, mmPerPx }          // scale set by calibration
 Room         { id, name, haAreaId?, polygon: Point[] }   // a rectangle is 4 points
 RadarSensor  { id, roomId, entityPrefix, pose: { x, y, rotationDeg },
                flipX, rangeMm, fovDeg }                   // e.g. "sensor.kitchen_radar"
@@ -176,15 +177,32 @@ file will say so at that point.
 
 ## Milestones
 
-### 1. Setup, simulator, hard-coded floor, live map (this one)
+### 1. Setup, simulator, uploaded floor plan, live map (this one)
 
 - pnpm + Turborepo workspace, shared `tsconfig`, `.env.example`, README.
-- `packages/core`: geometry, plan types, your Main floor as a fixture, theme
-  tokens, simulator, render interpolation and trails, Walking/Still status,
-  protocol types, `HomeConnection` + `DemoConnection`, entitlements stub.
-  Vitest tests for all of it.
-- `apps/mobile`: welcome screen with **Try demo** (and a disabled "Pair with
-  bridge" for milestone 2), bottom tabs Map / People / Activity / Sensors.
+- `packages/core`: geometry, plan types, a fictional sample house for the
+  demo, plan-editing helpers (scale calibration, rectangle rooms, which rooms
+  touch and where the doorways are, routes between rooms), theme tokens,
+  simulator, render interpolation and trails, Walking/Still status, protocol
+  types, `HomeConnection` + `DemoConnection`, entitlements stub. Vitest tests
+  for all of it.
+- **Floor plan upload** in the app, per floor:
+  1. pick a PNG or JPEG (photo library or Files; large images are scaled down
+     to 3000 px on the long side),
+  2. drag two pins onto the ends of a wall you know and type its length, which
+     sets millimetres per pixel,
+  3. drag rectangles over the image to mark rooms, name them, rename or
+     delete them,
+  4. save. The image and plan stay on the phone (app documents folder).
+  Your plan is then the map in "My house" mode, with simulated Juan walking
+  through your own rooms until milestone 2 brings real data. Rooms are traced
+  by hand: automatic room detection from an image is not reliable enough.
+  PDF plans: take a screenshot or export a PNG first. A white plan with dark
+  lines is recoloured to match the dark theme; a "Plan: dark / original"
+  switch on the map turns that off if it looks wrong on a device.
+- `apps/mobile`: welcome screen with **Try demo**, **Set up my house** (the
+  upload above) and a disabled "Pair with bridge" for milestone 2, bottom tabs
+  Map / People / Activity / Sensors.
   Map tab: SVG plan, room tint for occupied rooms, dots with initials that
   glide between positions, short fading trails, dashed grey "?" dot for
   radar-only, "phone only" marker at the room centre, floor switcher
@@ -209,9 +227,10 @@ dashboard catches up with the mobile map, add-on build for `aarch64`.
 
 ### 3. Floor plan editor, sensor placement, coordinate transform
 
-Upload an image or draw rectangles and polygons per floor, name rooms, link
-Home Assistant areas, place radars with position and rotation, a live preview
-of the radar cone and of raw targets so you can check the placement.
+Builds on the milestone 1 upload: polygon rooms, drawing rooms with no image,
+linking rooms to Home Assistant areas, sending the plan to the bridge so every
+device shares it, placing radars with position and rotation, and a live
+preview of the radar cone and raw targets so you can check the placement.
 
 ### 4. Fusion, smoothing, unknown-person handling
 
@@ -231,7 +250,7 @@ moves a phone to a room on another floor.
   shows the Home Assistant area name (Developer tools → States); the radar
   entity names for one room; whether you test with Expo Go or a development
   build; whether you have a Mac with Xcode or will use EAS Build.
-- **3:** whether you have floor plan images; how each radar is mounted
+- **3:** how each radar is mounted
   (height, which way it faces, upside down or not); one radar per room, or
   more in some rooms.
 - **4:** rooms where two radars overlap; how jumpy the raw readings look.
@@ -240,11 +259,13 @@ moves a phone to a room on another floor.
 ## Testing in this cloud container
 
 Can test: Vitest unit tests, TypeScript type checks, the Expo app through its
-web build in headless Chromium at 390 px (screenshots), the Next.js build, and
-the bridge's `/health` and WebSocket stream.
+web build in headless Chromium at 390 px (screenshots, including the upload
+flow with a generated floor plan image), the Next.js build, and the bridge's
+`/health` and WebSocket stream.
 
 Can't test: the app on an iPhone or the iOS Simulator (no macOS here), Expo
-Go, the native iOS build and privacy prompts, the Home Assistant add-on
+Go, the native photo picker, file storage on iOS, the native iOS build and
+privacy prompts, the Home Assistant add-on
 inside Home Assistant OS, mDNS on a real network, and anything against your
 real Home Assistant, Bermuda or radars. Each milestone's commit message and
 summary will list exactly what was and wasn't run.

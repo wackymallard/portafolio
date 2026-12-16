@@ -1,0 +1,191 @@
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { floorHasPlan, floorsTopDown, type Floor } from "@homeradar/core";
+import { router } from "expo-router";
+import { useMemo, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Button } from "@/components/Button";
+import { Card } from "@/components/Card";
+import { EmptyState } from "@/components/EmptyState";
+import { Screen } from "@/components/Screen";
+import { Txt } from "@/components/Txt";
+import { useReducedMotion } from "@/hooks/useReducedMotion";
+import { FloorMap } from "@/map/FloorMap";
+import { FloorSwitcher } from "@/map/FloorSwitcher";
+import { Legend } from "@/map/Legend";
+import { useDisplayTracks } from "@/map/useDisplayTracks";
+import { WhosHome } from "@/map/WhosHome";
+import { useSession } from "@/session/SessionProvider";
+import { colors, radii } from "@/theme";
+
+function pickDefaultFloor(floors: Floor[], occupiedFloorId: string | undefined): string | undefined {
+  return (
+    occupiedFloorId ??
+    floors.find((f) => f.level === 0 && floorHasPlan(f))?.id ??
+    floors.find(floorHasPlan)?.id ??
+    floors.find((f) => f.level === 0)?.id ??
+    floors[0]?.id
+  );
+}
+
+export default function MapScreen() {
+  const session = useSession();
+  const { config, snapshot, paused, mode } = session;
+  const reducedMotion = useReducedMotion();
+  const tracks = useDisplayTracks(snapshot, { paused, reducedMotion });
+  const [chosenFloorId, setChosenFloorId] = useState<string | null>(null);
+  const [mapWidth, setMapWidth] = useState(0);
+
+  const floors = useMemo(() => (config ? floorsTopDown(config) : []), [config]);
+  const occupancy = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const t of snapshot?.tracks ?? []) counts.set(t.floorId, (counts.get(t.floorId) ?? 0) + 1);
+    return counts;
+  }, [snapshot]);
+
+  if (!config) {
+    return (
+      <Screen>
+        <Txt muted>Starting…</Txt>
+      </Screen>
+    );
+  }
+
+  const floorId =
+    chosenFloorId && floors.some((f) => f.id === chosenFloorId)
+      ? chosenFloorId
+      : pickDefaultFloor(floors, snapshot?.tracks[0]?.floorId);
+  const floor = floors.find((f) => f.id === floorId);
+
+  const leave = () => {
+    session.stop();
+    router.replace("/");
+  };
+
+  return (
+    <Screen>
+      <View style={styles.header}>
+        <View style={styles.titleBlock}>
+          <Txt variant="title" numberOfLines={1}>
+            {config.name}
+          </Txt>
+          <View style={styles.chips}>
+            <View style={[styles.chip, { borderColor: mode === "demo" ? colors.accent : colors.wall }]}>
+              <Txt variant="caption" color={mode === "demo" ? colors.accent : colors.muted}>
+                {mode === "demo" ? "Demo" : "Simulated movement"}
+              </Txt>
+            </View>
+            {paused ? (
+              <View style={[styles.chip, { borderColor: colors.wall }]}>
+                <Txt variant="caption">Paused</Txt>
+              </View>
+            ) : null}
+          </View>
+        </View>
+        <Pressable
+          onPress={leave}
+          accessibilityRole="button"
+          accessibilityLabel={mode === "demo" ? "Exit demo" : "Back to start"}
+          hitSlop={8}
+          style={styles.iconButton}
+        >
+          <Ionicons name="exit-outline" size={22} color={colors.muted} />
+        </Pressable>
+      </View>
+
+      {floors.length > 1 && floorId ? (
+        <FloorSwitcher floors={floors} selectedId={floorId} onSelect={setChosenFloorId} occupancy={occupancy} />
+      ) : null}
+
+      {floor && floorHasPlan(floor) ? (
+        <Card style={styles.mapCard}>
+          <View
+            style={styles.mapArea}
+            onLayout={(e) => setMapWidth(Math.round(e.nativeEvent.layout.width))}
+            accessible
+            accessibilityRole="image"
+            accessibilityLabel={`Map of ${floor.name}. The Who's home list below describes who is where.`}
+          >
+            {mapWidth > 0 ? (
+              <FloorMap
+                floor={floor}
+                tracks={tracks}
+                people={config.people}
+                width={mapWidth}
+                dimmed={paused}
+                darkenImage={session.darkPlan}
+              />
+            ) : null}
+          </View>
+          <View style={styles.mapFooter}>
+            <Button
+              label={paused ? "Resume" : "Pause"}
+              icon={paused ? "play" : "pause"}
+              kind="secondary"
+              compact
+              onPress={() => session.setPaused(!paused)}
+              testID="pause"
+            />
+            {floor.image ? (
+              <Button
+                label={session.darkPlan ? "Plan: dark" : "Plan: original"}
+                icon="contrast-outline"
+                kind="ghost"
+                compact
+                onPress={() => session.setDarkPlan(!session.darkPlan)}
+                accessibilityHint="Switches the floor plan picture between dark-adapted and its own colours"
+              />
+            ) : null}
+            {mode === "home" ? (
+              <Button
+                label="Edit plan"
+                icon="create-outline"
+                kind="ghost"
+                compact
+                onPress={() => router.push({ pathname: "/plan/[floorId]", params: { floorId: floor.id } })}
+              />
+            ) : null}
+          </View>
+          <Legend people={config.people} />
+        </Card>
+      ) : floor ? (
+        <EmptyState
+          icon="image-outline"
+          title={`No plan for ${floor.name} yet`}
+          body={
+            mode === "home"
+              ? "Upload a picture of this floor's plan, set its scale and mark the rooms."
+              : "This floor has no plan."
+          }
+        >
+          {mode === "home" ? (
+            <Button
+              label={`Upload plan for ${floor.name}`}
+              icon="cloud-upload-outline"
+              onPress={() => router.push({ pathname: "/plan/[floorId]", params: { floorId: floor.id } })}
+            />
+          ) : null}
+        </EmptyState>
+      ) : null}
+
+      {mode === "home" && floor && floorHasPlan(floor) && floor.rooms.length === 0 ? (
+        <Txt variant="caption" style={styles.hint}>
+          Mark the rooms on your plan to see simulated movement on it.
+        </Txt>
+      ) : null}
+
+      {floorId ? <WhosHome config={config} snapshot={snapshot} currentFloorId={floorId} /> : null}
+    </Screen>
+  );
+}
+
+const styles = StyleSheet.create({
+  header: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
+  titleBlock: { flex: 1, gap: 6 },
+  chips: { flexDirection: "row", gap: 6 },
+  chip: { borderWidth: 1, borderRadius: radii.pill, paddingHorizontal: 8, paddingVertical: 2 },
+  iconButton: { padding: 8, borderRadius: radii.sm, backgroundColor: colors.card },
+  mapCard: { padding: 12 },
+  mapArea: { width: "100%" },
+  mapFooter: { flexDirection: "row", gap: 8, alignItems: "center" },
+  hint: { textAlign: "center" },
+});

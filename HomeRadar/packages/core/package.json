@@ -1,0 +1,22 @@
+{
+  "name": "@homeradar/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Platform-neutral HomeRadar logic: geometry, floor plans, motion, simulator, protocol.",
+  "type": "module",
+  "main": "./src/index.ts",
+  "types": "./src/index.ts",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "sideEffects": false,
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2"
+  }
+}
