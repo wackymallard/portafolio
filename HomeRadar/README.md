@@ -48,9 +48,13 @@ HomeRadar/
 
 ## Requirements
 
-- Node.js 22 or newer.
-- pnpm 10. The easiest way is `corepack enable`, which picks up the version
-  pinned in `package.json`.
+- Node.js 22 or newer: the LTS version from nodejs.org. Installing it with
+  nvm is fine.
+- pnpm: `npm install -g pnpm`. It switches itself to the version pinned in
+  `package.json`. (`corepack enable` also works, but only on Node 22 to 24:
+  newer Node versions no longer include Corepack.) On a Mac where Node came
+  from the nodejs.org installer rather than nvm, you may need
+  `sudo npm install -g pnpm`.
 - To run on a phone: **Expo Go for SDK 58** from the App Store or Play Store.
   Milestone 2 (Bonjour discovery) needs a development build instead, because
   Expo Go can't declare its own Bonjour services.
@@ -63,7 +67,7 @@ cd HomeRadar
 ```
 
 ```bash
-corepack enable
+npm install -g pnpm
 ```
 
 ```bash
