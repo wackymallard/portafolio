@@ -21,6 +21,9 @@
   "pnpm": {
     "overrides": {
       "@react-native/metro-config": "0.88.2"
-    }
+    },
+    "onlyBuiltDependencies": [
+      "esbuild"
+    ]
   }
 }
