@@ -1,0 +1,146 @@
+import { randomBytes } from "node:crypto";
+import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { generateDeviceKey, isValidId, personPalette, randomId, slugify, uniqueId } from "@homeradar/core";
+
+/**
+ * Everything the bridge remembers, in one JSON file in its data folder
+ * (/data inside Home Assistant). It holds each paired phone's key, so it is
+ * written with owner-only permissions.
+ */
+
+export interface StoredPerson {
+  id: string;
+  name: string;
+  color: string;
+  phoneAreaEntity: string;
+}
+
+export interface StoredDevice {
+  id: string;
+  /** Pairing key, base64url. Secret. */
+  key: string;
+  label: string;
+  createdAt: number;
+  /** When the phone first connected; null while the QR code is waiting to be scanned. */
+  pairedAt: number | null;
+  lastSeenAt: number | null;
+}
+
+interface StoreData {
+  version: 1;
+  bridgeId: string;
+  people: StoredPerson[];
+  devices: StoredDevice[];
+}
+
+/** An unscanned pairing code stops working after this long. */
+export const PAIRING_TTL_MS = 15 * 60_000;
+export const STORE_FILE = "bridge.json";
+
+const nodeRandom = (n: number) => new Uint8Array(randomBytes(n));
+
+export class BridgeStore {
+  private constructor(
+    private readonly file: string,
+    private data: StoreData,
+  ) {}
+
+  static async open(dataDir: string): Promise<BridgeStore> {
+    await mkdir(dataDir, { recursive: true, mode: 0o700 });
+    const file = join(dataDir, STORE_FILE);
+    let data: StoreData | null = null;
+    try {
+      const parsed = JSON.parse(await readFile(file, "utf8")) as Partial<StoreData>;
+      if (parsed.version === 1 && isValidId(parsed.bridgeId) && Array.isArray(parsed.people) && Array.isArray(parsed.devices)) {
+        data = parsed as StoreData;
+      }
+    } catch {
+      data = null;
+    }
+    const store = new BridgeStore(file, data ?? { version: 1, bridgeId: randomId(nodeRandom), people: [], devices: [] });
+    if (!data) await store.save();
+    return store;
+  }
+
+  get bridgeId(): string {
+    return this.data.bridgeId;
+  }
+
+  get people(): readonly StoredPerson[] {
+    return this.data.people;
+  }
+
+  /** Paired phones and codes still waiting to be scanned (expired codes left out). */
+  devices(now = Date.now()): StoredDevice[] {
+    return this.data.devices.filter((d) => d.pairedAt !== null || now - d.createdAt < PAIRING_TTL_MS);
+  }
+
+  findDevice(id: string, now = Date.now()): StoredDevice | undefined {
+    return this.devices(now).find((d) => d.id === id);
+  }
+
+  async addPerson(name: string, phoneAreaEntity: string): Promise<StoredPerson> {
+    const trimmed = name.trim().slice(0, 40);
+    if (!trimmed) throw new Error("Give the person a name.");
+    if (!/^sensor\.[a-z0-9_]+$/.test(phoneAreaEntity)) throw new Error("That isn't a sensor entity id.");
+    if (this.data.people.some((p) => p.phoneAreaEntity === phoneAreaEntity)) {
+      throw new Error("That phone is already linked to someone.");
+    }
+    const used = new Set(this.data.people.map((p) => p.color));
+    const color = personPalette.find((c) => !used.has(c)) ?? personPalette[this.data.people.length % personPalette.length]!;
+    const person: StoredPerson = {
+      id: uniqueId(slugify(trimmed) || "person", this.data.people.map((p) => p.id)),
+      name: trimmed,
+      color,
+      phoneAreaEntity,
+    };
+    this.data.people.push(person);
+    await this.save();
+    return person;
+  }
+
+  async removePerson(id: string): Promise<void> {
+    this.data.people = this.data.people.filter((p) => p.id !== id);
+    await this.save();
+  }
+
+  /** A new pairing code: one per phone. */
+  async createDevice(now = Date.now()): Promise<StoredDevice> {
+    this.data.devices = this.devices(now);
+    const device: StoredDevice = {
+      id: randomId(nodeRandom),
+      key: generateDeviceKey(nodeRandom),
+      label: `Phone ${this.data.devices.filter((d) => d.pairedAt !== null).length + 1}`,
+      createdAt: now,
+      pairedAt: null,
+      lastSeenAt: null,
+    };
+    this.data.devices.push(device);
+    await this.save();
+    return device;
+  }
+
+  async markSeen(id: string, now = Date.now()): Promise<void> {
+    const device = this.data.devices.find((d) => d.id === id);
+    if (!device) return;
+    const first = device.pairedAt === null;
+    device.pairedAt ??= now;
+    device.lastSeenAt = now;
+    // Saving on every connection would wear an SD card for nothing; first pairing matters.
+    if (first) await this.save();
+  }
+
+  async removeDevice(id: string): Promise<void> {
+    this.data.devices = this.data.devices.filter((d) => d.id !== id);
+    await this.save();
+  }
+
+  /** Atomic: write a temporary file, then rename it over the old one. */
+  async save(): Promise<void> {
+    const tmp = `${this.file}.tmp`;
+    await writeFile(tmp, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+    await chmod(tmp, 0o600);
+    await rename(tmp, this.file);
+  }
+}

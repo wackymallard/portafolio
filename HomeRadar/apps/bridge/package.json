@@ -1,22 +1,26 @@
 {
   "name": "@homeradar/bridge",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
-  "description": "HomeRadar Bridge: runs next to Home Assistant, fuses presence data and serves the apps on the local network.",
+  "description": "HomeRadar Bridge: connects to Home Assistant and serves paired HomeRadar apps on the local network.",
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --external:bufferutil --external:utf-8-validate --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=addon/app/index.mjs",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "fake-ha": "tsx src/testing/runFakeHomeAssistant.ts"
   },
   "dependencies": {
     "@homeradar/core": "workspace:*",
+    "bonjour-service": "^1.4.4",
+    "qrcode": "^1.5.4",
     "ws": "^8.23.3"
   },
   "devDependencies": {
     "@types/node": "^22.15.0",
+    "@types/qrcode": "^1.5.6",
     "@types/ws": "^8.18.1",
     "esbuild": "^0.27.0",
     "tsx": "^4.21.0",

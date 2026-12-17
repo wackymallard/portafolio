@@ -4,6 +4,7 @@ import {
   calibrateScale,
   createEmptyFloor,
   guessMmPerPx,
+  linkRoomToArea,
   parseMetres,
   PlanEditError,
   removeRoom,
@@ -130,3 +131,20 @@ describe("rooms", () => {
     expect(uniqueId("a", ["a", "a-2"])).toBe("a-3");
   });
 });
+
+describe("linkRoomToArea", () => {
+  it("links, moves and clears a room's Home Assistant area", () => {
+    let floor = { ...createEmptyFloor("main", "Main", 0), widthMm: 10000, heightMm: 8000 };
+    floor = addRectRoom(floor, { x: 0, y: 0, width: 3000, height: 3000 }, "Kitchen").floor;
+    floor = addRectRoom(floor, { x: 3000, y: 0, width: 3000, height: 3000 }, "Lounge").floor;
+    const [kitchen, lounge] = floor.rooms;
+    floor = linkRoomToArea(floor, kitchen!.id, "kitchen");
+    expect(floor.rooms[0]!.haAreaId).toBe("kitchen");
+    floor = linkRoomToArea(floor, lounge!.id, "kitchen");
+    expect(floor.rooms[0]!.haAreaId).toBeUndefined();
+    expect(floor.rooms[1]!.haAreaId).toBe("kitchen");
+    floor = linkRoomToArea(floor, lounge!.id, null);
+    expect("haAreaId" in floor.rooms[1]!).toBe(false);
+  });
+});
+

@@ -1,0 +1,47 @@
+import { resolve } from "node:path";
+import { describe, expect, it } from "vitest";
+import { loadConfig, webSocketUrlFor } from "./config";
+
+describe("webSocketUrlFor", () => {
+  it("turns Home Assistant's address into its WebSocket API", () => {
+    expect(webSocketUrlFor("http://homeassistant.local:8123")).toBe("ws://homeassistant.local:8123/api/websocket");
+    expect(webSocketUrlFor(" https://ha.example.com/ ")).toBe("wss://ha.example.com/api/websocket");
+    expect(webSocketUrlFor("homeassistant.local:8123")).toBeNull();
+    expect(webSocketUrlFor("ftp://x")).toBeNull();
+  });
+});
+
+describe("loadConfig", () => {
+  it("treats settings left blank in .env as not set", () => {
+    const config = loadConfig({
+      HA_URL: "http://192.168.1.20:8123",
+      HA_TOKEN: " abc ",
+      BRIDGE_HOST: "",
+      BRIDGE_NAME: " ",
+      BRIDGE_PORT: "",
+      BRIDGE_DATA_DIR: "",
+      BRIDGE_PUBLIC_HOST: "",
+      BRIDGE_MDNS: "",
+    });
+    expect(config).toMatchObject({
+      host: "0.0.0.0",
+      bridgeName: "HomeRadar Bridge",
+      port: 8099,
+      publicHost: null,
+      mdns: true,
+      haWebSocketUrl: "ws://192.168.1.20:8123/api/websocket",
+      haToken: "abc",
+      insideHomeAssistant: false,
+    });
+    expect(config.dataDir).toBe(resolve(import.meta.dirname, "../data"));
+    expect(config.warnings).toEqual([]);
+  });
+
+  it("is not configured without a token, and warns about bad values", () => {
+    const config = loadConfig({ HA_URL: "http://homeassistant.local:8123", BRIDGE_PUBLIC_HOST: "not a host!" });
+    expect(config.haWebSocketUrl).toBeNull();
+    expect(config.haToken).toBeNull();
+    expect(config.publicHost).toBeNull();
+    expect(config.warnings).toHaveLength(1);
+  });
+});

@@ -1,28 +1,57 @@
 import { loadConfig } from "./config";
-import { startBridgeServer } from "./server";
+import { HomeAssistantClient } from "./ha/client";
+import { UnconfiguredSource, type HomeSource } from "./home";
+import { advertise } from "./mdns";
+import { BRIDGE_VERSION, startBridgeServer } from "./server";
+import { BridgeStore } from "./store";
+
+const log = (message: string) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${message}`);
 
 const config = loadConfig();
+for (const warning of config.warnings) log(`Warning: ${warning}`);
 
-if (config.mode !== "demo") {
-  console.error(
-    "HomeRadar Bridge: Home Assistant mode arrives in milestone 2. Set the mode option (or BRIDGE_MODE) to 'demo' for now.",
-  );
-  process.exit(1);
+const store = await BridgeStore.open(config.dataDir);
+
+let source: HomeSource;
+if (config.haWebSocketUrl && config.haToken) {
+  const client = new HomeAssistantClient({ url: config.haWebSocketUrl, token: config.haToken, log });
+  client.on("status", (status, message) => log(`Home Assistant: ${status}${message ? ` — ${message}` : ""}`));
+  client.start();
+  source = client;
+} else {
+  source = new UnconfiguredSource();
+  log("Home Assistant isn't configured: set HA_URL and HA_TOKEN in .env (or run as an add-on).");
 }
 
 const server = await startBridgeServer({
   port: config.port,
   host: config.host,
   bridgeName: config.bridgeName,
-  mode: "demo",
+  store,
+  source,
+  publicHost: config.publicHost,
+  insideHomeAssistant: config.insideHomeAssistant,
+  haLabel: config.haLabel,
+  log,
 });
 
-console.log(`HomeRadar Bridge (demo) listening on http://${config.host}:${server.port}  ws path /ws`);
-console.log(`Home Assistant: ${config.haUrl ?? "not configured"}; token ${config.haToken ? "present" : "absent"}`);
+const stopAdvertising = config.mdns ? advertise({ name: config.bridgeName, port: server.port, bridgeId: store.bridgeId, log }) : null;
+
+log(`HomeRadar Bridge ${BRIDGE_VERSION} on port ${server.port}`);
+log(
+  config.insideHomeAssistant
+    ? "Setup page: open HomeRadar in Home Assistant's sidebar."
+    : `Setup page: http://localhost:${server.port} (opens on this computer only)`,
+);
+// The token is never printed, only whether there is one.
+log(`Home Assistant: ${config.haLabel}; token ${config.haToken ? "present" : "absent"}`);
 
 const shutdown = async () => {
+  log("Shutting down");
+  if (source instanceof HomeAssistantClient) source.stop();
+  await stopAdvertising?.();
   await server.close();
   process.exit(0);
 };
-process.on("SIGTERM", shutdown);
-process.on("SIGINT", shutdown);
+process.on("SIGTERM", () => void shutdown());
+process.on("SIGINT", () => void shutdown());

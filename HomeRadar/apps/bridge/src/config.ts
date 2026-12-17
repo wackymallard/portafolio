@@ -1,23 +1,40 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { DEFAULT_BRIDGE_PORT } from "@homeradar/core";
-
-export type BridgeMode = "demo" | "homeassistant";
+import { DEFAULT_BRIDGE_PORT, isValidHost } from "@homeradar/core";
 
 export interface BridgeConfig {
-  mode: BridgeMode;
   port: number;
   host: string;
   bridgeName: string;
-  /** Home Assistant base URL, e.g. http://homeassistant.local:8123 (milestone 2). */
-  haUrl: string | null;
-  /** Never logged. From the Supervisor when running as an add-on, else from .env. */
+  /** Home Assistant's WebSocket API, or null when not configured. */
+  haWebSocketUrl: string | null;
+  /** For display only. */
+  haLabel: string;
+  /** Never logged. From the Supervisor inside Home Assistant, else HA_TOKEN in .env. */
   haToken: string | null;
-  /** Where the add-on keeps its state. /data inside Home Assistant. */
+  insideHomeAssistant: boolean;
+  /** Where the bridge keeps bridge.json. /data inside Home Assistant. */
   dataDir: string;
+  /** Put this address in pairing links instead of the detected ones. */
+  publicHost: string | null;
+  mdns: boolean;
+  warnings: string[];
 }
 
 const ADDON_OPTIONS = "/data/options.json";
+
+/** http://homeassistant.local:8123 → ws://homeassistant.local:8123/api/websocket */
+export function webSocketUrlFor(haUrl: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(haUrl.trim());
+  } catch {
+    return null;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return null;
+  const base = `${url.protocol === "https:" ? "wss:" : "ws:"}//${url.host}${url.pathname.replace(/\/+$/, "")}`;
+  return `${base}/api/websocket`;
+}
 
 /**
  * Settings come from, in order: the add-on's options (Home Assistant UI),
@@ -42,17 +59,41 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
     }
   }
 
+  const warnings: string[] = [];
+  // A setting left blank in .env (e.g. "BRIDGE_DATA_DIR=") counts as not set.
+  const setting = (value: unknown): string | undefined =>
+    value === undefined || value === null || String(value).trim() === "" ? undefined : String(value).trim();
   const insideHomeAssistant = Boolean(env.SUPERVISOR_TOKEN);
-  const mode = String(options.mode ?? env.BRIDGE_MODE ?? "demo") as BridgeMode;
-  const port = Number(options.port ?? env.BRIDGE_PORT ?? DEFAULT_BRIDGE_PORT);
+  const port = Number(setting(options.port) ?? setting(env.BRIDGE_PORT) ?? DEFAULT_BRIDGE_PORT);
+
+  let haWebSocketUrl: string | null = null;
+  let haLabel = "Home Assistant";
+  let haToken: string | null = null;
+  if (insideHomeAssistant) {
+    haWebSocketUrl = "ws://supervisor/core/websocket";
+    haLabel = "this Home Assistant";
+    haToken = env.SUPERVISOR_TOKEN!;
+  } else if (setting(env.HA_URL) && setting(env.HA_TOKEN)) {
+    haWebSocketUrl = webSocketUrlFor(setting(env.HA_URL)!);
+    haLabel = setting(env.HA_URL)!;
+    haToken = setting(env.HA_TOKEN)!;
+    if (!haWebSocketUrl) warnings.push(`HA_URL "${env.HA_URL}" isn't a valid http(s) address.`);
+  }
+
+  const publicHost = setting(options.public_host) ?? setting(env.BRIDGE_PUBLIC_HOST) ?? null;
+  if (publicHost && !isValidHost(publicHost)) warnings.push(`BRIDGE_PUBLIC_HOST "${publicHost}" isn't a valid host name or IPv4 address.`);
 
   return {
-    mode: mode === "homeassistant" ? "homeassistant" : "demo",
     port: Number.isInteger(port) && port > 0 && port < 65_536 ? port : DEFAULT_BRIDGE_PORT,
-    host: env.BRIDGE_HOST ?? "0.0.0.0",
-    bridgeName: String(options.name ?? env.BRIDGE_NAME ?? "HomeRadar Bridge"),
-    haUrl: insideHomeAssistant ? "http://supervisor/core" : env.HA_URL || null,
-    haToken: insideHomeAssistant ? env.SUPERVISOR_TOKEN! : env.HA_TOKEN || null,
-    dataDir: insideHomeAssistant ? "/data" : resolve(import.meta.dirname ?? ".", "../data"),
+    host: setting(env.BRIDGE_HOST) ?? "0.0.0.0",
+    bridgeName: (setting(options.name) ?? setting(env.BRIDGE_NAME) ?? "HomeRadar Bridge").slice(0, 64),
+    haWebSocketUrl,
+    haLabel,
+    haToken,
+    insideHomeAssistant,
+    dataDir: insideHomeAssistant ? "/data" : resolve(setting(env.BRIDGE_DATA_DIR) ?? resolve(import.meta.dirname ?? ".", "../data")),
+    publicHost: publicHost && isValidHost(publicHost) ? publicHost : null,
+    mdns: (setting(env.BRIDGE_MDNS) ?? "true").toLowerCase() !== "false",
+    warnings,
   };
 }

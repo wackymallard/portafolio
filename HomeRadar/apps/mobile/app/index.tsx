@@ -1,5 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
+import { useState } from "react";
 import { StyleSheet, View } from "react-native";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
@@ -10,19 +11,33 @@ import { colors } from "@/theme";
 
 export default function Welcome() {
   const session = useSession();
+  const [confirmForget, setConfirmForget] = useState(false);
 
   const tryDemo = () => {
     session.startDemo();
     router.push("/map");
   };
 
+  const paired = session.pairing;
+
   const openHouse = () => {
-    if (session.hasHomePlan) {
+    // Paired: go straight to the live view, even before a plan is drawn, so you
+    // can check what the bridge sees on the People and Sensors tabs.
+    if (session.hasHomePlan || paired) {
       session.startHome();
       router.push("/map");
     } else {
       router.push("/plan");
     }
+  };
+
+  const forget = () => {
+    if (!confirmForget) {
+      setConfirmForget(true);
+      return;
+    }
+    setConfirmForget(false);
+    void session.forgetBridge();
   };
 
   return (
@@ -47,15 +62,17 @@ export default function Welcome() {
         <Txt variant="heading">My house</Txt>
         <Txt muted>
           {session.hasHomePlan
-            ? "Your floor plans are saved on this phone. Movement is simulated until you pair the bridge."
+            ? paired
+              ? "Your floor plans are saved on this phone. Positions come live from your bridge."
+              : "Your floor plans are saved on this phone. Movement is simulated until you pair the bridge."
             : "Upload a picture of your floor plan, set its scale and mark the rooms. It stays on this phone."}
         </Txt>
         <Button
-          label={session.hasHomePlan ? "Open my house" : "Set up my house"}
+          label={session.hasHomePlan || paired ? "Open my house" : "Set up my house"}
           kind="secondary"
           icon="home-outline"
           onPress={openHouse}
-          disabled={!session.planLoaded}
+          disabled={!session.planLoaded || !session.pairingLoaded}
           testID="my-house"
         />
         {session.hasHomePlan ? (
@@ -65,11 +82,51 @@ export default function Welcome() {
 
       <Card>
         <Txt variant="heading">Home Assistant bridge</Txt>
-        <Txt muted>
-          Live positions come from the HomeRadar Bridge add-on on your Home Assistant. Pairing by QR code is coming
-          next.
-        </Txt>
-        <Button label="Pair with bridge" kind="secondary" icon="qr-code-outline" disabled accessibilityHint="Not available yet" />
+        {paired ? (
+          <>
+            <View style={styles.paired}>
+              <Ionicons name="checkmark-circle" size={18} color={colors.ok} />
+              <Txt variant="label" testID="paired-name">
+                Paired with {paired.bridgeName}
+              </Txt>
+            </View>
+            <Txt variant="caption" selectable>
+              {paired.hosts.join(" or ")} · port {paired.port}
+            </Txt>
+            <View style={styles.buttonRow}>
+              <Button
+                label="Pair again"
+                kind="secondary"
+                icon="qr-code-outline"
+                compact
+                onPress={() => router.push("/pair")}
+              />
+              <Button
+                label={confirmForget ? "Tap again to forget" : "Forget bridge"}
+                kind="danger"
+                icon="trash-outline"
+                compact
+                onPress={forget}
+                accessibilityHint="Removes the pairing from this phone. Also remove the phone on the bridge's setup page."
+              />
+            </View>
+          </>
+        ) : (
+          <>
+            <Txt muted>
+              The HomeRadar Bridge reads Home Assistant for you and sends live positions to this phone over your home
+              network. Start it, open its setup page and scan the pairing code.
+            </Txt>
+            <Button
+              label="Pair with bridge"
+              kind="secondary"
+              icon="qr-code-outline"
+              onPress={() => router.push("/pair")}
+              disabled={!session.pairingLoaded}
+              testID="pair-bridge"
+            />
+          </>
+        )}
       </Card>
 
       <Txt variant="caption" style={styles.footer}>
@@ -92,4 +149,6 @@ const styles = StyleSheet.create({
   },
   tagline: { fontSize: 16, lineHeight: 23 },
   footer: { textAlign: "center", paddingHorizontal: 16 },
+  paired: { flexDirection: "row", alignItems: "center", gap: 8 },
+  buttonRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

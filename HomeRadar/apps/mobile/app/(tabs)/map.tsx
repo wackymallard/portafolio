@@ -12,6 +12,7 @@ import { useReducedMotion } from "@/hooks/useReducedMotion";
 import { FloorMap } from "@/map/FloorMap";
 import { FloorSwitcher } from "@/map/FloorSwitcher";
 import { Legend } from "@/map/Legend";
+import { describeStatus, StatusChip, StatusMessage } from "@/map/LiveStatus";
 import { useDisplayTracks } from "@/map/useDisplayTracks";
 import { WhosHome } from "@/map/WhosHome";
 import { useSession } from "@/session/SessionProvider";
@@ -29,7 +30,7 @@ function pickDefaultFloor(floors: Floor[], occupiedFloorId: string | undefined):
 
 export default function MapScreen() {
   const session = useSession();
-  const { config, snapshot, paused, mode } = session;
+  const { config, snapshot, paused, mode, source } = session;
   const reducedMotion = useReducedMotion();
   const tracks = useDisplayTracks(snapshot, { paused, reducedMotion });
   const [chosenFloorId, setChosenFloorId] = useState<string | null>(null);
@@ -56,6 +57,10 @@ export default function MapScreen() {
       : pickDefaultFloor(floors, snapshot?.tracks[0]?.floorId);
   const floor = floors.find((f) => f.id === floorId);
 
+  const statusView = describeStatus(source, session.status, session.bridge);
+  // Live data that stopped arriving (bridge or Home Assistant down): keep the last positions, but faded.
+  const stale = source === "bridge" && (session.status !== "live" || session.bridge?.live?.ha !== "connected");
+
   const leave = () => {
     session.stop();
     router.replace("/");
@@ -69,11 +74,7 @@ export default function MapScreen() {
             {config.name}
           </Txt>
           <View style={styles.chips}>
-            <View style={[styles.chip, { borderColor: mode === "demo" ? colors.accent : colors.wall }]}>
-              <Txt variant="caption" color={mode === "demo" ? colors.accent : colors.muted}>
-                {mode === "demo" ? "Demo" : "Simulated movement"}
-              </Txt>
-            </View>
+            <StatusChip view={statusView} />
             {paused ? (
               <View style={[styles.chip, { borderColor: colors.wall }]}>
                 <Txt variant="caption">Paused</Txt>
@@ -91,6 +92,8 @@ export default function MapScreen() {
           <Ionicons name="exit-outline" size={22} color={colors.muted} />
         </Pressable>
       </View>
+
+      <StatusMessage view={statusView} />
 
       {floors.length > 1 && floorId ? (
         <FloorSwitcher floors={floors} selectedId={floorId} onSelect={setChosenFloorId} occupancy={occupancy} />
@@ -111,7 +114,7 @@ export default function MapScreen() {
                 tracks={tracks}
                 people={config.people}
                 width={mapWidth}
-                dimmed={paused}
+                dimmed={paused || stale}
                 darkenImage={session.darkPlan}
               />
             ) : null}
@@ -169,11 +172,21 @@ export default function MapScreen() {
 
       {mode === "home" && floor && floorHasPlan(floor) && floor.rooms.length === 0 ? (
         <Txt variant="caption" style={styles.hint}>
-          Mark the rooms on your plan to see simulated movement on it.
+          {source === "bridge"
+            ? "Mark the rooms on your plan, named like your Home Assistant areas, to see people on it."
+            : "Mark the rooms on your plan to see simulated movement on it."}
         </Txt>
       ) : null}
 
-      {floorId ? <WhosHome config={config} snapshot={snapshot} currentFloorId={floorId} /> : null}
+      {floorId ? (
+        <WhosHome
+          config={config}
+          snapshot={snapshot}
+          currentFloorId={floorId}
+          placements={source === "bridge" ? session.bridge?.placements : undefined}
+          stale={stale}
+        />
+      ) : null}
     </Screen>
   );
 }
@@ -181,7 +194,7 @@ export default function MapScreen() {
 const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "flex-start", gap: 12 },
   titleBlock: { flex: 1, gap: 6 },
-  chips: { flexDirection: "row", gap: 6 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 6 },
   chip: { borderWidth: 1, borderRadius: radii.pill, paddingHorizontal: 8, paddingVertical: 2 },
   iconButton: { padding: 8, borderRadius: radii.sm, backgroundColor: colors.card },
   mapCard: { padding: 12 },

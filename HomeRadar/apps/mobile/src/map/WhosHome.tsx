@@ -1,10 +1,12 @@
 import {
   colors,
+  describeUnplaced,
   findFloor,
   findRoom,
-  formatMotion,
   formatSource,
+  formatStatus,
   type HomeConfig,
+  type PersonPlacement,
   type Snapshot,
   type Track,
 } from "@homeradar/core";
@@ -32,20 +34,30 @@ function placeOf(config: HomeConfig, track: Track, currentFloorId: string): stri
   return floor && floor.id !== currentFloorId ? `${roomName} · ${floor.name}` : roomName;
 }
 
-export function buildRows(config: HomeConfig, snapshot: Snapshot | null, currentFloorId: string): Row[] {
+/**
+ * One row per person, then one per unknown person. With `placements` (live
+ * from the bridge), people who aren't on the map say why.
+ */
+export function buildRows(
+  config: HomeConfig,
+  snapshot: Snapshot | null,
+  currentFloorId: string,
+  placements?: Map<string, PersonPlacement>,
+): Row[] {
   const now = snapshot?.ts ?? Date.now();
   const tracks = snapshot?.tracks ?? [];
   const rows: Row[] = config.people.map((person) => {
     const track = tracks.find((t) => t.personId === person.id);
+    const unplaced = placements ? describeUnplaced(placements.get(person.id)) : "Not detected";
     return {
       key: person.id,
       name: person.name,
       color: person.color,
       initial: person.initial,
       unknown: false,
-      place: track ? placeOf(config, track, currentFloorId) : "Not detected",
-      source: track ? formatSource(track.source) : "No data yet",
-      status: track ? formatMotion(track.motion, now) : "",
+      place: track ? placeOf(config, track, currentFloorId) : unplaced,
+      source: track ? formatSource(track.source) : placements ? "Phone" : "No data yet",
+      status: track ? formatStatus(track, now) : "",
     };
   });
   for (const track of tracks.filter((t) => t.personId === null)) {
@@ -57,7 +69,7 @@ export function buildRows(config: HomeConfig, snapshot: Snapshot | null, current
       unknown: true,
       place: placeOf(config, track, currentFloorId),
       source: formatSource(track.source),
-      status: formatMotion(track.motion, now),
+      status: formatStatus(track, now),
     });
   }
   return rows;
@@ -90,21 +102,37 @@ export function WhosHome({
   config,
   snapshot,
   currentFloorId,
+  placements,
+  stale,
 }: {
   config: HomeConfig;
   snapshot: Snapshot | null;
   currentFloorId: string;
+  placements?: Map<string, PersonPlacement>;
+  /** The data stopped updating: say so instead of how long someone has been somewhere. */
+  stale?: boolean;
 }) {
-  const rows = buildRows(config, snapshot, currentFloorId);
+  const rows = buildRows(config, snapshot, currentFloorId, placements).map((row) => {
+    if (!stale || row.unknown) return row;
+    // Nothing known at all (e.g. after unpairing): say that, not "last known".
+    if (row.place === "Waiting for the bridge") return { ...row, place: "No live data", source: "Not connected", status: "" };
+    return { ...row, status: "Last known" };
+  });
   return (
     <Card>
       <Txt variant="heading">Who's home</Txt>
+      {rows.length === 0 ? (
+        <Txt muted>
+          No people yet. Add them on the bridge's setup page, each with their phone's Bermuda area sensor.
+        </Txt>
+      ) : null}
       {rows.map((row, index) => (
         <View
           key={row.key}
           style={[styles.row, index > 0 && styles.divider]}
           accessible
           accessibilityLabel={`${row.name}, ${row.place}, ${row.source}${row.status ? `, ${row.status}` : ""}`}
+          testID={`who-${row.key}`}
         >
           <Avatar row={row} />
           <View style={styles.middle}>

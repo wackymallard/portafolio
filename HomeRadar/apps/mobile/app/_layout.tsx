@@ -57,6 +57,7 @@ export default function RootLayout() {
             <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
             <Stack.Screen name="plan/index" options={{ title: "Floor plans" }} />
             <Stack.Screen name="plan/[floorId]" options={{ title: "Edit floor plan" }} />
+            <Stack.Screen name="pair" options={{ title: "Pair with bridge" }} />
           </Stack>
         </SessionProvider>
       </ThemeProvider>

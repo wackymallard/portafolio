@@ -1,9 +1,11 @@
 import {
   addRectRoom,
+  areaMatchingRoomName,
   calibrateScale,
   distance,
   formatMetres,
   guessMmPerPx,
+  linkRoomToArea,
   MIN_CALIBRATION_PX,
   MIN_ROOM_SIDE_MM,
   parseMetres,
@@ -17,8 +19,10 @@ import {
   suggestRoomName,
   type Floor,
   type FloorImage,
+  type HaArea,
   type Point,
   type Rect,
+  type Room,
 } from "@homeradar/core";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useState } from "react";
@@ -59,11 +63,36 @@ function errorMessage(error: unknown, fallback: string): string {
   return error instanceof PlanEditError ? error.message : fallback;
 }
 
+/** The Home Assistant area a room shows people from: its link, or else the area with its name. */
+function areaForRoom(room: Room, areas: HaArea[]): { area: HaArea | undefined; how: "link" | "name" | "none" } {
+  if (room.haAreaId) return { area: areas.find((a) => a.id === room.haAreaId), how: "link" };
+  const byName = areaMatchingRoomName(room, areas);
+  return byName ? { area: byName, how: "name" } : { area: undefined, how: "none" };
+}
+
+function areaCaption(room: Room, areas: HaArea[]): string {
+  const { area, how } = areaForRoom(room, areas);
+  if (how === "link") {
+    return area
+      ? `Shows people whose phone is in the “${area.name}” area.`
+      : `Linked to an area Home Assistant no longer has (${room.haAreaId}). Pick another.`;
+  }
+  if (how === "name") return `Matched by name to the “${area!.name}” area.`;
+  return "No Home Assistant area has this name. Pick one so people show up in this room.";
+}
+
 export default function EditFloorPlan() {
   const { floorId } = useLocalSearchParams<{ floorId: string }>();
   const session = useSession();
   const floor = session.homeFloors.find((f) => f.id === floorId);
   const { width: windowWidth, height: windowHeight } = useWindowDimensions();
+  const areas = session.bridge?.home?.areas ?? [];
+
+  useEffect(() => {
+    // Paired: connect while editing so rooms can be linked to Home Assistant areas.
+    if (session.pairing && session.mode !== "home") session.startHome();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const [step, setStep] = useState<CanvasMode>(floor?.image?.calibrated ? "rooms" : "scale");
   const [pins, setPins] = useState<[Point, Point]>(() => defaultPins(floor?.image));
@@ -208,12 +237,18 @@ export default function EditFloorPlan() {
   };
 
   const selectedRoom = floor.rooms.find((r) => r.id === selectedRoomId);
-  const unusedSuggestions = ROOM_NAME_SUGGESTIONS.filter(
-    (name) => !floor.rooms.some((r) => r.name.toLowerCase() === name.toLowerCase()),
-  ).slice(0, 6);
+  // With the bridge connected, suggest your Home Assistant area names: a room
+  // with the same name as an area matches it automatically.
+  const usedAreaIds = new Set(floor.rooms.map((r) => areaForRoom(r, areas).area?.id).filter(Boolean));
+  const suggestionPool = areas.length > 0 ? areas.filter((a) => !usedAreaIds.has(a.id)).map((a) => a.name) : ROOM_NAME_SUGGESTIONS;
+  const unusedSuggestions = suggestionPool
+    .filter((name) => !floor.rooms.some((r) => r.name.toLowerCase() === name.toLowerCase()))
+    .slice(0, areas.length > 0 ? 12 : 6);
+
+  const linkArea = (room: Room, areaId: string | null) => save(linkRoomToArea(floor, room.id, areaId));
 
   const finish = () => {
-    session.startHome();
+    if (session.mode !== "home") session.startHome();
     router.dismissTo("/map");
   };
 
@@ -347,6 +382,35 @@ export default function EditFloorPlan() {
                 onSubmitEditing={() => save(renameRoom(floor, selectedRoom.id, renameText))}
                 accessibilityLabel="Room name"
               />
+              {areas.length > 0 ? (
+                <View style={styles.areaBlock}>
+                  <Txt variant="label">Home Assistant area</Txt>
+                  <Txt variant="caption" testID="area-caption">
+                    {areaCaption(selectedRoom, areas)}
+                  </Txt>
+                  <View style={styles.chips} accessibilityRole="radiogroup">
+                    {[{ id: null, name: "By name" }, ...areas].map((area) => {
+                      const selected = (selectedRoom.haAreaId ?? null) === area.id;
+                      return (
+                        <Pressable
+                          key={area.id ?? "auto"}
+                          onPress={() => linkArea(selectedRoom, area.id)}
+                          style={[styles.chip, selected && styles.chipSelected]}
+                          accessibilityRole="radio"
+                          accessibilityState={{ checked: selected }}
+                          testID={`area-${area.id ?? "auto"}`}
+                        >
+                          <Txt variant="caption" color={selected ? colors.accent : colors.text}>
+                            {area.name}
+                          </Txt>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              ) : session.pairing ? (
+                <Txt variant="caption">Connecting to the bridge to list your Home Assistant areas…</Txt>
+              ) : null}
               <View style={styles.buttonRow}>
                 <Button
                   label="Save name"
@@ -392,6 +456,7 @@ export default function EditFloorPlan() {
                     </Txt>
                     <Txt variant="caption">
                       {formatMetres(b.width)} × {formatMetres(b.height)}
+                      {areas.length > 0 ? ` · ${areaForRoom(room, areas).area?.name ?? "no area"}` : ""}
                     </Txt>
                   </Pressable>
                 );
@@ -457,6 +522,8 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.wall,
   },
+  chipSelected: { borderColor: colors.accent },
+  areaBlock: { gap: 6 },
   buttonRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   roomRow: { flexDirection: "row", justifyContent: "space-between", alignItems: "center", minHeight: 36 },
 });

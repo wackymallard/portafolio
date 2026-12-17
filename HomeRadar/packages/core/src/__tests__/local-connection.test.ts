@@ -1,0 +1,299 @@
+import { describe, expect, it } from "vitest";
+import {
+  LocalBridgeConnection,
+  type ConnectionEvent,
+  type Scheduler,
+  type WebSocketLike,
+} from "../connection/index";
+import { addRectRoom, createEmptyFloor } from "../plan/editor";
+import {
+  SecureChannel,
+  computeProof,
+  decodeDeviceKey,
+  deriveSessionKey,
+  generateDeviceKey,
+  randomId,
+  randomToken,
+  verifyProof,
+  type BridgeCredentials,
+  type HandshakeContext,
+} from "../secure/index";
+import type { BridgeHome, BridgeLive } from "../home/types";
+import type { Floor } from "../plan/types";
+
+const random = (n: number): Uint8Array => {
+  const bytes = new Uint8Array(n);
+  (globalThis as unknown as { crypto: { getRandomValues(b: Uint8Array): void } }).crypto.getRandomValues(bytes);
+  return bytes;
+};
+
+class ManualScheduler implements Scheduler {
+  t = 1_000_000;
+  private seq = 0;
+  private timers = new Map<number, { at: number; cb: () => void; every?: number }>();
+  now = () => this.t;
+  setTimeout = (cb: () => void, ms: number) => {
+    const id = ++this.seq;
+    this.timers.set(id, { at: this.t + ms, cb });
+    return id;
+  };
+  setInterval = (cb: () => void, ms: number) => {
+    const id = ++this.seq;
+    this.timers.set(id, { at: this.t + ms, cb, every: ms });
+    return id;
+  };
+  clearTimeout = (id: unknown) => {
+    this.timers.delete(id as number);
+  };
+  clearInterval = (id: unknown) => {
+    this.timers.delete(id as number);
+  };
+  advance(ms: number) {
+    const end = this.t + ms;
+    for (;;) {
+      let next: [number, { at: number; cb: () => void; every?: number }] | undefined;
+      for (const entry of this.timers) if (entry[1].at <= end && (!next || entry[1].at < next[1].at)) next = entry;
+      if (!next) break;
+      const [id, timer] = next;
+      this.t = timer.at;
+      if (timer.every) timer.at += timer.every;
+      else this.timers.delete(id);
+      timer.cb();
+    }
+    this.t = end;
+  }
+}
+
+class FakeSocket implements WebSocketLike {
+  sent: string[] = [];
+  closed = false;
+  onopen: WebSocketLike["onopen"] = null;
+  onmessage: WebSocketLike["onmessage"] = null;
+  onclose: WebSocketLike["onclose"] = null;
+  onerror: WebSocketLike["onerror"] = null;
+  constructor(readonly url: string) {}
+  send(data: string) {
+    this.sent.push(data);
+  }
+  close() {
+    this.closed = true;
+  }
+  receive(message: unknown) {
+    this.onmessage?.({ data: typeof message === "string" ? message : JSON.stringify(message) });
+  }
+  fail() {
+    this.onerror?.({});
+  }
+}
+
+const credentials: BridgeCredentials = {
+  bridgeId: randomId(random),
+  bridgeName: "Mac bridge",
+  hosts: ["192.168.1.20", "macbook.local"],
+  port: 8099,
+  deviceId: randomId(random),
+  key: generateDeviceKey(random),
+};
+const key = decodeDeviceKey(credentials.key);
+
+const home: BridgeHome = {
+  people: [{ id: "juan", name: "Juan", initial: "J", color: "#4C9EFF", phoneAreaEntity: "sensor.juan_phone_area" }],
+  areas: [{ id: "kitchen", name: "Kitchen" }],
+  radars: [],
+};
+
+const live = (area: string | null, ts = 1_000_000): BridgeLive => ({
+  ts,
+  ha: "connected",
+  people: [{ personId: "juan", state: area ?? "unknown", areaId: null, areaName: area, since: ts - 60_000 }],
+  radars: [],
+});
+
+function floors(): Floor[] {
+  let floor = { ...createEmptyFloor("main", "Main", 0), widthMm: 10000, heightMm: 8000 };
+  floor = addRectRoom(floor, { x: 0, y: 0, width: 4000, height: 4000 }, "Kitchen").floor;
+  floor = addRectRoom(floor, { x: 4000, y: 0, width: 4000, height: 4000 }, "Lounge").floor;
+  return [floor];
+}
+
+function setup() {
+  const scheduler = new ManualScheduler();
+  const sockets: FakeSocket[] = [];
+  const events: ConnectionEvent[] = [];
+  const connection = new LocalBridgeConnection({
+    credentials,
+    floors: floors(),
+    random,
+    scheduler,
+    socketFactory: (url) => {
+      const socket = new FakeSocket(url);
+      sockets.push(socket);
+      return socket;
+    },
+  });
+  connection.subscribe((e) => events.push(e));
+  const last = () => sockets[sockets.length - 1]!;
+  const statuses = () => events.filter((e) => e.type === "status").map((e) => (e.type === "status" ? e.status : ""));
+  return { scheduler, sockets, events, connection, last, statuses };
+}
+
+/** Plays the bridge's side of the handshake and returns its channel. */
+function acceptHandshake(socket: FakeSocket, opts: { bridgeId?: string; badServerProof?: boolean } = {}): SecureChannel {
+  const serverNonce = randomToken(random);
+  socket.receive({ type: "challenge", protocol: 2, bridgeId: opts.bridgeId ?? credentials.bridgeId, nonce: serverNonce });
+  const auth = JSON.parse(socket.sent[socket.sent.length - 1]!) as { deviceId: string; nonce: string; proof: string };
+  const ctx: HandshakeContext = { bridgeId: credentials.bridgeId, deviceId: auth.deviceId, serverNonce, clientNonce: auth.nonce };
+  expect(verifyProof(key, "client", ctx, auth.proof)).toBe(true);
+  const proof = opts.badServerProof ? computeProof(decodeDeviceKey(generateDeviceKey(random)), "server", ctx) : computeProof(key, "server", ctx);
+  socket.receive({ type: "auth_ok", proof });
+  return new SecureChannel(deriveSessionKey(key, ctx), "s2c", random);
+}
+
+describe("LocalBridgeConnection", () => {
+  it("authenticates, then turns live data into a snapshot", async () => {
+    const t = setup();
+    await t.connection.connect();
+    expect(t.last().url).toBe("ws://192.168.1.20:8099/ws");
+    const bridge = acceptHandshake(t.last());
+    expect(t.connection.status).toBe("live");
+    t.last().receive(JSON.parse(bridge.seal({ type: "hello", bridgeId: credentials.bridgeId, bridgeName: "Juan's Mac", version: "0.2.0", protocol: 2 })));
+    t.last().receive(JSON.parse(bridge.seal({ type: "home", home })));
+    t.last().receive(JSON.parse(bridge.seal({ type: "live", live: live("Kitchen") })));
+
+    const config = [...t.events].reverse().find((e) => e.type === "config");
+    expect(config?.type === "config" && config.config.people.map((p) => p.name)).toEqual(["Juan"]);
+    const snapshot = [...t.events].reverse().find((e) => e.type === "snapshot");
+    expect(snapshot?.type === "snapshot" && snapshot.snapshot.tracks[0]).toMatchObject({ roomId: "kitchen", source: "phone" });
+    expect(t.connection.bridge).toMatchObject({ bridgeName: "Juan's Mac", host: "192.168.1.20", errorCode: null });
+  });
+
+  it("never sends the device key", async () => {
+    const t = setup();
+    await t.connection.connect();
+    acceptHandshake(t.last());
+    expect(t.last().sent.join("\n")).not.toContain(credentials.key);
+  });
+
+  it("tries the .local name when the IP address doesn't answer", async () => {
+    const t = setup();
+    await t.connection.connect();
+    t.last().fail();
+    expect(t.last().url).toBe("ws://macbook.local:8099/ws");
+    acceptHandshake(t.last());
+    expect(t.connection.bridge.host).toBe("macbook.local");
+  });
+
+  it("treats a bridge that can't prove it has the key as an impostor", async () => {
+    const t = setup();
+    await t.connection.connect();
+    acceptHandshake(t.last(), { badServerProof: true });
+    expect(t.connection.status).not.toBe("live");
+    expect(t.sockets[0]!.closed).toBe(true);
+    expect(t.last().url).toBe("ws://macbook.local:8099/ws");
+  });
+
+  it("skips a different HomeRadar bridge at the same address", async () => {
+    const t = setup();
+    await t.connection.connect();
+    t.last().receive({ type: "challenge", protocol: 2, bridgeId: randomId(random), nonce: randomToken(random) });
+    expect(t.sockets).toHaveLength(2);
+    expect(t.sockets[0]!.sent).toHaveLength(0);
+  });
+
+  it("stops and asks to pair again when the bridge doesn't know this phone", async () => {
+    const t = setup();
+    await t.connection.connect();
+    t.last().receive({ type: "challenge", protocol: 2, bridgeId: credentials.bridgeId, nonce: randomToken(random) });
+    t.last().receive({ type: "auth_failed", reason: "unknown_device", message: "" });
+    expect(t.connection.status).toBe("error");
+    expect(t.connection.bridge.errorCode).toBe("unpaired");
+    // No stale positions left on screen.
+    const snapshot = [...t.events].reverse().find((e) => e.type === "snapshot");
+    expect(snapshot?.type === "snapshot" && snapshot.snapshot.tracks).toEqual([]);
+    expect(t.connection.bridge.live).toBeNull();
+    t.scheduler.advance(120_000);
+    expect(t.sockets).toHaveLength(1);
+  });
+
+  it("reports an unreachable bridge and keeps retrying with backoff", async () => {
+    const t = setup();
+    await t.connection.connect();
+    t.last().fail();
+    t.last().fail();
+    expect(t.connection.status).toBe("error");
+    expect(t.connection.bridge.errorCode).toBe("unreachable");
+    expect(t.sockets).toHaveLength(2);
+    t.scheduler.advance(999);
+    expect(t.sockets).toHaveLength(2);
+    t.scheduler.advance(1);
+    expect(t.sockets).toHaveLength(3);
+    acceptHandshake(t.last());
+    expect(t.connection.status).toBe("live");
+    expect(t.connection.bridge.errorCode).toBeNull();
+  });
+
+  it("gives up on a silent address after the connect timeout", async () => {
+    const t = setup();
+    await t.connection.connect();
+    t.scheduler.advance(6_000);
+    expect(t.sockets[0]!.closed).toBe(true);
+    expect(t.last().url).toBe("ws://macbook.local:8099/ws");
+  });
+
+  it("reconnects when a live connection drops or goes quiet", async () => {
+    const t = setup();
+    await t.connection.connect();
+    acceptHandshake(t.last());
+    t.last().onclose?.({});
+    expect(t.connection.status).toBe("connecting");
+    t.scheduler.advance(500);
+    expect(t.sockets).toHaveLength(2);
+    acceptHandshake(t.last());
+    expect(t.connection.status).toBe("live");
+    // Nothing arrives for a long time: assume the connection is dead.
+    t.scheduler.advance(40_000);
+    expect(t.sockets[1]!.closed).toBe(true);
+  });
+
+  it("sends encrypted pings", async () => {
+    const t = setup();
+    await t.connection.connect();
+    const bridge = acceptHandshake(t.last());
+    t.scheduler.advance(10_000);
+    const frame = JSON.parse(t.last().sent[t.last().sent.length - 1]!) as { type: string; n: string; c: string };
+    expect(frame.type).toBe("sealed");
+    expect(bridge.open(frame as never)).toMatchObject({ type: "ping" });
+  });
+
+  it("drops the connection on a tampered frame", async () => {
+    const t = setup();
+    await t.connection.connect();
+    acceptHandshake(t.last());
+    t.last().receive({ type: "sealed", n: randomToken(random, 24), c: randomToken(random, 40) });
+    expect(t.sockets[0]!.closed).toBe(true);
+  });
+
+  it("redraws when the plan changes, without reconnecting", async () => {
+    const t = setup();
+    await t.connection.connect();
+    const bridge = acceptHandshake(t.last());
+    t.last().receive(JSON.parse(bridge.seal({ type: "home", home })));
+    t.last().receive(JSON.parse(bridge.seal({ type: "live", live: live("Lounge") })));
+    expect(t.connection.bridge.placements.get("juan")?.match?.room.name).toBe("Lounge");
+    const renamed = floors().map((f) => ({ ...f, rooms: f.rooms.map((r) => (r.name === "Lounge" ? { ...r, name: "Den" } : r)) }));
+    t.connection.setFloors(renamed);
+    expect(t.connection.bridge.placements.get("juan")?.match).toBeNull();
+    expect(t.sockets).toHaveLength(1);
+  });
+
+  it("disconnects cleanly", async () => {
+    const t = setup();
+    await t.connection.connect();
+    acceptHandshake(t.last());
+    t.connection.disconnect();
+    expect(t.connection.status).toBe("idle");
+    expect(t.last().closed).toBe(true);
+    t.scheduler.advance(60_000);
+    expect(t.sockets).toHaveLength(1);
+  });
+});

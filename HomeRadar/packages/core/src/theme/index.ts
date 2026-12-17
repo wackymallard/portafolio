@@ -11,6 +11,10 @@ export const colors = {
   /** Primary action colour; the same as the first person colour. */
   accent: "#4C9EFF",
   danger: "#FF6B6B",
+  /** Status: working (the "Live" chip). */
+  ok: "#5CCB8A",
+  /** Status: needs attention (bridge or Home Assistant offline). */
+  warn: "#F2C94C",
   /** Text drawn on top of a bright person dot. */
   onPerson: "#0F1419",
 } as const;

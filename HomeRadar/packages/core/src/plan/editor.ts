@@ -213,6 +213,31 @@ export function renameRoom(floor: Floor, roomId: string, name: string): Floor {
   };
 }
 
+/**
+ * Links a room to a Home Assistant area, or clears the link (null). An area
+ * belongs to one room at most, so linking it here unlinks it elsewhere on
+ * this floor.
+ */
+export function linkRoomToArea(floor: Floor, roomId: string, areaId: string | null): Floor {
+  return {
+    ...floor,
+    rooms: floor.rooms.map((r) => {
+      if (r.id === roomId) {
+        if (areaId === null) {
+          const { haAreaId: _removed, ...rest } = r;
+          return rest;
+        }
+        return { ...r, haAreaId: areaId };
+      }
+      if (areaId !== null && r.haAreaId === areaId) {
+        const { haAreaId: _removed, ...rest } = r;
+        return rest;
+      }
+      return r;
+    }),
+  };
+}
+
 /** Removes a room and any radar placed in it. */
 export function removeRoom(floor: Floor, roomId: string): Floor {
   return {

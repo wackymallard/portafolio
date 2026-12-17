@@ -162,14 +162,29 @@ export function updateMotion(
 /* Labels                                                                     */
 /* ------------------------------------------------------------------------ */
 
-export function formatMotion(motion: MotionInfo, now: number): string {
-  if (motion.state === "walking") return "Walking";
-  const minutes = Math.floor(Math.max(0, now - motion.since) / 60_000);
-  if (minutes < 1) return "Still for <1 min";
-  if (minutes < 60) return `Still for ${minutes} min`;
+/** "<1 min", "12 min", "1 h", "2 h 15 min". */
+export function formatDuration(ms: number): string {
+  const minutes = Math.floor(Math.max(0, ms) / 60_000);
+  if (minutes < 1) return "<1 min";
+  if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
-  return rest === 0 ? `Still for ${hours} h` : `Still for ${hours} h ${rest} min`;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+export function formatMotion(motion: MotionInfo, now: number): string {
+  if (motion.state === "walking") return "Walking";
+  return `Still for ${formatDuration(now - motion.since)}`;
+}
+
+/**
+ * The status line for a track. A phone alone can only say which room someone
+ * is in, not whether they are moving, so phone-only tracks say how long
+ * they've been in the room instead of claiming Walking or Still.
+ */
+export function formatStatus(track: { source: TrackSource; motion: MotionInfo }, now: number): string {
+  if (track.source === "phone") return `In room for ${formatDuration(now - track.motion.since)}`;
+  return formatMotion(track.motion, now);
 }
 
 export function formatSource(source: TrackSource): string {

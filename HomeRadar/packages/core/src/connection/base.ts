@@ -1,0 +1,92 @@
+import type { Snapshot } from "../plan/presence";
+import type { HomeConfig } from "../plan/types";
+import type { BridgeState } from "./local";
+
+/**
+ * How an app gets live data. The UI only talks to this interface, so the
+ * source can change without touching any screen:
+ *
+ * - DemoConnection        runs the simulator inside the app (milestone 1)
+ * - LocalBridgeConnection WebSocket to the bridge on the home network (milestone 2)
+ * - RelayConnection       the same protocol through a relay, for remote access (paid, later)
+ */
+
+export type ConnectionKind = "demo" | "local" | "relay";
+
+export type ConnectionStatus = "idle" | "connecting" | "live" | "error";
+
+export type ConnectionEvent =
+  | { type: "config"; config: HomeConfig }
+  | { type: "snapshot"; snapshot: Snapshot }
+  | { type: "status"; status: ConnectionStatus; error?: string; code?: string }
+  | { type: "bridge"; bridge: BridgeState };
+
+export type ConnectionListener = (event: ConnectionEvent) => void;
+
+export interface HomeConnection {
+  readonly kind: ConnectionKind;
+  readonly status: ConnectionStatus;
+  connect(): Promise<void>;
+  disconnect(): void;
+  /** Returns an unsubscribe function. */
+  subscribe(listener: ConnectionListener): () => void;
+}
+
+/** Timer functions, injectable so tests can drive time by hand. */
+export interface Scheduler {
+  now(): number;
+  setInterval(callback: () => void, ms: number): unknown;
+  clearInterval(handle: unknown): void;
+  setTimeout(callback: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+}
+
+type TimerGlobals = {
+  setInterval(callback: () => void, ms: number): unknown;
+  clearInterval(handle: unknown): void;
+  setTimeout(callback: () => void, ms: number): unknown;
+  clearTimeout(handle: unknown): void;
+};
+
+const timers = () => globalThis as unknown as TimerGlobals;
+
+export const systemScheduler: Scheduler = {
+  now: () => Date.now(),
+  setInterval: (callback, ms) => timers().setInterval(callback, ms),
+  clearInterval: (handle) => timers().clearInterval(handle),
+  setTimeout: (callback, ms) => timers().setTimeout(callback, ms),
+  clearTimeout: (handle) => timers().clearTimeout(handle),
+};
+
+/** Shared listener bookkeeping for connection implementations. */
+export abstract class BaseConnection implements HomeConnection {
+  abstract readonly kind: ConnectionKind;
+  private listeners = new Set<ConnectionListener>();
+  private currentStatus: ConnectionStatus = "idle";
+
+  get status(): ConnectionStatus {
+    return this.currentStatus;
+  }
+
+  abstract connect(): Promise<void>;
+  abstract disconnect(): void;
+
+  subscribe(listener: ConnectionListener): () => void {
+    this.listeners.add(listener);
+    return () => this.listeners.delete(listener);
+  }
+
+  protected emit(event: ConnectionEvent): void {
+    for (const listener of [...this.listeners]) listener(event);
+  }
+
+  protected setStatus(status: ConnectionStatus, error?: string, code?: string): void {
+    this.currentStatus = status;
+    this.emit({
+      type: "status",
+      status,
+      ...(error !== undefined ? { error } : {}),
+      ...(code !== undefined ? { code } : {}),
+    });
+  }
+}

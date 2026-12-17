@@ -1,17 +1,37 @@
 # HomeRadar Bridge
 
 Runs next to Home Assistant and serves the HomeRadar app on your home network.
+It reads your Bermuda phone sensors and LD2450 radar sensors, and paired phones
+get a live view of who is in which room.
 
-**Version 0.1.0 is a preview.** It only streams the fictional sample house
-(demo mode), with no pairing. Live data from Bermuda and your LD2450 radars,
-QR pairing and mDNS discovery arrive in the next version.
+## Setup
+
+1. Start the add-on and open **HomeRadar** in the sidebar.
+2. Under **Phone sensors found**, give each person's Bermuda area sensor a name
+   and tap **Add person**.
+3. Tap **Pair a phone** and scan the QR code with the HomeRadar app. Make one
+   code per phone; each code works for 15 minutes.
+
+The add-on uses Home Assistant's own access (the Supervisor token), so you
+don't create a long-lived access token.
 
 ## Options
 
 | Option | Default | Meaning |
 | --- | --- | --- |
-| `mode` | `demo` | `demo` streams the sample house. `homeassistant` is not available yet. |
-| `port` | `8099` | Port for the app's WebSocket connection and the status page. |
+| `name` | `HomeRadar Bridge` | The name shown in the app. |
+| `public_host` | (detected) | Address to put in pairing codes if the detected one is wrong, e.g. `192.168.1.10`. |
+
+Phones connect to port **8099** on your Home Assistant machine.
+
+## Security
+
+- The setup page only opens through Home Assistant's sidebar, never from the
+  network directly.
+- Each phone gets its own key in its QR code. The key is never sent over the
+  network: the phone proves it has it, and everything after that is encrypted
+  (XChaCha20-Poly1305). Remove a phone on the setup page to cut it off at once.
+- Paired phone keys are kept in the add-on's private `/data` folder.
 
 ## Privacy
 

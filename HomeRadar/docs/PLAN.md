@@ -16,6 +16,14 @@ network.
 | Your floor plan | **You upload it in the app** (photo library or Files), set the scale from one wall you know, and drag rectangles over it to mark rooms. This replaces the hard-coded floor and moves the image half of the editor into milestone 1. |
 | Demo data | "Try demo" uses a fictional sample house with fictional people, so your plan and name never ship inside the app (App Review sees the demo). "My house" uses your uploaded plan. |
 | Cloud | None. No Supabase, no analytics, no crash reporting unless you opt in later. |
+| M2: where the bridge runs | On your Mac first (`pnpm bridge`, token in `.env`); the Home Assistant add-on is packaged but tested later. |
+| M2: pairing | QR code scanned in Expo Go (or the link pasted). The bridge announces itself with Bonjour, but browsing for it in the app waits for a development build. |
+| M2: Bermuda states | Not checked yet. The bridge accepts area names, area ids and Bermuda's area attributes, treats unknown/unavailable/not_home as "no room", and the app shows the raw value so we can check together. |
+| M2: web dashboard | Moved later. Milestone 2 is phone only; `apps/web` stays a placeholder. |
+| M2: bridge demo mode | Removed. The bridge always talks to a Home Assistant; `fake-ha` stands in for yours in tests. |
+| M2: rooms ↔ areas | Pulled forward from milestone 3: a room matches the area with the same name, or the area you pick in the room editor. |
+| M2: radars | Listed with raw targets on the Sensors tab. They join the map in milestone 3, once placed. |
+| M2: setup page access | Only from the computer running the bridge (checked by address and Host header), or through Home Assistant's ingress for the add-on. |
 
 ## Repository layout
 
@@ -30,22 +38,23 @@ HomeRadar/
   docs/
     PLAN.md               this file
     PRIVACY.md            data inventory for Apple's privacy label
-    PROTOCOL.md           WebSocket API (milestone 2)
+    PROTOCOL.md           phone <-> bridge pairing and messages
   packages/core/          pure TypeScript, no React, no Node-only APIs
     src/geometry/         points, polygons, centroids, point-in-polygon
     src/plan/             Floor, Room, RadarSensor, Person types + fixtures
     src/motion/           render interpolation, trails, Walking/Still status
     src/simulator/        seeded, deterministic house simulator
     src/protocol/         bridge <-> client message types, versioned
-    src/connection/       HomeConnection interface + DemoConnection
+    src/secure/           pairing links, handshake, encrypted channel (M2)
+    src/home/             Home Assistant parsing, rooms <-> areas (M2)
+    src/connection/       HomeConnection, DemoConnection, LocalBridgeConnection
     src/entitlements/     free / Plus / Family feature flags
     src/theme/            design tokens shared by every app
     src/transform/        sensor -> plan coordinates      (milestone 3)
     src/fusion/           Bermuda + radar fusion          (milestone 4)
     src/smoothing/        deadband + EMA / Kalman         (milestone 4)
-    src/ha/               Home Assistant entity types     (milestone 2)
   apps/mobile/            Expo SDK 58, Expo Router, TypeScript (main product)
-  apps/web/               Next.js 16 dashboard (stub in milestone 1)
+  apps/web/               Next.js 16 dashboard (placeholder for now)
   apps/bridge/            Node 22 service + Home Assistant add-on files
 ```
 
@@ -114,10 +123,11 @@ recorded and simulated frames.
 ```ts
 interface HomeConnection {
   readonly kind: "demo" | "local" | "relay";
-  readonly status: "idle" | "connecting" | "live" | "paused" | "error";
+  readonly status: "idle" | "connecting" | "live" | "error";
   connect(): Promise<void>;
   disconnect(): void;
-  subscribe(listener: (event: ConfigEvent | SnapshotEvent | StatusEvent) => void): () => void;
+  // config, snapshot, status, and (live only) bridge: raw Home Assistant values and errors
+  subscribe(listener: (event: ConnectionEvent) => void): () => void;
 }
 ```
 
@@ -130,27 +140,41 @@ interface HomeConnection {
 
 - **Home Assistant access.** As an add-on with `homeassistant_api: true` the
   bridge gets a Supervisor token, so **you don't need to make a long-lived
-  token** in production. For local development outside Home Assistant,
-  `HA_URL` and `HA_TOKEN` come from `.env`.
-- **Live data.** Home Assistant WebSocket API, `subscribe_entities`, filtered to
-  the Bermuda area sensors and the radar target sensors.
-- **History.** SQLite (`better-sqlite3`) in the add-on's `/data` folder.
-- **Pairing.** The bridge's web UI (a Home Assistant sidebar panel through
-  Ingress) shows a QR code:
-  `homeradar://pair?v=1&host=<ip>&port=<port>&bridge=<id>&key=<device key>`.
-  Each scan creates a new per-device key that you can revoke in the same UI.
-- **Auth and transport.** The device proves it has the key with an HMAC
-  challenge, so the key never crosses the network. Messages are encrypted
-  with XChaCha20-Poly1305 (`@noble/ciphers`, pure JS, runs in React Native).
+  token** in production. On a computer, `HA_URL` and `HA_TOKEN` come from
+  `.env`. The token is never sent to phones and never logged.
+- **Live data.** Home Assistant's WebSocket API: `get_states` and the area,
+  device and entity registries at start (reloaded when a registry changes),
+  then `subscribe_entities` filtered to the people's Bermuda sensors and the
+  radars' target sensors. Pings every 30 s; reconnects with backoff.
+- **Discovery of entities.** Phones: `sensor.*_area` entities (only Bermuda's
+  when the entity registry says which platform each comes from). Radars:
+  sensors named `<prefix>_target_<1-3>_<x|y>`, grouped by prefix and named
+  after their device.
+- **People.** Added on the bridge's setup page by picking a Bermuda sensor;
+  stored in `bridge.json` with a colour from the palette.
+- **Pairing.** The setup page ("Pair a phone") makes a new phone id and a
+  random 256-bit key, and shows them as a QR code:
+  `homeradar://pair?v=1&b=<bridge id>&n=<name>&h=<ip>,<name>.local&p=<port>&d=<phone id>&k=<key>`.
+  An unused code expires after 15 minutes. Phones can be removed on the same
+  page, which also drops their connection at once.
+- **Auth and transport.** The bridge sends a random challenge; the phone
+  answers with an HMAC-SHA256 proof over both nonces and both ids, and the
+  bridge proves itself back the same way, so the key never crosses the
+  network and a fake bridge can't pass. Both derive a session key (HKDF), and
+  every later message is encrypted with XChaCha20-Poly1305 (`@noble/ciphers`,
+  pure JS, runs in React Native) with a sequence number against replays.
   React Native cannot easily pin a self-signed TLS certificate, which is why
-  the encryption lives in the app layer rather than in TLS.
-- **Discovery.** mDNS service `_homeradar._tcp`. The add-on needs
-  `host_network: true` for multicast. Bonjour browsing in the app needs a
-  native module, so testing discovery needs an **Expo development build**, not
-  Expo Go. Scanning the QR code works without discovery.
-- **iOS config.** `NSLocalNetworkUsageDescription`,
-  `NSBonjourServices: ["_homeradar._tcp"]`, `NSAllowsLocalNetworking`, and
-  `NSCameraUsageDescription` (added in milestone 2 with the scanner).
+  the encryption lives in the app layer rather than in TLS. Details in
+  [`PROTOCOL.md`](PROTOCOL.md).
+- **Discovery of the bridge.** It announces `_homeradar._tcp` with Bonjour.
+  The app doesn't browse for it yet (that needs a native module, so a
+  development build, not Expo Go); the pairing code carries the bridge's IP
+  and `.local` name instead, and the app tries them in turn.
+- **History** (milestone 5): SQLite in the add-on's `/data` folder.
+- **iOS and Android config.** `NSLocalNetworkUsageDescription`,
+  `NSBonjourServices: ["_homeradar._tcp"]`, `NSAllowsLocalNetworking`,
+  `NSCameraUsageDescription`; microphone removed; Android
+  `usesCleartextTraffic` for the local `ws://` connection.
 
 ## Subscriptions (later)
 
@@ -177,7 +201,7 @@ file will say so at that point.
 
 ## Milestones
 
-### 1. Setup, simulator, uploaded floor plan, live map (this one)
+### 1. Setup, simulator, uploaded floor plan, live map (done)
 
 - pnpm + Turborepo workspace, shared `tsconfig`, `.env.example`, README.
 - `packages/core`: geometry, plan types, a fictional sample house for the
@@ -219,18 +243,31 @@ file will say so at that point.
   a while (the radar then loses him, so he shows as "phone only"), and an
   unknown visitor appears now and then (radar only).
 
-### 2. Real Home Assistant connection through the bridge
+### 2. Real Home Assistant connection through the bridge (done)
 
-Home Assistant WebSocket client, entity discovery, pairing QR, device keys,
-encryption, mDNS, `LocalBridgeConnection`, QR scanner in the app, web
-dashboard catches up with the mobile map, add-on build for `aarch64`.
+- Bridge: Home Assistant WebSocket client, entity and area discovery, setup
+  page (people, pairing QR, paired phones, what was found), per-phone keys,
+  encrypted WebSocket for phones, Bonjour announcement, `/health`, and a
+  pretend Home Assistant (`fake-ha`) for tests and for trying it without
+  yours. Add-on files updated (options: name, public host).
+- Core: pairing links, handshake and encrypted channel; protocol v2; Home
+  Assistant parsing (Bermuda states, radar frames); rooms ↔ areas;
+  `LocalBridgeConnection` with reconnects, several addresses, and clear error
+  states.
+- App: Pair with bridge (camera scanner or pasted link, saved in the
+  Keychain), live map with a status chip, Who's home says why someone isn't
+  on the map, room ↔ area picker and area-name suggestions in the editor,
+  raw Bermuda values on People and raw radar targets on Sensors.
+- Moved out: the web dashboard (later), Bonjour browsing in the app
+  (development build), testing the add-on on the Pi.
 
 ### 3. Floor plan editor, sensor placement, coordinate transform
 
 Builds on the milestone 1 upload: polygon rooms, drawing rooms with no image,
-linking rooms to Home Assistant areas, sending the plan to the bridge so every
-device shares it, placing radars with position and rotation, and a live
-preview of the radar cone and raw targets so you can check the placement.
+sending the plan to the bridge so every device shares it, placing radars with
+position and rotation, and a live preview of the radar cone and raw targets
+so you can check the placement. (Linking rooms to Home Assistant areas came
+early, in milestone 2.)
 
 ### 4. Fusion, smoothing, unknown-person handling
 
@@ -246,11 +283,10 @@ moves a phone to a room on another floor.
 
 ## What I'll ask before each later milestone
 
-- **2:** your Home Assistant version; whether the Bermuda area sensor state
-  shows the Home Assistant area name (Developer tools → States); the radar
-  entity names for one room; whether you test with Expo Go or a development
-  build; whether you have a Mac with Xcode or will use EAS Build.
-- **3:** how each radar is mounted
+- **2 (answered):** bridge on the Mac first, QR in Expo Go, Bermuda states
+  to be checked together on the People tab, web dashboard later.
+- **3:** what the People tab shows for your Bermuda state and whether every
+  room matched; how each radar is mounted
   (height, which way it faces, upside down or not); one radar per room, or
   more in some rooms.
 - **4:** rooms where two radars overlap; how jumpy the raw readings look.
@@ -260,12 +296,13 @@ moves a phone to a room on another floor.
 
 Can test: Vitest unit tests, TypeScript type checks, the Expo app through its
 web build in headless Chromium at 390 px (screenshots, including the upload
-flow with a generated floor plan image), the Next.js build, and the bridge's
-`/health` and WebSocket stream.
+flow with a generated floor plan image), the Next.js build, and the bridge
+end to end against the pretend Home Assistant: setup page, pairing, the
+encrypted stream to the app's web build, outages and recovery.
 
 Can't test: the app on an iPhone or the iOS Simulator (no macOS here), Expo
-Go, the native photo picker, file storage on iOS, the native iOS build and
-privacy prompts, the Home Assistant add-on
+Go, the camera scanner, the Keychain, the native photo picker, file storage
+on iOS, the native iOS build and privacy prompts, the Home Assistant add-on
 inside Home Assistant OS, mDNS on a real network, and anything against your
 real Home Assistant, Bermuda or radars. Each milestone's commit message and
 summary will list exactly what was and wasn't run.

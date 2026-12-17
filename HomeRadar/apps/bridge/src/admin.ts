@@ -1,0 +1,321 @@
+import type { IncomingMessage, ServerResponse } from "node:http";
+import QRCode from "qrcode";
+import { colors, encodePairingLink, formatDuration, type HaStatus } from "@homeradar/core";
+import type { ClientHub } from "./clients";
+import type { HomeModel } from "./home";
+import { pairingHosts } from "./network";
+import { PAIRING_TTL_MS, type BridgeStore } from "./store";
+
+/**
+ * The bridge's setup page: who is who, and pairing phones. It shows pairing
+ * keys, so it only opens on the computer running the bridge (or through Home
+ * Assistant's sidebar when running as an add-on), never from the network.
+ */
+
+export interface AdminContext {
+  store: BridgeStore;
+  model: HomeModel;
+  hub: ClientHub;
+  bridgeName: string;
+  version: string;
+  port: number;
+  publicHost: string | null;
+  insideHomeAssistant: boolean;
+  /** Where Home Assistant is, for display. */
+  haLabel: string;
+  /** Random per run; every form must send it back. */
+  csrf: string;
+}
+
+const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+const LOCAL_HOSTNAMES = new Set(["localhost", "127.0.0.1", "[::1]"]);
+/** Home Assistant's ingress proxy. */
+const INGRESS = new Set(["172.30.32.2", "::ffff:172.30.32.2"]);
+
+/**
+ * Loopback connection *and* a localhost Host header: the second check stops a
+ * web page that re-points its own domain at 127.0.0.1 (DNS rebinding).
+ */
+export function adminAllowed(remoteAddress: string | undefined, hostHeader: string | undefined, insideHomeAssistant: boolean): boolean {
+  const remote = remoteAddress ?? "";
+  if (insideHomeAssistant && INGRESS.has(remote)) return true;
+  if (!LOOPBACK.has(remote)) return false;
+  const match = /^(\[[^\]]+\]|[^:]+)(?::\d+)?$/.exec((hostHeader ?? "").trim().toLowerCase());
+  return Boolean(match && LOCAL_HOSTNAMES.has(match[1]!));
+}
+
+export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx: AdminContext): Promise<void> {
+  if (!adminAllowed(req.socket.remoteAddress, req.headers.host, ctx.insideHomeAssistant)) {
+    send(res, 403, page(ctx, "Open this on the bridge's computer", forbiddenBody(ctx)));
+    return;
+  }
+  const url = new URL(req.url ?? "/", "http://localhost");
+  if (req.method === "GET") {
+    const pairId = url.searchParams.get("pair");
+    if (pairId) return send(res, 200, page(ctx, "Pair a phone", await pairBody(ctx, pairId), pairPending(ctx, pairId)));
+    return send(res, 200, page(ctx, ctx.bridgeName, mainBody(ctx)));
+  }
+  if (req.method !== "POST") return send(res, 405, "Method not allowed", "text/plain");
+
+  let form: URLSearchParams;
+  try {
+    form = new URLSearchParams(await readBody(req, 16 * 1024));
+  } catch {
+    return send(res, 413, "Too large", "text/plain");
+  }
+  if (form.get("csrf") !== ctx.csrf) {
+    return send(res, 403, page(ctx, ctx.bridgeName, mainBody(ctx, "That form was out of date. Try again.")));
+  }
+  try {
+    switch (form.get("action")) {
+      case "add-person":
+        await ctx.store.addPerson(form.get("name") ?? "", form.get("entity") ?? "");
+        ctx.model.refresh();
+        return redirect(res, "./");
+      case "remove-person":
+        await ctx.store.removePerson(form.get("id") ?? "");
+        ctx.model.refresh();
+        return redirect(res, "./");
+      case "pair": {
+        const device = await ctx.store.createDevice();
+        return redirect(res, `./?pair=${encodeURIComponent(device.id)}`);
+      }
+      case "remove-device": {
+        const id = form.get("id") ?? "";
+        await ctx.store.removeDevice(id);
+        ctx.hub.closeDevice(id);
+        return redirect(res, "./");
+      }
+      default:
+        return send(res, 400, page(ctx, ctx.bridgeName, mainBody(ctx, "Unknown action.")));
+    }
+  } catch (error) {
+    return send(res, 400, page(ctx, ctx.bridgeName, mainBody(ctx, (error as Error).message)));
+  }
+}
+
+// --- helpers -----------------------------------------------------------------
+
+function readBody(req: IncomingMessage, limit: number): Promise<string> {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks: Buffer[] = [];
+    req.on("data", (chunk: Buffer) => {
+      size += chunk.length;
+      if (size > limit) {
+        reject(new Error("Too large"));
+        req.destroy();
+        return;
+      }
+      chunks.push(chunk);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+
+function send(res: ServerResponse, status: number, body: string, type = "text/html; charset=utf-8"): void {
+  res.writeHead(status, {
+    "content-type": type,
+    "cache-control": "no-store",
+    "x-frame-options": "SAMEORIGIN",
+    "x-content-type-options": "nosniff",
+    "referrer-policy": "no-referrer",
+    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'self'",
+  });
+  res.end(body);
+}
+
+function redirect(res: ServerResponse, location: string): void {
+  res.writeHead(303, { location, "cache-control": "no-store" });
+  res.end();
+}
+
+export function escapeHtml(text: unknown): string {
+  return String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+
+function hidden(ctx: AdminContext, action: string, extra: Record<string, string> = {}): string {
+  const fields = { csrf: ctx.csrf, action, ...extra };
+  return Object.entries(fields)
+    .map(([k, v]) => `<input type="hidden" name="${escapeHtml(k)}" value="${escapeHtml(v)}">`)
+    .join("");
+}
+
+function haStatusText(status: HaStatus, ctx: AdminContext): { ok: boolean; text: string } {
+  const source = ctx.model.source;
+  switch (status) {
+    case "connected":
+      return { ok: true, text: `Connected to Home Assistant ${source.haVersion ?? ""} at ${ctx.haLabel}.` };
+    case "connecting":
+      return { ok: false, text: `Connecting to Home Assistant at ${ctx.haLabel}…` };
+    case "auth_failed":
+      return {
+        ok: false,
+        text: "Home Assistant rejected the access token. Make a new long-lived token (your profile → Security), put it in HA_TOKEN in .env, and restart the bridge.",
+      };
+    case "not_configured":
+      return { ok: false, text: source.statusMessage ?? "Home Assistant isn't set up." };
+    case "error":
+      return { ok: false, text: `${source.statusMessage ?? "Can't reach Home Assistant."} (${ctx.haLabel})` };
+  }
+}
+
+function page(ctx: AdminContext, title: string, body: string, refreshSeconds?: number): string {
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+${refreshSeconds ? `<meta http-equiv="refresh" content="${refreshSeconds}">` : ""}
+<meta name="robots" content="noindex">
+<title>${escapeHtml(title)}</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:${colors.background};color:${colors.text};font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+main{max-width:720px;margin:0 auto;padding:28px 16px 48px;display:grid;gap:16px}
+h1{margin:0;font-size:26px;font-weight:650} h2{margin:0 0 8px;font-size:17px}
+.card{background:${colors.card};border-radius:16px;padding:16px 18px}
+.muted{color:${colors.muted}} .small{font-size:13px}
+.row{display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap;padding:10px 0;border-top:1px solid ${colors.wall}}
+.row:first-of-type{border-top:0}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:middle}
+.ok{color:#5CCB8A} .warn{color:${colors.danger}}
+code{font:13px ui-monospace,Menlo,monospace;background:${colors.cardRaised};padding:2px 6px;border-radius:6px;word-break:break-all}
+input[type=text]{background:${colors.cardRaised};color:${colors.text};border:1px solid ${colors.wall};border-radius:10px;padding:8px 10px;font:inherit;width:140px}
+button{background:${colors.accent};color:${colors.onPerson};border:0;border-radius:10px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
+button.secondary{background:${colors.cardRaised};color:${colors.text}}
+button.danger{background:transparent;color:${colors.danger};border:1px solid ${colors.wall}}
+form{margin:0;display:inline-flex;gap:8px;align-items:center}
+.qr{background:#fff;border-radius:16px;padding:12px;width:min(320px,100%);margin:8px auto}
+.qr svg{display:block;width:100%;height:auto}
+.error{background:#3a1f24;color:#ffd2d2;border-radius:12px;padding:10px 14px}
+a{color:${colors.accent}}
+</style></head><body><main>${body}</main></body></html>`;
+}
+
+function forbiddenBody(ctx: AdminContext): string {
+  return `<h1>${escapeHtml(ctx.bridgeName)}</h1>
+<div class="card">The setup page shows pairing codes, so it only opens on the computer the bridge runs on:
+<code>http://localhost:${ctx.port}</code>${ctx.insideHomeAssistant ? " — or from <strong>HomeRadar</strong> in Home Assistant's sidebar." : "."}</div>`;
+}
+
+function mainBody(ctx: AdminContext, error?: string): string {
+  const { store, model } = ctx;
+  const source = model.source;
+  const discovery = model.discovery;
+  const live = model.live();
+  const presence = new Map(live.people.map((p) => [p.personId, p]));
+  const ha = haStatusText(source.status, ctx);
+  const linked = new Set(store.people.map((p) => p.phoneAreaEntity));
+  const now = Date.now();
+
+  const people = store.people.length
+    ? store.people
+        .map((person) => {
+          const p = presence.get(person.id);
+          const where =
+            p?.state === null || p === undefined
+              ? `<span class="warn">sensor not found</span>`
+              : p.areaId
+                ? `in <strong>${escapeHtml(p.areaName)}</strong>`
+                : p.areaName
+                  ? `<strong>${escapeHtml(p.areaName)}</strong> <span class="muted">(no Home Assistant area has this name)</span>`
+                  : `<span class="muted">not detected (${escapeHtml(p.state)})</span>`;
+          return `<div class="row"><div><span class="dot" style="background:${escapeHtml(person.color)}"></span><strong>${escapeHtml(person.name)}</strong> · ${where}<br><code>${escapeHtml(person.phoneAreaEntity)}</code></div>
+<form method="post" action="./">${hidden(ctx, "remove-person", { id: person.id })}<button class="danger">Remove</button></form></div>`;
+        })
+        .join("")
+    : `<p class="muted">Nobody yet. Add each person from their phone's Bermuda sensor below.</p>`;
+
+  const unlinkedPhones = discovery.phones.filter((p) => !linked.has(p.entityId));
+  const phoneRows = unlinkedPhones.length
+    ? unlinkedPhones
+        .map(
+          (phone) => `<div class="row"><div>${escapeHtml(phone.name)} <span class="muted">· now: ${escapeHtml(phone.state)}</span><br><code>${escapeHtml(phone.entityId)}</code>${phone.fromBermuda ? "" : ' <span class="muted small">(not confirmed as Bermuda)</span>'}</div>
+<form method="post" action="./">${hidden(ctx, "add-person", { entity: phone.entityId })}<input type="text" name="name" value="${escapeHtml(phone.suggestedPersonName)}" aria-label="Person's name" maxlength="40" required><button>Add person</button></form></div>`,
+        )
+        .join("")
+    : `<p class="muted">${
+        source.status === "connected"
+          ? discovery.phones.length
+            ? "Every phone sensor found is linked to someone."
+            : "No Bermuda area sensors found. In Home Assistant, check Bermuda is tracking your phone (its sensor ends in <code>_area</code>)."
+          : "Connect to Home Assistant to find phone sensors."
+      }</p>`;
+
+  const frames = new Map(live.radars.map((r) => [r.id, r]));
+  const areaNames = new Map(discovery.areas.map((a) => [a.id, a.name]));
+  const radarRows = discovery.radars.length
+    ? discovery.radars
+        .map((radar) => {
+          const frame = frames.get(radar.id);
+          const targets = !frame?.available
+            ? `<span class="warn">offline</span>`
+            : frame.targets.length
+              ? frame.targets.map((t) => `T${t.index} (${t.x}, ${t.y}) mm`).join(" · ")
+              : `<span class="muted">no one in view</span>`;
+          return `<div class="row"><div><strong>${escapeHtml(radar.name)}</strong>${radar.areaId ? ` <span class="muted">· ${escapeHtml(areaNames.get(radar.areaId) ?? radar.areaId)}</span>` : ""}<br><code>${escapeHtml(radar.id)}_target_1_x</code></div><div class="small">${targets}</div></div>`;
+        })
+        .join("")
+    : `<p class="muted">No LD2450 radars found (sensors named like <code>sensor.kitchen_radar_target_1_x</code>).</p>`;
+
+  const devices = store.devices(now);
+  const deviceRows = devices.length
+    ? devices
+        .map((d) => {
+          const status =
+            d.pairedAt === null
+              ? `waiting to be scanned · expires in ${formatDuration(PAIRING_TTL_MS - (now - d.createdAt))} · <a href="./?pair=${encodeURIComponent(d.id)}">show code</a>`
+              : `paired ${dateFormat.format(d.pairedAt)} · last seen ${d.lastSeenAt ? dateFormat.format(d.lastSeenAt) : "never"}`;
+          return `<div class="row"><div><strong>${escapeHtml(d.label)}</strong><br><span class="muted small">${status}</span></div>
+<form method="post" action="./">${hidden(ctx, "remove-device", { id: d.id })}<button class="danger">Remove</button></form></div>`;
+        })
+        .join("")
+    : `<p class="muted">No phones paired yet.</p>`;
+
+  return `<header><h1>${escapeHtml(ctx.bridgeName)}</h1><div class="muted small">HomeRadar Bridge ${escapeHtml(ctx.version)} · ${ctx.hub.liveCount} phone${ctx.hub.liveCount === 1 ? "" : "s"} connected · <a href="./">Refresh</a></div></header>
+${error ? `<div class="error">${escapeHtml(error)}</div>` : ""}
+<section class="card"><h2>Home Assistant</h2><div class="${ha.ok ? "ok" : "warn"}">${escapeHtml(ha.text)}</div>
+${discovery.areas.length ? `<p class="muted small">Areas: ${discovery.areas.map((a) => escapeHtml(a.name)).join(", ")}. Name rooms on your plan the same way, or link them in the app.</p>` : ""}</section>
+<section class="card"><h2>People</h2>${people}</section>
+<section class="card"><h2>Phone sensors found</h2>${phoneRows}</section>
+<section class="card"><h2>Paired phones</h2>${deviceRows}
+<div class="row"><span class="muted small">Make one code per phone. Each code works for 15 minutes.</span><form method="post" action="./">${hidden(ctx, "pair")}<button>Pair a phone</button></form></div></section>
+<section class="card"><h2>Radars found</h2>${radarRows}<p class="muted small">Radar dots appear on the map once each radar is placed on your plan (next version).</p></section>`;
+}
+
+function pairPending(ctx: AdminContext, deviceId: string): number | undefined {
+  const device = ctx.store.findDevice(deviceId);
+  return device && device.pairedAt === null ? 3 : undefined;
+}
+
+async function pairBody(ctx: AdminContext, deviceId: string): Promise<string> {
+  const device = ctx.store.findDevice(deviceId);
+  const back = `<p><a href="./">← Back</a></p>`;
+  if (!device) {
+    return `${back}<div class="card"><h2>This code has expired</h2><p class="muted">Go back and choose <strong>Pair a phone</strong> again.</p></div>`;
+  }
+  if (device.pairedAt !== null) {
+    return `${back}<div class="card"><h2 class="ok">Paired</h2><p>${escapeHtml(device.label)} is connected. You can close this page.</p></div>`;
+  }
+  const hosts = pairingHosts(ctx.publicHost);
+  const link = encodePairingLink({
+    bridgeId: ctx.store.bridgeId,
+    bridgeName: ctx.bridgeName,
+    hosts,
+    port: ctx.port,
+    deviceId: device.id,
+    key: device.key,
+  });
+  const svg = await QRCode.toString(link, {
+    type: "svg",
+    margin: 1,
+    errorCorrectionLevel: "M",
+    color: { dark: "#0F1419", light: "#FFFFFF" },
+  });
+  return `${back}<div class="card"><h2>Scan with HomeRadar</h2>
+<p class="muted">On your phone, open HomeRadar, tap <strong>Pair with bridge</strong> and point the camera here. This page updates when it's done.</p>
+<div class="qr">${svg}</div>
+<p class="muted small">The phone will look for this bridge at ${hosts.map((h) => `<code>${escapeHtml(h)}:${ctx.port}</code>`).join(", ")}. Expires in ${formatDuration(PAIRING_TTL_MS - (Date.now() - device.createdAt))}.</p>
+<details><summary class="small">Can't scan? Copy the pairing link</summary><p><code id="link">${escapeHtml(link)}</code></p><p class="muted small">Paste it in HomeRadar under Pair with bridge → Paste link. Treat it like a password: anyone with it can see who's home.</p></details></div>`;
+}

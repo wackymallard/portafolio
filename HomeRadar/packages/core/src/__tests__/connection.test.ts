@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DemoConnection, type ConnectionEvent, type Scheduler } from "../connection";
 import { sampleHouse } from "../fixtures/sampleHouse";
-import { encodeMessage, parseServerMessage, PROTOCOL_VERSION } from "../protocol";
+import { parseFromBridge, parseFromPhone, PROTOCOL_VERSION, toBridgeMessage, toPhoneMessage } from "../protocol";
 import { can, limit, staticEntitlements } from "../entitlements";
 
 function fakeScheduler() {
@@ -16,6 +16,8 @@ function fakeScheduler() {
     clearInterval: () => {
       callback = null;
     },
+    setTimeout: () => 0,
+    clearTimeout: () => {},
   };
   return {
     scheduler,
@@ -76,21 +78,42 @@ describe("DemoConnection", () => {
 });
 
 describe("protocol", () => {
-  it("round-trips a snapshot", () => {
-    const raw = encodeMessage({ type: "snapshot", snapshot: { ts: 1, tracks: [] } });
-    expect(parseServerMessage(raw)).toEqual({ type: "snapshot", snapshot: { ts: 1, tracks: [] } });
+  it("parses handshake messages and sealed frames", () => {
+    expect(parseFromBridge(JSON.stringify({ type: "challenge", protocol: PROTOCOL_VERSION, bridgeId: "b", nonce: "n" }))).toEqual({
+      type: "challenge",
+      protocol: 2,
+      bridgeId: "b",
+      nonce: "n",
+    });
+    expect(parseFromBridge(JSON.stringify({ type: "auth_failed", reason: "unknown_device", message: "x" }))?.type).toBe("auth_failed");
+    expect(parseFromBridge(JSON.stringify({ type: "sealed", n: "a", c: "b" }))).toEqual({ type: "sealed", n: "a", c: "b" });
+    expect(parseFromPhone(JSON.stringify({ type: "auth", protocol: 2, deviceId: "d", nonce: "n", proof: "p" }))?.type).toBe("auth");
   });
 
   it("rejects malformed or unknown messages", () => {
-    expect(parseServerMessage("not json")).toBeNull();
-    expect(parseServerMessage("null")).toBeNull();
-    expect(parseServerMessage(JSON.stringify({ type: "nope" }))).toBeNull();
-    expect(parseServerMessage(JSON.stringify({ type: "snapshot", snapshot: {} }))).toBeNull();
-    expect(
-      parseServerMessage(
-        JSON.stringify({ type: "hello", protocol: PROTOCOL_VERSION, bridgeId: "b", bridgeName: "Pi", demo: true }),
-      ),
-    ).not.toBeNull();
+    expect(parseFromBridge("not json")).toBeNull();
+    expect(parseFromBridge("null")).toBeNull();
+    expect(parseFromBridge(42)).toBeNull();
+    expect(parseFromBridge(JSON.stringify({ type: "auth_failed", reason: "made_up" }))).toBeNull();
+    expect(parseFromPhone(JSON.stringify({ type: "auth", protocol: 2, deviceId: 7 }))).toBeNull();
+    expect(parseFromPhone(JSON.stringify({ type: "challenge" }))).toBeNull();
+  });
+
+  it("validates decrypted messages", () => {
+    const live = {
+      ts: 1,
+      ha: "connected",
+      people: [{ personId: "juan", state: "Kitchen", areaId: "kitchen", areaName: "Kitchen", since: 1 }],
+      radars: [{ id: "sensor.kitchen_radar", available: true, updatedAt: null, targets: [{ index: 1, x: 10, y: 20 }] }],
+    };
+    expect(toBridgeMessage({ type: "live", live })).not.toBeNull();
+    expect(toBridgeMessage({ type: "live", live: { ...live, ha: "sleeping" } })).toBeNull();
+    expect(toBridgeMessage({ type: "live", live: { ...live, people: [{ personId: "juan" }] } })).toBeNull();
+    expect(toBridgeMessage({ type: "home", home: { people: [], areas: [{ id: "a", name: "A" }], radars: [] } })).not.toBeNull();
+    expect(toBridgeMessage({ type: "home", home: { people: [{ id: "x" }], areas: [], radars: [] } })).toBeNull();
+    expect(toBridgeMessage({ type: "nope" })).toBeNull();
+    expect(toPhoneMessage({ type: "ping", ts: 3 })).toEqual({ type: "ping", ts: 3 });
+    expect(toPhoneMessage({ type: "ping" })).toBeNull();
   });
 });
 

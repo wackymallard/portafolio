@@ -1,15 +1,54 @@
-import { colors } from "@homeradar/core";
+import { colors, formatDuration, type PersonPlacement } from "@homeradar/core";
 import { StyleSheet, View } from "react-native";
 import { Card } from "@/components/Card";
+import { EmptyState } from "@/components/EmptyState";
 import { Screen } from "@/components/Screen";
 import { Txt } from "@/components/Txt";
 import { buildRows } from "@/map/WhosHome";
 import { useSession } from "@/session/SessionProvider";
 
+function Field({ label, value, mono, testID }: { label: string; value: string; mono?: boolean; testID?: string }) {
+  return (
+    <View style={styles.field}>
+      <Txt variant="caption">{label}</Txt>
+      <Txt variant={mono ? "mono" : "body"} selectable testID={testID}>
+        {value}
+      </Txt>
+    </View>
+  );
+}
+
+/** The raw readings behind one person's position, so a wrong room can be traced. */
+function RawPresence({ placement, now, personId }: { placement: PersonPlacement | undefined; now: number; personId: string }) {
+  const presence = placement?.presence;
+  if (!presence) return <Field label="Bermuda state" value="Waiting for the bridge…" />;
+  const state = presence.state === null ? "Sensor not found in Home Assistant" : JSON.stringify(presence.state);
+  const area = presence.areaId
+    ? `${presence.areaName} (${presence.areaId})`
+    : presence.areaName
+      ? `No area called “${presence.areaName}”`
+      : "None";
+  const match = placement?.match;
+  const room = match
+    ? `${match.room.name} · ${match.floor.name}${match.via === "link" ? " (linked)" : " (same name)"}`
+    : "No room on your plan";
+  return (
+    <>
+      <Field label="Bermuda state" value={state} mono testID={`raw-state-${personId}`} />
+      <Field label="Home Assistant area" value={area} />
+      <Field label="Room on your plan" value={room} testID={`raw-room-${personId}`} />
+      {presence.since ? <Field label="Last changed" value={`${formatDuration(now - presence.since)} ago`} /> : null}
+    </>
+  );
+}
+
 export default function PeopleScreen() {
-  const { config, snapshot, mode } = useSession();
+  const { config, snapshot, mode, source, bridge } = useSession();
   if (!config) return null;
-  const rows = new Map(buildRows(config, snapshot, "").map((r) => [r.key, r]));
+  const live = source === "bridge";
+  const placements = live ? bridge?.placements : undefined;
+  const rows = new Map(buildRows(config, snapshot, "", placements).map((r) => [r.key, r]));
+  const now = bridge?.live?.ts ?? Date.now();
 
   return (
     <Screen>
@@ -17,8 +56,17 @@ export default function PeopleScreen() {
       <Txt muted>
         {mode === "demo"
           ? "The pretend household in the sample house."
-          : "Each person is matched to their phone's Bermuda area sensor in Home Assistant."}
+          : live
+            ? "People are set up on the bridge's setup page. Each one follows their phone's Bermuda area sensor."
+            : "Simulated until you pair the bridge. Each person is matched to their phone's Bermuda area sensor."}
       </Txt>
+      {live && config.people.length === 0 ? (
+        <EmptyState
+          icon="people-outline"
+          title={bridge?.home ? "No people yet" : "Waiting for the bridge"}
+          body="On the bridge's setup page (http://localhost:8099 on the computer running it), add each person with their phone's Bermuda area sensor. They show up here right away."
+        />
+      ) : null}
       {config.people.map((person) => {
         const row = rows.get(person.id);
         return (
@@ -37,20 +85,18 @@ export default function PeopleScreen() {
               </View>
             </View>
             {person.phoneAreaEntity ? (
-              <View style={styles.entity}>
-                <Txt variant="caption">Phone (Bermuda)</Txt>
-                <Txt variant="mono" selectable>
-                  {person.phoneAreaEntity}
-                </Txt>
-              </View>
+              <Field label="Phone sensor (Bermuda)" value={person.phoneAreaEntity} mono />
             ) : null}
+            {live ? <RawPresence placement={placements?.get(person.id)} now={now} personId={person.id} /> : null}
           </Card>
         );
       })}
       <Txt variant="caption">
         {mode === "demo"
           ? "Unknown visitors appear on the map when a radar sees someone whose phone isn't in that room."
-          : "Adding and editing people moves to the bridge, which reads them from Home Assistant."}
+          : live
+            ? "If someone is in the wrong room, compare the Bermuda state above with your room names, or link the room to an area in the plan editor."
+            : "Pair the bridge to see real people from Home Assistant."}
       </Txt>
     </Screen>
   );
@@ -61,5 +107,5 @@ const styles = StyleSheet.create({
   top: { flexDirection: "row", alignItems: "center", gap: 12 },
   dot: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   text: { flex: 1, gap: 2 },
-  entity: { gap: 2 },
+  field: { gap: 2 },
 });

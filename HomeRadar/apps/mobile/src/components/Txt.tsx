@@ -1,5 +1,12 @@
-import { StyleSheet, Text, type TextProps } from "react-native";
+import { Platform, StyleSheet, Text, type TextProps } from "react-native";
 import { colors, fontFamily } from "@/theme";
+
+/** System monospace font: Menlo on iOS, the platform's on Android, a CSS stack on the web. */
+const MONO = Platform.select({
+  ios: "Menlo",
+  android: "monospace",
+  default: "ui-monospace, SFMono-Regular, Menlo, Consolas, 'Liberation Mono', monospace",
+});
 
 type Variant = "display" | "title" | "heading" | "body" | "label" | "caption" | "mono";
 
@@ -26,6 +33,6 @@ const styles = StyleSheet.create({
   body: { fontFamily: fontFamily.body, fontSize: 15, lineHeight: 21, color: colors.text },
   label: { fontFamily: fontFamily.bodySemiBold, fontSize: 13, lineHeight: 18, color: colors.text },
   caption: { fontFamily: fontFamily.body, fontSize: 12, lineHeight: 16, color: colors.muted },
-  mono: { fontFamily: "Menlo", fontSize: 12, lineHeight: 16, color: colors.muted },
+  mono: { fontFamily: MONO, fontSize: 12, lineHeight: 16, color: colors.muted },
   muted: { color: colors.muted },
 });

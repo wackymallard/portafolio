@@ -7,6 +7,8 @@ export * from "./plan/routing";
 export * from "./plan/people";
 export * from "./motion/index";
 export * from "./simulator/index";
+export * from "./home/index";
+export * from "./secure/index";
 export * from "./protocol/index";
 export * from "./connection/index";
 export * from "./entitlements/index";

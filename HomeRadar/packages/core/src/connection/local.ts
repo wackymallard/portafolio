@@ -1,0 +1,385 @@
+import { buildLiveSnapshot, type PersonPlacement } from "../home/presence";
+import type { BridgeHome, BridgeLive } from "../home/types";
+import type { Floor, HomeConfig, Person } from "../plan/types";
+import { BRIDGE_WS_PATH, PROTOCOL_VERSION, parseFromBridge, toBridgeMessage, type AuthMessage } from "../protocol/index";
+import type { RandomBytes } from "../secure/encoding";
+import {
+  SecureChannel,
+  SecureChannelError,
+  computeProof,
+  deriveSessionKey,
+  randomToken,
+  verifyProof,
+  type HandshakeContext,
+} from "../secure/handshake";
+import { decodeDeviceKey, type BridgeCredentials } from "../secure/pairing";
+import { BaseConnection, systemScheduler, type Scheduler } from "./base";
+
+/**
+ * An event handler property. Written as a method so TypeScript checks its
+ * parameter loosely: the real WebSocket types (DOM, React Native, `ws`) each
+ * use their own event classes.
+ */
+type Handler<E> = { bivariant(event: E): void }["bivariant"] | null;
+
+/** The parts of the WebSocket API used here; browsers, React Native and the `ws` package all provide them. */
+export interface WebSocketLike {
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+  onopen: Handler<unknown>;
+  onmessage: Handler<{ data: unknown }>;
+  onclose: Handler<unknown>;
+  onerror: Handler<unknown>;
+}
+
+export type WebSocketFactory = (url: string) => WebSocketLike;
+
+/**
+ * - unreachable: no answer from any of the bridge's addresses (it will keep retrying)
+ * - unpaired: the bridge doesn't know this phone any more (pair again; no retrying)
+ * - protocol: the app and bridge versions don't match (update; no retrying)
+ */
+export type BridgeErrorCode = "unreachable" | "unpaired" | "protocol";
+
+/** Everything the app shows about the bridge besides the map. */
+export interface BridgeState {
+  bridgeName: string;
+  /** The address that answered, once connected. */
+  host: string | null;
+  bridgeVersion: string | null;
+  home: BridgeHome | null;
+  live: BridgeLive | null;
+  /** Per person: their Bermuda state and the room it matched, if any. */
+  placements: Map<string, PersonPlacement>;
+  errorCode: BridgeErrorCode | null;
+  error: string | null;
+}
+
+export interface LocalBridgeConnectionOptions {
+  credentials: BridgeCredentials;
+  floors: Floor[];
+  houseName?: string;
+  socketFactory: WebSocketFactory;
+  random: RandomBytes;
+  scheduler?: Scheduler;
+  /** Time allowed to open the socket and finish the handshake. Default 6 s. */
+  connectTimeoutMs?: number;
+  pingIntervalMs?: number;
+  /** Reconnect if nothing arrives for this long. Default 30 s (the bridge sends at least every 5 s). */
+  staleAfterMs?: number;
+  maxRetryDelayMs?: number;
+}
+
+type Phase = "challenge" | "auth" | "live";
+
+/** The app's connection to a paired bridge on the home network. */
+export class LocalBridgeConnection extends BaseConnection {
+  readonly kind = "local" as const;
+
+  private readonly scheduler: Scheduler;
+  private readonly key: Uint8Array;
+  private floors: Floor[];
+  private socket: WebSocketLike | null = null;
+  private phase: Phase = "challenge";
+  private channel: SecureChannel | null = null;
+  private ctx: HandshakeContext | null = null;
+  private stopped = true;
+  private hostQueue: number[] = [];
+  private currentHost = -1;
+  private lastGoodHost = 0;
+  private retryAttempt = 0;
+  private connectTimer: unknown = null;
+  private retryTimer: unknown = null;
+  private pingTimer: unknown = null;
+  private lastMessageAt = 0;
+  private state: BridgeState;
+
+  constructor(private readonly options: LocalBridgeConnectionOptions) {
+    super();
+    this.scheduler = options.scheduler ?? systemScheduler;
+    this.key = decodeDeviceKey(options.credentials.key);
+    this.floors = options.floors;
+    this.state = {
+      bridgeName: options.credentials.bridgeName,
+      host: null,
+      bridgeVersion: null,
+      home: null,
+      live: null,
+      placements: new Map(),
+      errorCode: null,
+      error: null,
+    };
+  }
+
+  get bridge(): BridgeState {
+    return this.state;
+  }
+
+  async connect(): Promise<void> {
+    if (!this.stopped) return;
+    this.stopped = false;
+    this.retryAttempt = 0;
+    this.setStatus("connecting");
+    this.emitConfig();
+    this.startRound();
+  }
+
+  disconnect(): void {
+    this.stopped = true;
+    this.clearTimer("retryTimer");
+    this.dropSocket();
+    this.setStatus("idle");
+  }
+
+  /** The plan changed in the editor: redraw without reconnecting. */
+  setFloors(floors: Floor[]): void {
+    this.floors = floors;
+    this.emitConfig();
+    if (this.state.live) this.handleLive(this.state.live);
+  }
+
+  // --- connection rounds ---------------------------------------------------
+
+  /** Tries each address once, starting with the one that worked last. */
+  private startRound(): void {
+    const hosts = this.options.credentials.hosts;
+    this.hostQueue = [this.lastGoodHost, ...hosts.map((_, i) => i).filter((i) => i !== this.lastGoodHost)];
+    this.tryNextHost();
+  }
+
+  private tryNextHost(): void {
+    if (this.stopped) return;
+    const index = this.hostQueue.shift();
+    if (index === undefined) {
+      this.fail("unreachable", "Can't reach the bridge. Is it running, and is this phone on the same Wi-Fi?", true);
+      return;
+    }
+    const { hosts, port } = this.options.credentials;
+    this.currentHost = index;
+    this.phase = "challenge";
+    this.channel = null;
+    this.ctx = null;
+    let socket: WebSocketLike;
+    try {
+      socket = this.options.socketFactory(`ws://${hosts[index]}:${port}${BRIDGE_WS_PATH}`);
+    } catch {
+      this.tryNextHost();
+      return;
+    }
+    this.socket = socket;
+    this.connectTimer = this.scheduler.setTimeout(() => this.socketEnded(socket), this.options.connectTimeoutMs ?? 6_000);
+    socket.onmessage = (event) => {
+      if (socket === this.socket) this.handleRaw(event.data);
+    };
+    socket.onclose = () => this.socketEnded(socket);
+    socket.onerror = () => this.socketEnded(socket);
+  }
+
+  /** The socket closed, failed or timed out. */
+  private socketEnded(socket: WebSocketLike): void {
+    if (socket !== this.socket) return;
+    const wasLive = this.phase === "live";
+    this.dropSocket();
+    if (this.stopped) return;
+    if (wasLive) {
+      // A working connection dropped (Wi-Fi change, bridge restart): start over.
+      this.setStatus("connecting");
+      this.retryAttempt = 0;
+      this.scheduleRetry(500);
+    } else {
+      this.tryNextHost();
+    }
+  }
+
+  private dropSocket(): void {
+    this.clearTimer("connectTimer");
+    this.clearTimer("pingTimer");
+    const socket = this.socket;
+    this.socket = null;
+    this.channel = null;
+    if (socket) {
+      socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
+      try {
+        socket.close();
+      } catch {
+        // Already closed.
+      }
+    }
+  }
+
+  private scheduleRetry(delay?: number): void {
+    this.clearTimer("retryTimer");
+    const max = this.options.maxRetryDelayMs ?? 30_000;
+    const wait = delay ?? Math.min(max, 1_000 * 2 ** this.retryAttempt);
+    this.retryAttempt += 1;
+    this.retryTimer = this.scheduler.setTimeout(() => {
+      this.retryTimer = null;
+      this.startRound();
+    }, wait);
+  }
+
+  /** Reports an error; `retry` keeps trying in the background. */
+  private fail(code: "unreachable" | "unpaired" | "protocol", message: string, retry: boolean): void {
+    this.dropSocket();
+    this.state = { ...this.state, errorCode: code, error: message, host: null };
+    if (!retry) {
+      // No more data is coming: don't leave the last positions on screen as if they were current.
+      this.state = { ...this.state, live: null, placements: new Map() };
+      this.emit({ type: "snapshot", snapshot: { ts: this.scheduler.now(), tracks: [] } });
+    }
+    this.setStatus("error", message, code);
+    this.emit({ type: "bridge", bridge: this.state });
+    if (retry && !this.stopped) this.scheduleRetry();
+    else this.stopped = true;
+  }
+
+  // --- messages --------------------------------------------------------------
+
+  private handleRaw(data: unknown): void {
+    this.lastMessageAt = this.scheduler.now();
+    const message = parseFromBridge(data);
+    const socket = this.socket!;
+    if (!message) {
+      this.socketEnded(socket);
+      return;
+    }
+    if (this.phase === "challenge") {
+      if (message.type !== "challenge") return this.socketEnded(socket);
+      if (message.protocol !== PROTOCOL_VERSION) {
+        return this.fail("protocol", "The bridge and this app are different versions. Update both.", false);
+      }
+      if (message.bridgeId !== this.options.credentials.bridgeId) {
+        // Another HomeRadar bridge answered at this address: try the next one.
+        return this.socketEnded(socket);
+      }
+      const { credentials, random } = this.options;
+      this.ctx = {
+        bridgeId: credentials.bridgeId,
+        deviceId: credentials.deviceId,
+        serverNonce: message.nonce,
+        clientNonce: randomToken(random),
+      };
+      const auth: AuthMessage = {
+        type: "auth",
+        protocol: PROTOCOL_VERSION,
+        deviceId: credentials.deviceId,
+        nonce: this.ctx.clientNonce,
+        proof: computeProof(this.key, "client", this.ctx),
+      };
+      this.phase = "auth";
+      socket.send(JSON.stringify(auth));
+      return;
+    }
+    if (this.phase === "auth") {
+      if (message.type === "auth_failed") {
+        if (message.reason === "unknown_device" || message.reason === "bad_proof") {
+          return this.fail("unpaired", "This phone was removed from the bridge. Pair it again.", false);
+        }
+        if (message.reason === "protocol") {
+          return this.fail("protocol", "The bridge and this app are different versions. Update both.", false);
+        }
+        return this.socketEnded(socket);
+      }
+      if (message.type !== "auth_ok" || !this.ctx || !verifyProof(this.key, "server", this.ctx, message.proof)) {
+        // Whatever answered doesn't hold this phone's key: not our bridge.
+        return this.socketEnded(socket);
+      }
+      this.channel = new SecureChannel(deriveSessionKey(this.key, this.ctx), "c2s", this.options.random);
+      this.phase = "live";
+      this.retryAttempt = 0;
+      this.lastGoodHost = this.currentHost;
+      this.clearTimer("connectTimer");
+      this.clearTimer("retryTimer");
+      this.startPing();
+      this.state = {
+        ...this.state,
+        host: this.options.credentials.hosts[this.currentHost] ?? null,
+        errorCode: null,
+        error: null,
+      };
+      this.setStatus("live");
+      this.emit({ type: "bridge", bridge: this.state });
+      return;
+    }
+    // Live: only sealed frames from here on.
+    if (message.type !== "sealed" || !this.channel) return this.socketEnded(socket);
+    let body: unknown;
+    try {
+      body = this.channel.open(message);
+    } catch (error) {
+      if (error instanceof SecureChannelError) return this.socketEnded(socket);
+      throw error;
+    }
+    const msg = toBridgeMessage(body);
+    if (!msg) return;
+    switch (msg.type) {
+      case "hello":
+        this.state = { ...this.state, bridgeName: msg.bridgeName, bridgeVersion: msg.version };
+        this.emit({ type: "bridge", bridge: this.state });
+        break;
+      case "home":
+        this.state = { ...this.state, home: msg.home };
+        this.emitConfig();
+        if (this.state.live) this.handleLive(this.state.live);
+        else this.emit({ type: "bridge", bridge: this.state });
+        break;
+      case "live":
+        this.handleLive(msg.live);
+        break;
+      case "pong":
+      case "error":
+        break;
+    }
+  }
+
+  private handleLive(live: BridgeLive): void {
+    const people = this.state.home?.people ?? [];
+    const { snapshot, placements } = buildLiveSnapshot(this.floors, people, live);
+    this.state = { ...this.state, live, placements };
+    this.emit({ type: "snapshot", snapshot });
+    this.emit({ type: "bridge", bridge: this.state });
+  }
+
+  private emitConfig(): void {
+    const people: Person[] = (this.state.home?.people ?? []).map((p) => ({
+      id: p.id,
+      name: p.name,
+      initial: p.initial,
+      color: p.color,
+      phoneAreaEntity: p.phoneAreaEntity,
+    }));
+    const config: HomeConfig = {
+      version: 1,
+      name: this.options.houseName ?? "My house",
+      floors: this.floors,
+      people,
+    };
+    this.emit({ type: "config", config });
+  }
+
+  private startPing(): void {
+    const interval = this.options.pingIntervalMs ?? 10_000;
+    const staleAfter = this.options.staleAfterMs ?? 30_000;
+    this.pingTimer = this.scheduler.setInterval(() => {
+      const socket = this.socket;
+      if (!socket || !this.channel) return;
+      if (this.scheduler.now() - this.lastMessageAt > staleAfter) {
+        this.socketEnded(socket);
+        return;
+      }
+      try {
+        socket.send(this.channel.seal({ type: "ping", ts: this.scheduler.now() }));
+      } catch {
+        this.socketEnded(socket);
+      }
+    }, interval);
+  }
+
+  private clearTimer(name: "connectTimer" | "retryTimer" | "pingTimer"): void {
+    const handle = this[name];
+    if (handle === null) return;
+    if (name === "pingTimer") this.scheduler.clearInterval(handle);
+    else this.scheduler.clearTimeout(handle);
+    this[name] = null;
+  }
+}
