@@ -97,12 +97,17 @@ dev server.
 
 ## Try it on your phone
 
-1. On your phone, install **Expo Go** from the App Store or Play Store.
-2. On your computer, run `pnpm mobile` in the `HomeRadar` folder. A QR code
-   appears in the terminal.
-3. **iPhone**: scan the QR code with the Camera app. **Android**: scan it from
+1. On your phone, install **Expo Go** from the App Store or Play Store and
+   sign in to a free Expo account.
+2. On your computer, sign in to the **same** Expo account. Run `npx expo login`
+   in the `HomeRadar` folder; it opens your browser to sign in. Expo Go
+   refuses to open the project until both are signed in to the same account.
+   You only do this once.
+3. Run `pnpm mobile` in the `HomeRadar` folder. A QR code appears in the
+   terminal.
+4. **iPhone**: scan the QR code with the Camera app. **Android**: scan it from
    inside Expo Go.
-4. On iPhone, allow Expo Go to "find and connect to devices on your local
+5. On iPhone, allow Expo Go to "find and connect to devices on your local
    network" when asked. Without it, the app can't load.
 
 If the phone can't connect (guest Wi-Fi, a VPN, or a router that keeps
