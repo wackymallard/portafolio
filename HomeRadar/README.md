@@ -68,7 +68,8 @@ HomeRadar/
 └── docs/
     ├── PLAN.md      Architecture and milestones
     ├── PROTOCOL.md  How the app and bridge pair and talk (encryption included)
-    └── PRIVACY.md   Every piece of data the app handles (for Apple's privacy label)
+    ├── PRIVACY.md   Every piece of data the app handles (for Apple's privacy label)
+    └── sample-plan.png  A test floor plan whose rooms match the pretend Home Assistant
 ```
 
 ## Requirements
@@ -236,6 +237,18 @@ The pretend Home Assistant has the areas Kitchen, Living Room, Bedroom and
 Office, moves Juan between them every 12 seconds, and has a kitchen radar
 that sees him while he's in the kitchen. Values typed before `pnpm bridge`
 override the ones in `.env`.
+
+To see him on a map, use the sample floor plan in
+[`docs/sample-plan.png`](docs/sample-plan.png). Its rooms have the same names
+as those areas. To get it onto your iPhone, open the file on your Mac (Finder,
+`HomeRadar/docs`), right-click it, choose **Share → AirDrop** and pick your
+phone; it saves to Photos. Then in the app:
+
+1. Map → **Main** → **Upload plan for Main** → **Choose from Photos**.
+2. **Set the scale**: drag one pin onto the top-left outside corner and the
+   other onto the top-right outside corner, type `10` and tap **Set scale**.
+3. Drag across each room to draw it and name it **Kitchen**, **Living Room**,
+   **Bedroom** or **Office**, then tap **Done, show the map**.
 
 ## Try it on your phone
 
