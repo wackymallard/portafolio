@@ -79,7 +79,7 @@ Bridge → phone:
 | --- | --- |
 | `{"type":"hello","bridgeId","bridgeName","version","protocol"}` | Right after the handshake |
 | `{"type":"home","home":{people, areas, radars}}` | After hello, and whenever people, areas or radars change |
-| `{"type":"live","live":{ts, ha, haMessage?, people, radars}}` | On every change (at most 5 per second), and at least every 5 seconds |
+| `{"type":"live","live":{ts, ha, haMessage?, people, radars, tracks?}}` | On every change (at most 5 per second), at least every 5 seconds, and when a dot expires (a lost body, a name's grace period, an unknown dot to hide) |
 | `{"type":"pong","ts"}` | Answer to a ping |
 | `{"type":"error","code","message"}` | Reserved |
 
@@ -95,6 +95,29 @@ LD2450 reports them (targets at 0, 0 are left out).
 
 `ha` is the bridge's link to Home Assistant: `connected`, `connecting`,
 `not_configured` (no token), `auth_failed` (token rejected) or `error`.
+
+`tracks` (milestone 4) are the dots: phones and radars fused on the bridge,
+on the shared plan. One per person, plus one per unknown body (`personId`
+null). Each is `{id, personId, floorId, roomId, position: {x, y}, source,
+motion: {state, since}, held?}`, the `Track` type in
+`packages/core/src/plan/presence.ts`:
+
+- `id` is `person:<personId>` or `unknown:<n>`, stable from one update to the
+  next while the bridge keeps tracking that body.
+- `position` is in millimetres on the floor (origin top-left, y down).
+- `source` is `phone+radar` (the person's body, seen by a radar in their
+  phone's room), `radar` (an unknown body) or `phone` (only the phone's room
+  is known: drawn at the room's centre).
+- `motion.state` is `walking` or `still`, with `since` in epoch ms.
+- `held: true` means the radar lost them (the LD2450 misses people who sit
+  still) and the dot stays where it last saw them, while their phone stays
+  in that room.
+
+`tracks` is left out when there's no shared plan yet; the phone then places
+people at the centre of their phone's room, as in milestone 2. A phone
+ignores `tracks` if any entry is malformed (or there are more than 200), and
+drops dots on floors it doesn't know (a person there is drawn from their
+phone's room instead).
 
 ### 4. The shared floor plan (milestone 3)
 
@@ -165,4 +188,6 @@ plan on the bridge and, through the `plan` broadcast, on every other phone.
 "Update needed" and stops. Version 1 was milestone 1's unauthenticated demo
 stream and is no longer accepted. Milestone 3 added the plan messages without
 changing the version: a milestone 2 phone ignores them, and a milestone 3
-bridge never needs an answer to them.
+bridge never needs an answer to them. Milestone 4 added `tracks` to `live`
+the same way: older phones ignore the field, and newer phones work without
+it (an older bridge, or no shared plan).

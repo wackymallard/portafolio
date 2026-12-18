@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { EventEmitter } from "node:events";
 import { chmod, mkdir, readFile, readdir, rename, rm, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import {
@@ -53,7 +54,7 @@ async function writeAtomic(file: string, data: string | Uint8Array): Promise<voi
   await rename(tmp, file);
 }
 
-export class PlanStore {
+export class PlanStore extends EventEmitter<{ change: [plan: SharedPlan | null] }> {
   /** Picture files on disk: hash → extension. */
   private images = new Map<string, string>();
   private saving: Promise<unknown> = Promise.resolve();
@@ -63,7 +64,9 @@ export class PlanStore {
     private current: SharedPlan | null,
     /** Revisions keep counting after the plan is cleared, so an old one is never mistaken for a new one. */
     private lastRevision: number,
-  ) {}
+  ) {
+    super();
+  }
 
   static async open(dataDir: string): Promise<PlanStore> {
     const imageDir = join(dataDir, IMAGE_DIR);
@@ -142,6 +145,7 @@ export class PlanStore {
     await this.saving;
     await writeAtomic(join(this.dir, PLAN_FILE), JSON.stringify({ cleared: true, revision: this.lastRevision }));
     this.current = null;
+    this.emit("change", null);
     for (const [hash, ext] of [...this.images]) {
       await rm(this.imagePath(hash, ext), { force: true });
       this.images.delete(hash);
@@ -157,6 +161,7 @@ export class PlanStore {
     await writeAtomic(join(this.dir, PLAN_FILE), JSON.stringify(plan));
     this.current = plan;
     this.lastRevision = plan.revision;
+    this.emit("change", plan);
     await this.pruneImages();
     return { ok: true, plan };
   }

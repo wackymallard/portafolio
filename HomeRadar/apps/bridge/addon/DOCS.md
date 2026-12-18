@@ -1,8 +1,10 @@
 # HomeRadar Bridge
 
 Runs next to Home Assistant and serves the HomeRadar app on your home network.
-It reads your Bermuda phone sensors and LD2450 radar sensors, and paired phones
-get a live view of who is in which room.
+It reads your Bermuda phone sensors and LD2450 radar sensors, combines each
+phone's room with the radar readings on your shared floor plan, and paired
+phones get a live view of where everyone is. Anyone the radars see without a
+phone (a visitor, a pet) shows as an unnamed "Person or pet" dot.
 
 ## Setup
 
@@ -37,4 +39,5 @@ Phones connect to port **8099** on your Home Assistant machine.
 ## Privacy
 
 The bridge talks only to Home Assistant and to apps on your local network. It
-makes no other network calls.
+makes no other network calls. Live positions are worked out in memory and
+not written to disk.

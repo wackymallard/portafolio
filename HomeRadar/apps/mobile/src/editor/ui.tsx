@@ -66,7 +66,8 @@ export function StepTabs({
             key={s.id}
             onPress={() => !s.disabled && onChange(s.id)}
             accessibilityRole="tab"
-            accessibilityState={{ selected, disabled: Boolean(s.disabled) }}
+            aria-selected={selected}
+            aria-disabled={Boolean(s.disabled)}
             style={[styles.stepTab, selected && styles.stepSelected, s.disabled && styles.stepDisabled]}
             testID={`step-${s.id}`}
           >
@@ -99,7 +100,7 @@ export function Chip({
       onPress={onPress}
       style={[styles.chip, selected && styles.chipSelected]}
       accessibilityRole={role}
-      accessibilityState={role === "radio" ? { checked: Boolean(selected) } : undefined}
+      aria-checked={role === "radio" ? Boolean(selected) : undefined}
       testID={testID}
     >
       <Txt variant="caption" color={selected ? colors.accent : colors.text}>

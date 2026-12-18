@@ -338,6 +338,45 @@ describe("bridge server", () => {
     expect((await http(server.port, `/?pair=${device.id}`)).body).toContain("Paired");
   });
 
+  it("fuses phones and radars into dots on the shared plan", async () => {
+    const page = await http(server.port, "/");
+    await http(server.port, "/", {
+      form: { csrf: csrfFrom(page.body), action: "add-person", entity: "sensor.juan_phone_area", name: "Juan" },
+    });
+    // No shared plan yet: live updates carry no dots, phones place people by room.
+    await waitFor(() => server.model.live().people.length === 1);
+    expect(server.model.live().tracks).toBeUndefined();
+
+    // A plan with the kitchen radar on the top wall, facing in.
+    const [floor] = plan();
+    const radar = { id: "kitchen_radar", roomId: "kitchen", entityPrefix: "sensor.kitchen_radar", pose: { x: 2000, y: 40, rotationDeg: 90 }, flipX: false, rangeMm: 6000, fovDeg: 120 };
+    expect((await plans.save(0, toSharedFloors([{ ...floor!, sensors: [radar] }])!, "Test")).ok).toBe(true);
+    // Juan's phone says kitchen and the radar sees a body there. Home Assistant
+    // holds a reading until it changes, so it takes a second, new reading (a
+    // real radar jitters) before the body counts as seen twice.
+    await waitFor(() => server.model.live().tracks !== undefined);
+    expect(server.model.live().tracks).toEqual([expect.objectContaining({ personId: "juan", source: "phone" })]);
+    ha.setState("sensor.kitchen_radar_target_1_x", "360");
+    const juan = () => server.model.live().tracks?.find((t) => t.personId === "juan");
+    await waitFor(() => juan()?.source === "phone+radar");
+    // Target (360, 1800) from a radar at (2000, 40) facing down is at (1640, 1840) on the plan.
+    expect(juan()).toMatchObject({ roomId: "kitchen", floorId: "main" });
+    expect(Math.hypot(juan()!.position.x - 1640, juan()!.position.y - 1840)).toBeLessThan(100);
+
+    // Something else walks about the kitchen: the dog, an unknown dot.
+    ha.setState("sensor.kitchen_radar_target_2_x", "-1000");
+    ha.setState("sensor.kitchen_radar_target_2_y", "2500");
+    await new Promise((r) => setTimeout(r, 250));
+    ha.setState("sensor.kitchen_radar_target_2_x", "-1050");
+    await waitFor(() => server.model.live().tracks?.some((t) => t.personId === null) === true);
+    expect(server.model.live().tracks?.find((t) => t.personId === null)).toMatchObject({ source: "radar", roomId: "kitchen" });
+    expect(juan()?.source).toBe("phone+radar");
+
+    // Plan forgotten: back to no dots.
+    await plans.clear();
+    await waitFor(() => server.model.live().tracks === undefined);
+  });
+
   it("cuts a removed phone off straight away", async () => {
     const link = await pairPhone();
     const phone = connect(link);

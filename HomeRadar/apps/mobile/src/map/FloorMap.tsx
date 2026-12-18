@@ -261,7 +261,7 @@ export const FloorMap = memo(function FloorMap({
                 fill={person.color}
                 stroke={colors.background}
                 strokeWidth={2 * k}
-                opacity={phoneOnly ? 0.85 : 1}
+                opacity={phoneOnly || track.held ? 0.85 : 1}
               />
               <SvgText
                 x={x}

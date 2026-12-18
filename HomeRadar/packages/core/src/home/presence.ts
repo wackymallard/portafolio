@@ -1,3 +1,4 @@
+import type { PhoneRoom } from "../fusion/index";
 import type { Snapshot, Track } from "../plan/presence";
 import { roomCentre } from "../plan/queries";
 import type { Floor, Room } from "../plan/types";
@@ -114,6 +115,21 @@ export function buildLiveSnapshot(
     });
   }
   return { snapshot: { ts: live.ts, tracks }, placements };
+}
+
+/** Which room on the plan each person's phone is in, for the fusion engine. */
+export function phoneRoomsFromLive(floors: Floor[], people: readonly { id: string }[], live: BridgeLive): PhoneRoom[] {
+  const presenceById = new Map(live.people.map((p) => [p.personId, p]));
+  return people.map((person) => {
+    const presence = presenceById.get(person.id);
+    const match = presence ? findRoomForArea(floors, presence.areaId, presence.areaName) : null;
+    return {
+      personId: person.id,
+      floorId: match?.floor.id ?? null,
+      roomId: match?.room.id ?? null,
+      since: presence?.since ?? null,
+    };
+  });
 }
 
 /**

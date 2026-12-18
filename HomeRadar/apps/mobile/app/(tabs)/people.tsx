@@ -4,7 +4,8 @@ import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
 import { Screen } from "@/components/Screen";
 import { Txt } from "@/components/Txt";
-import { buildRows } from "@/map/WhosHome";
+import { Chip } from "@/editor/ui";
+import { buildRows, UNKNOWN_NAME } from "@/map/WhosHome";
 import { useSession } from "@/session/SessionProvider";
 
 function Field({ label, value, mono, testID }: { label: string; value: string; mono?: boolean; testID?: string }) {
@@ -43,7 +44,7 @@ function RawPresence({ placement, now, personId }: { placement: PersonPlacement 
 }
 
 export default function PeopleScreen() {
-  const { config, snapshot, mode, source, bridge } = useSession();
+  const { config, snapshot, mode, source, bridge, unknownDots, setUnknownDots } = useSession();
   if (!config) return null;
   const live = source === "bridge";
   const placements = live ? bridge?.placements : undefined;
@@ -91,9 +92,26 @@ export default function PeopleScreen() {
           </Card>
         );
       })}
+      <Card style={styles.card}>
+        <Txt variant="heading">Dots without a phone</Txt>
+        <Txt muted>
+          When a radar sees someone whose phone isn't in that room (a visitor, someone who left their phone in another
+          room, or your dog), the map shows a dashed “?” dot.
+        </Txt>
+        <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="Dots without a phone">
+          <Chip
+            label={`Show as “${UNKNOWN_NAME}”`}
+            role="radio"
+            selected={unknownDots === "show"}
+            onPress={() => setUnknownDots("show")}
+            testID="unknown-show"
+          />
+          <Chip label="Hide" role="radio" selected={unknownDots === "hide"} onPress={() => setUnknownDots("hide")} testID="unknown-hide" />
+        </View>
+      </Card>
       <Txt variant="caption">
         {mode === "demo"
-          ? "Unknown visitors appear on the map when a radar sees someone whose phone isn't in that room."
+          ? "In the demo, a visitor walks in now and then: a “?” dot, since their phone isn't one of the household's."
           : live
             ? "If someone is in the wrong room, compare the Bermuda state above with your room names, or link the room to an area in the plan editor."
             : "Pair the bridge to see real people from Home Assistant."}
@@ -108,4 +126,5 @@ const styles = StyleSheet.create({
   dot: { width: 40, height: 40, borderRadius: 20, alignItems: "center", justifyContent: "center" },
   text: { flex: 1, gap: 2 },
   field: { gap: 2 },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
 });

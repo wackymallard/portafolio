@@ -27,7 +27,7 @@ export function Button({ label, onPress, kind = "primary", icon, disabled, compa
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityHint={accessibilityHint}
-      accessibilityState={{ disabled: Boolean(disabled) }}
+      aria-disabled={Boolean(disabled)}
       style={({ pressed }) => [
         styles.base,
         compact && styles.compact,

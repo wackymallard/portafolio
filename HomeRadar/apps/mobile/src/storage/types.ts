@@ -1,5 +1,8 @@
 import type { Floor, HaArea, ImageMime, PlanSyncRecord, UnitSystem } from "@homeradar/core";
 
+/** Show radar dots nobody's phone accounts for, as "Person or pet", or hide them. */
+export type UnknownDots = "show" | "hide";
+
 /** What the phone keeps about your house between launches. */
 export interface StoredPlan {
   version: 1;
@@ -8,6 +11,8 @@ export interface StoredPlan {
   darkPlan?: boolean;
   /** Feet and inches or metres; unset means "from the phone's region". */
   units?: UnitSystem;
+  /** Dots the radars see that no phone accounts for (a visitor, a pet): show them or not. Unset means show. */
+  unknownDots?: UnknownDots;
   /** Which bridge revision this plan matches (see PlanSync). */
   sync?: PlanSyncRecord;
   /**

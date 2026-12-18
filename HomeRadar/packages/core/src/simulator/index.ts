@@ -1,3 +1,4 @@
+import type { FusionInput } from "../fusion/index";
 import {
   distance,
   distanceToPolygonEdge,
@@ -14,7 +15,9 @@ import { updateMotion, type MotionTrackerState } from "../motion/index";
 import type { Snapshot, Track, TrackSource } from "../plan/presence";
 import { roomAt, roomCentre } from "../plan/queries";
 import { buildRoomGraph, findRoute } from "../plan/routing";
+import type { RadarFrame } from "../home/types";
 import type { Floor, HomeConfig, Room } from "../plan/types";
+import { floorToRadar, inRadarView } from "../transform/index";
 import { createRandom, type Random } from "./random";
 
 /**
@@ -26,8 +29,9 @@ import { createRandom, type Random } from "./random";
  * shows the "phone only" case. Now and then an unknown visitor comes in,
  * wanders through a few rooms and leaves again: the "radar only" case.
  *
- * Milestone 1 emits finished tracks. Milestone 4 adds a raw mode that emits
- * noisy LD2450 readings and Bermuda states instead, so demo mode runs through
+ * `snapshot()` gives the true positions. `raw()` gives what the sensors would
+ * report instead: each phone's room as Bermuda sees it (a few seconds late)
+ * and noisy LD2450 readings with the odd dropout, so demo mode runs through
  * the real fusion pipeline.
  */
 
@@ -42,6 +46,8 @@ export interface SimulatorOptions {
   visitor?: boolean;
   /** Standard deviation of radar position noise. Default 35 mm. */
   radarNoiseMm?: number;
+  /** Chance that a radar misses a target it should see, per reading. Default 0.05. */
+  radarDropout?: number;
 }
 
 export interface Simulator {
@@ -49,11 +55,18 @@ export interface Simulator {
   readonly time: number;
   /** Advances the simulation and returns the new snapshot. */
   step(dtMs: number): Snapshot;
+  /** Advances the simulation without building a snapshot. */
+  advance(dtMs: number): void;
+  /** True positions. */
   snapshot(): Snapshot;
+  /** What the phones and radars report right now (see above). */
+  raw(): FusionInput;
 }
 
 /** After this long without moving, the radar stops seeing a resting person. */
 export const RADAR_DROP_AFTER_MS = 20_000;
+/** Bermuda takes this long to notice a phone changed room. */
+export const BERMUDA_LAG_MS = 4_000;
 const MAX_STEP_MS = 250;
 const WALK_SPEED_MM_PER_MS: [number, number] = [0.9, 1.3];
 const FIDGET_SPEED_MM_PER_MS = 0.25;
@@ -92,6 +105,11 @@ interface Agent {
   leaving: boolean;
   entryRoomId: string;
   absentUntil: number;
+  /** Bermuda: the room it reports, and the room the phone has been in since `seenSince`. */
+  phoneRoomId: string;
+  phoneSince: number;
+  seenRoomId: string;
+  seenSince: number;
 }
 
 export function pickSimulationFloor(config: HomeConfig): Floor | undefined {
@@ -121,7 +139,11 @@ export function createSimulator(options: SimulatorOptions): Simulator {
         time += Math.max(0, dtMs);
         return { ts: time, tracks: [] };
       },
+      advance(dtMs) {
+        time += Math.max(0, dtMs);
+      },
       snapshot: () => ({ ts: time, tracks: [] }),
+      raw: () => ({ ts: time, phones: [], radars: [] }),
     };
   }
 
@@ -142,6 +164,10 @@ export function createSimulator(options: SimulatorOptions): Simulator {
       leaving: false,
       entryRoomId: room.id,
       absentUntil: 0,
+      phoneRoomId: room.id,
+      phoneSince: time,
+      seenRoomId: room.id,
+      seenSince: time,
     };
   });
   if (options.visitor ?? true) {
@@ -159,6 +185,10 @@ export function createSimulator(options: SimulatorOptions): Simulator {
       leaving: false,
       entryRoomId: floor.rooms[0]!.id,
       absentUntil: time + random.range(10_000, 20_000),
+      phoneRoomId: floor.rooms[0]!.id,
+      phoneSince: time,
+      seenRoomId: floor.rooms[0]!.id,
+      seenSince: time,
     });
   }
 
@@ -170,7 +200,49 @@ export function createSimulator(options: SimulatorOptions): Simulator {
         continue;
       }
       tickAgent(agent, dtMs);
+      if (agent.personId) followPhone(agent);
     }
+  };
+
+  /** Bermuda reports a new room once the phone has been in it for a few seconds. */
+  const followPhone = (agent: Agent) => {
+    if (agent.roomId !== agent.seenRoomId) {
+      agent.seenRoomId = agent.roomId;
+      agent.seenSince = time;
+    }
+    if (agent.seenRoomId !== agent.phoneRoomId && time - agent.seenSince >= BERMUDA_LAG_MS) {
+      agent.phoneRoomId = agent.seenRoomId;
+      agent.phoneSince = time;
+    }
+  };
+
+  const radarLost = (agent: Agent) =>
+    agent.activity.kind === "dwelling" && agent.activity.rest && time - agent.activity.restStart >= RADAR_DROP_AFTER_MS;
+
+  const raw = (): FusionInput => {
+    const dropout = options.radarDropout ?? 0.05;
+    const phones = agents
+      .filter((a) => a.personId)
+      .map((a) => ({ personId: a.personId!, floorId: floor.id, roomId: a.phoneRoomId, since: a.phoneSince }));
+    const radars: RadarFrame[] = [];
+    for (const f of options.config.floors) {
+      for (const sensor of f.sensors) {
+        const targets =
+          f.id !== floor.id
+            ? []
+            : agents
+                .filter((a) => a.present && !radarLost(a) && roomAt(floor, a.position)?.id === sensor.roomId && inRadarView(a.position, sensor))
+                .filter(() => !random.chance(dropout))
+                .sort((a, b) => distance(a.position, sensor.pose) - distance(b.position, sensor.pose))
+                .slice(0, 3)
+                .map((a, i) => {
+                  const local = floorToRadar(a.position, sensor);
+                  return { index: i + 1, x: Math.round(local.x + random.gaussian(noise)), y: Math.round(local.y + random.gaussian(noise)) };
+                });
+        radars.push({ id: sensor.entityPrefix, available: true, updatedAt: time, targets });
+      }
+    }
+    return { ts: time, phones, radars };
   };
 
   const arriveVisitor = (agent: Agent) => {
@@ -273,17 +345,24 @@ export function createSimulator(options: SimulatorOptions): Simulator {
     };
   };
 
+  const advanceBy = (dtMs: number) => {
+    let remaining = Math.max(0, dtMs);
+    while (remaining > 0) {
+      const chunk = Math.min(MAX_STEP_MS, remaining);
+      advance(chunk);
+      remaining -= chunk;
+    }
+  };
+
   const snapshot = (): Snapshot => {
     const tracks: Track[] = [];
     for (const agent of agents) {
       if (!agent.present) continue;
       agent.motion = updateMotion(agent.motion, agent.position, time);
-      const activity = agent.activity;
-      const radarLost =
-        activity.kind === "dwelling" && activity.rest && time - activity.restStart >= RADAR_DROP_AFTER_MS;
-      if (agent.visitor && radarLost) continue;
+      const lost = radarLost(agent);
+      if (agent.visitor && lost) continue;
       const room = floor.rooms.find((r) => r.id === agent.roomId);
-      const source: TrackSource = agent.visitor ? "radar" : radarLost ? "phone" : "phone+radar";
+      const source: TrackSource = agent.visitor ? "radar" : lost ? "phone" : "phone+radar";
       const position =
         source === "phone" && room
           ? roomCentre(room)
@@ -310,15 +389,12 @@ export function createSimulator(options: SimulatorOptions): Simulator {
       return time;
     },
     step(dtMs: number) {
-      let remaining = Math.max(0, dtMs);
-      while (remaining > 0) {
-        const chunk = Math.min(MAX_STEP_MS, remaining);
-        advance(chunk);
-        remaining -= chunk;
-      }
+      advanceBy(dtMs);
       return snapshot();
     },
+    advance: advanceBy,
     snapshot,
+    raw,
   };
 }
 

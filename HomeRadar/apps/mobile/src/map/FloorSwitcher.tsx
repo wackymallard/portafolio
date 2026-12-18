@@ -25,7 +25,7 @@ export function FloorSwitcher({
             key={floor.id}
             onPress={() => onSelect(floor.id)}
             accessibilityRole="tab"
-            accessibilityState={{ selected }}
+            aria-selected={selected}
             accessibilityLabel={`${floor.name}${count ? `, ${count} ${count === 1 ? "person" : "people"}` : ""}`}
             style={[styles.tab, selected && styles.selected]}
           >

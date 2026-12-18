@@ -29,6 +29,13 @@ interface Entry {
 
 const SMOOTH_TIME_MS = 350;
 const FADE_OUT_MS = 600;
+/**
+ * Farther than this between two updates isn't walking: the dot moved to
+ * another body (the radar picked someone up again, or a name went to the
+ * right person) or to a room's centre. It moves there at once and leaves no
+ * trail, so nobody seems to walk through a wall. Same as the bridge's smoothing.
+ */
+const JUMP_MM = 2500;
 
 /**
  * Turns snapshots (a few per second) into 60 fps motion. With reduced motion
@@ -66,6 +73,11 @@ export function useDisplayTracks(
           removedAt: null,
         });
       } else {
+        const from = existing.target.position;
+        if (Math.hypot(track.position.x - from.x, track.position.y - from.y) > JUMP_MM) {
+          existing.damp = { position: track.position, velocity: { x: 0, y: 0 } };
+          existing.trail = [];
+        }
         existing.target = track;
         existing.removedAt = null;
       }

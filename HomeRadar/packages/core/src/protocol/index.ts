@@ -1,4 +1,5 @@
 import type { BridgeHome, BridgeLive, HaStatus } from "../home/types";
+import type { Track } from "../plan/presence";
 import { isSealedFrame, type SealedFrame } from "../secure/handshake";
 import {
   IMAGE_CHUNK_BYTES,
@@ -181,7 +182,32 @@ function isBridgeLive(v: unknown): v is BridgeLive {
         isNullable(r.updatedAt, isNumber) &&
         Array.isArray(r.targets) &&
         r.targets.every((t) => isObject(t) && isNumber(t.index) && isNumber(t.x) && isNumber(t.y)),
-    )
+    ) &&
+    (v.tracks === undefined || (Array.isArray(v.tracks) && v.tracks.length <= MAX_TRACKS && v.tracks.every(isTrack)))
+  );
+}
+
+const TRACK_SOURCES = new Set<string>(["phone+radar", "radar", "phone"]);
+const MOTION_STATES = new Set<string>(["walking", "still"]);
+const MAX_TRACKS = 200;
+
+function isTrack(t: unknown): t is Track {
+  return (
+    isObject(t) &&
+    isString(t.id) &&
+    isNullable(t.personId, isString) &&
+    isString(t.floorId) &&
+    isNullable(t.roomId, isString) &&
+    isObject(t.position) &&
+    isNumber(t.position.x) &&
+    isNumber(t.position.y) &&
+    isString(t.source) &&
+    TRACK_SOURCES.has(t.source) &&
+    isObject(t.motion) &&
+    isString(t.motion.state) &&
+    MOTION_STATES.has(t.motion.state) &&
+    isNumber(t.motion.since) &&
+    (t.held === undefined || typeof t.held === "boolean")
   );
 }
 

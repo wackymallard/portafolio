@@ -5,13 +5,47 @@ phone presence from [Bermuda BLE](https://github.com/agittins/bermuda) with
 mmWave radar targets (HLK-LD2450 on ESPHome) from Home Assistant. It runs
 locally: no cloud, no accounts, no analytics.
 
-> **Status: milestone 3 of 5.** You draw your floors to scale (or trace a
-> picture), put each radar on the plan, and the map shows the radar's raw
-> readings where they really are. The plan is kept on the bridge, so every
-> paired phone shows the same one. Combining radar and phone into one dot per
-> person is milestone 4. See [`docs/PLAN.md`](docs/PLAN.md) for the full plan.
+> **Status: milestone 4 of 5.** The bridge combines each phone's room
+> (Bermuda) with the radar readings into one dot per person, where the radar
+> sees them. Anyone the radars see without a phone (a visitor, your dog) is a
+> "?" dot. Activity history and the other floors are milestone 5. See
+> [`docs/PLAN.md`](docs/PLAN.md) for the full plan.
 
-## What's new in milestone 3
+## What's new in milestone 4
+
+- **One dot per person.** The bridge puts your dot where the radar sees you
+  in the room your phone is in, and moves it smoothly: small jitter is
+  ignored, real moves glide. Who's home says **Phone + radar**.
+- **Your name only in your phone's room** (the rule you chose). Walk into a
+  room and your dot keeps your name while Bermuda catches up (up to 20 s).
+  If your phone then says another room, that dot becomes a "?" at once. When
+  your phone arrives in a room, it takes the body that walked in a few
+  seconds earlier (Bermuda is late), not one that was there all along.
+- **"Person or pet."** Anyone a radar sees that no phone accounts for (a
+  visitor, someone who left their phone in another room, your dog) is a
+  dashed **?** dot called "Person or pet", **Radar only**. People tab →
+  **Dots without a phone**: **Show as "Person or pet"** or **Hide**. Hidden
+  dots are still tracked on the bridge, so the dog can't take your name.
+- **Sitting still.** An LD2450 stops seeing people who don't move. Your dot
+  stays where it last saw you, slightly faded, with **Last seen by radar ·
+  Still for 12 min**, for as long as your phone says that room. When you get
+  up, the radar's first reading by that spot is you. A dog walking past
+  doesn't take your name, even if the radar misses the dog for a moment
+  just as you stand.
+- **Phone only.** In a room without a radar (or one that hasn't seen you),
+  you're at the room's centre with a dashed ring, as in milestone 2.
+- **Readings: off / on** under the map. The raw yellow circles are hidden
+  once there are dots; turn them on to check your radars.
+- **The demo runs through the same fusion**, with noisy readings, missed
+  readings and late Bermuda rooms.
+- **The pretend Home Assistant has a dog** pottering about the living room,
+  Juan sits on the sofa for 45 s (the radar loses him after 8 s), each radar
+  reports up to three targets, and 5% of readings are missed.
+
+How it decides, and how well it did on simulated sensors, is in
+[`docs/PLAN.md`](docs/PLAN.md#sensor-fusion-milestone-4).
+
+## From milestone 3
 
 - **Draw a floor on a measured grid**, no picture needed. Pick the floor's
   outside size (40 × 30 ft to start, change it any time) and draw on a grid
@@ -31,8 +65,8 @@ locally: no cloud, no accounts, no analytics.
   round handle (or tap ±15°) to turn it. The editor draws what it covers
   (6 m, 120°) and its live readings, so you can walk in front of it and check
   the dot lands where you're standing.
-- **Raw radar readings on the map** as yellow circles. Milestone 4 turns
-  these into people.
+- **Raw radar readings on the map** as yellow circles (milestone 4 turns
+  these into people and puts the circles behind a **Readings** button).
 - **One plan for every phone.** The plan and its pictures are kept on the
   bridge and sent to every paired phone. Changes made away from home are
   shared when the phone reconnects. If two phones changed the plan at the
@@ -274,9 +308,12 @@ HA_URL=http://127.0.0.1:8124 HA_TOKEN=fake-token pnpm bridge
 The pretend Home Assistant plays the sample house in
 [`docs/sample-plan.png`](docs/sample-plan.png): a 32 × 24 ft floor with the
 areas Kitchen, Living Room, Bedroom and Office (the bath has no area), an
-LD2450 radar in each of those four rooms, and Juan walking between them. His
-phone's Bermuda area follows a few seconds late; the radars see him straight
-away. Values typed before `pnpm bridge` override the ones in `.env`.
+LD2450 radar in each of those four rooms, Juan walking between them, and a
+dog pottering about the living room. Juan's phone's Bermuda area follows a
+few seconds late. The radars see him straight away, but lose him once he
+has been still for 8 s, as a real LD2450 does (he sits on the sofa for
+45 s). Values typed before
+`pnpm bridge` override the ones in `.env`.
 
 To see him on a map, make the sample house's plan. Drawing it is the quickest:
 
@@ -292,7 +329,10 @@ To see him on a map, make the sample house's plan. Drawing it is the quickest:
    picture: Kitchen top wall at 5½ ft, Living Room top wall at 21½ ft,
    Bedroom bottom wall at 7½ ft, Office left wall 6 ft down from its top.
    Each one turns to face into its room.
-5. **Done, show the map.** Yellow circles follow Juan.
+5. **Done, show the map.** Juan's blue **J** follows him, and the dog is a
+   dashed **?** ("Person or pet"). On the sofa Juan's dot stays put with
+   **Last seen by radar**. Tap **Readings: off** to see the raw yellow
+   circles as well.
 
 To trace the picture instead, get it onto your iPhone: open the file on your
 Mac (Finder, `HomeRadar/docs`), right-click it, choose **Share → AirDrop** and
@@ -325,8 +365,30 @@ texts only appear in a development or App Store build.
 
 ### What to check
 
-These are the things that could only be tested on a real phone. Milestone 3
-first:
+These are the things that could only be tested on a real phone. Milestone 4
+first, with the pretend Home Assistant and the sample plan:
+
+- [ ] Juan's dot glides without jittering, and doesn't jump between him and
+      the dog.
+- [ ] When he sits on the sofa, his dot stays there with **Last seen by
+      radar · Still for…**, and when he gets up it follows him again.
+- [ ] The dog is a dashed **?**, called "Person or pet" in Who's home.
+- [ ] People tab → **Hide**: the **?** dots go. Close Expo Go completely and
+      reopen: still hidden. **Show as "Person or pet"** brings them back.
+- [ ] **Readings: off / on** shows and hides the yellow circles.
+- [ ] **Try demo**: Alex and Robin say **Phone + radar** most of the time,
+      and the visitor is a **?**.
+
+When your radars and Pi arrive (tell me what you see, so I can tune it):
+
+- [ ] Sit still in front of a radar for a few minutes. Does the LD2450 lose
+      you, and after how long? Does your dot stay with **Last seen by
+      radar**?
+- [ ] Walk between rooms and count how many seconds Bermuda's area takes to
+      change. HomeRadar assumes about 4.
+- [ ] Does the dog show as a **?**, and does it ever get your name?
+
+Milestone 3:
 
 - [ ] **Drawing**: one finger draws, two fingers pinch to zoom and move the
       plan, and the page doesn't scroll while you draw. The zoom buttons work.
@@ -558,56 +620,64 @@ bridge's address instead (its IP and its `.local` name, tried in turn).
 - **Try demo** is entirely simulated, as before.
 - **My house before pairing**: your plan is real, Juan walking around it is
   not.
-- **My house once paired**: people's rooms are real, from Bermuda. Each
-  person is drawn at the centre of their room because Bermuda only knows the
-  room, not where in it. Radar readings are real and shown raw, as yellow
-  circles, where the radar says they are. They aren't matched to people yet
-  (milestone 4), so there are no "unknown person" dots from real radars yet.
+- **My house once paired**: nothing is simulated. Dots come from your
+  phones' Bermuda rooms and your radars' readings, combined on the bridge
+  once the plan has rooms (and radars) on it. Someone in a room without a
+  radar is drawn at the room's centre, because Bermuda only knows the room.
 
 ## What was tested, and what wasn't
 
 Tested here (Linux, headless Chromium at phone size, 390 × 844):
-- 193 automated tests, 162 for the core and 31 for the bridge
-  (`pnpm test`). New in milestone 3: feet and inches (reading and showing
-  them), room shapes (corners, crossing walls, moving, resizing), snapping,
-  the radar maths (readings in front of, left of and right of a radar turned
-  every way, mirrored or not), deciding which plan wins between phones and
-  the bridge, and the bridge storing plans and pictures.
+- 224 automated tests, 191 for the core and 33 for the bridge
+  (`pnpm test`). New in milestone 4: tracking bodies through missed readings
+  and people walking past each other, merging two radars' readings, the
+  naming rules (Bermuda being late, the phone moving elsewhere, a guest's
+  phone, the dog), sitting still and getting up, hiding ghost readings, and
+  the bridge sending dots. One runs the demo house for 10 simulated
+  minutes, six times over, and checks the dots against where everyone really
+  was (see [`docs/PLAN.md`](docs/PLAN.md#sensor-fusion-milestone-4)); another
+  checks that a resting person's dot stays where they sat.
 - Type checks for all four packages (`pnpm typecheck`).
-- End to end with the pretend Home Assistant: 31 checks, using the web build
-  as two "phones".
-  - Drawing: the 32 × 24 ft sample house in feet with exact room sizes, the
-    L-shaped office as one room, typing a room's size, and dragging a corner
-    out and back.
-  - Radars: placing the four radars by tapping (each faces into its room),
-    turning one, and the live reading in the editor.
-  - The map: the yellow circle lands within 6 cm of where the pretend Juan
-    really is, including well to the left and right of each radar.
-  - The Sensors tab, metres after a reload, and the bridge's setup page.
-  - Sharing: the plan reaches a second phone, an edit on that phone reaches
-    the first, and a traced picture floor reaches the second phone with its
-    picture.
-  - Offline: with the bridge stopped, both phones edit the plan. When it
-    comes back, the second phone asks which plan to keep, and renamed rooms
-    keep their area.
-- The demo still runs.
+- End to end with the pretend Home Assistant, using the web build as the
+  phone: 17 new checks.
+  - For 150 s, Juan's dot was within 0.9 m of where the pretend Juan really
+    was every time it was checked (150 of 150), including while he sat on
+    the sofa out of the radar's sight, with **Last seen by radar · Still
+    for…**.
+  - The dog was a "Person or pet" dot where it really was 149 times out of
+    150, and never showed as two dots.
+  - **Hide** removes the **?** dots, the row and the legend entry, and is
+    kept after reloading. **Readings** shows and hides the raw circles.
+  - The demo shows **Phone + radar** dots.
+  - This test caught two bugs, now fixed with tests. The radar missed the dog
+    for one reading just as Juan stood up, and the dog got Juan's name. Then
+    the name stayed on the dog for 20 s after Juan's phone said the bedroom.
+- Milestone 3's 31 end-to-end checks (drawing, radars, sharing, conflicts)
+  run again and pass.
 
 **Not tested** (no Mac, phone, radar or Home Assistant here):
+- **Real radars and Bermuda.** Fusion is tuned on simulated sensors: how an
+  LD2450 really loses someone sitting still, how many seconds Bermuda really
+  lags (assumed 4), whether it flickers between rooms, how a real dog
+  looks to the radar, and how often ESPHome sends readings (the tests use 4
+  per second; a 1 per second limit was simulated, not seen). Expect to tune
+  some numbers once your hardware is in.
 - Anything with a real finger: drawing, dragging corners and radars, pinch
   zoom, two-finger panning, and whether snapping feels right. The tests use a
   mouse in a browser, which can't pinch.
 - The number keyboard for the ft and in boxes.
 - The photo and file pickers, saving plans and pictures in the phone's
   storage (iOS and Android), and shrinking large pictures on the phone.
-- **Real LD2450 radars.** Left and right follow the LD2450's documented
-  convention as ESPHome reports it, but they've only been checked against the
-  pretend Home Assistant, which uses the same assumption. That's why there's a
-  **Left and right** switch; please check it (see
+- **Left and right on real LD2450 radars.** They follow the LD2450's
+  documented convention as ESPHome reports it, checked only against the
+  pretend Home Assistant, which uses the same assumption. That's why there's
+  a **Left and right** switch; please check it (see
   [Placing radars](#placing-radars)).
-- Your real Home Assistant, Bermuda sensors and radars, scanning the QR code
-  with the camera, the phone reaching the bridge over your Wi-Fi, Bonjour,
-  and the Home Assistant add-on (as in milestone 2).
-- A native App Store build.
+- Your real Home Assistant, scanning the QR code with the camera, the phone
+  reaching the bridge over your Wi-Fi, Bonjour, and the Home Assistant
+  add-on (as in milestones 2 and 3).
+- How the app feels on an iPhone (gliding dots, VoiceOver reading the
+  setting) and a native App Store build.
 
 ## Shipping to the App Store (later)
 
@@ -640,6 +710,14 @@ Tested here (Linux, headless Chromium at phone size, 390 × 844):
 - **The plan list asks which plan to keep**: two phones changed the plan
   while one was away. Pick the one you want; the other is replaced
   everywhere.
+- **A "?" where you are, and your dot at a room's centre**: your phone's
+  Bermuda room isn't the room the radar sees you in. For a few seconds after
+  you walk into a room this is normal (Bermuda is late). If it stays, check
+  your Bermuda state on the People tab and that the room is linked to the
+  right area. If you left your phone in another room, this is the rule you
+  chose: your body is a "?", and you're "phone only" where your phone is.
+- **Your dot stays put after you leave**: you're still "Last seen by radar"
+  until your phone reports the room you went to.
 
 Bridge and pairing:
 - **Bridge offline** in the app: is `pnpm bridge` still running and the Mac

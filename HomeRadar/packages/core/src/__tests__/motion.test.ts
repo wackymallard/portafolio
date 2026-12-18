@@ -3,6 +3,8 @@ import {
   DEFAULT_MOTION,
   formatMotion,
   formatSource,
+  formatStatus,
+  formatTrackSource,
   isSettled,
   pushTrail,
   smoothDamp,
@@ -94,5 +96,9 @@ describe("walking or still", () => {
     expect(formatSource("phone+radar")).toBe("Phone + radar");
     expect(formatSource("radar")).toBe("Radar only");
     expect(formatSource("phone")).toBe("Phone only");
+    expect(formatTrackSource({ source: "phone+radar" })).toBe("Phone + radar");
+    // The radar lost them sitting still: their dot is where it last saw them.
+    expect(formatTrackSource({ source: "phone+radar", held: true })).toBe("Last seen by radar");
+    expect(formatStatus({ source: "phone+radar", motion: { state: "still", since: 0 } }, 12 * 60_000)).toBe("Still for 12 min");
   });
 });

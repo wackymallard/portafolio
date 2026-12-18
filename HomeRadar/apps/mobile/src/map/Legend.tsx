@@ -39,7 +39,16 @@ function Swatch({ kind, color, initial }: { kind: "person" | "unknown" | "phone"
   );
 }
 
-export function Legend({ people, radarReadings = false }: { people: Person[]; radarReadings?: boolean }) {
+export function Legend({
+  people,
+  radarReadings = false,
+  unknown = true,
+}: {
+  people: Person[];
+  radarReadings?: boolean;
+  /** Show the "Person or pet" entry (off when those dots are hidden). */
+  unknown?: boolean;
+}) {
   return (
     <View style={styles.wrap} accessibilityRole="summary" accessibilityLabel="Map legend">
       {people.map((person) => (
@@ -50,10 +59,12 @@ export function Legend({ people, radarReadings = false }: { people: Person[]; ra
           </Txt>
         </View>
       ))}
-      <View style={styles.item}>
-        <Swatch kind="unknown" color={colors.unknown} />
-        <Txt variant="caption">Unknown, radar only</Txt>
-      </View>
+      {unknown ? (
+        <View style={styles.item}>
+          <Swatch kind="unknown" color={colors.unknown} />
+          <Txt variant="caption">Person or pet, radar only</Txt>
+        </View>
+      ) : null}
       <View style={styles.item}>
         <Swatch kind="phone" color={people[0]?.color ?? colors.accent} />
         <Txt variant="caption">Phone only (room centre)</Txt>

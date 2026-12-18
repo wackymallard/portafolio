@@ -1,5 +1,6 @@
 import { buildLiveSnapshot, type PersonPlacement } from "../home/presence";
 import type { BridgeHome, BridgeLive } from "../home/types";
+import type { Snapshot, Track } from "../plan/presence";
 import type { Floor, HomeConfig, Person } from "../plan/types";
 import {
   BRIDGE_WS_PATH,
@@ -79,6 +80,20 @@ export interface LocalBridgeConnectionOptions {
 }
 
 type Phase = "challenge" | "auth" | "live";
+
+/**
+ * The bridge's fused dots (milestone 4), on the floors this phone knows. If
+ * the phone's plan differs from the bridge's (edits not shared yet), anyone
+ * the bridge put on a floor this phone doesn't have is placed by their
+ * phone's room instead.
+ */
+function fusedSnapshot(live: BridgeLive, tracks: Track[], byRoom: Snapshot, floors: readonly Floor[]): Snapshot {
+  const known = new Set(floors.map((f) => f.id));
+  const shown = tracks.filter((t) => known.has(t.floorId));
+  const placed = new Set(shown.map((t) => t.personId).filter((id): id is string => id !== null));
+  const fallback = byRoom.tracks.filter((t) => t.personId !== null && !placed.has(t.personId) && tracks.some((f) => f.personId === t.personId));
+  return { ts: live.ts, tracks: [...shown, ...fallback] };
+}
 
 /** The app's connection to a paired bridge on the home network. */
 export class LocalBridgeConnection extends BaseConnection {
@@ -364,9 +379,9 @@ export class LocalBridgeConnection extends BaseConnection {
 
   private handleLive(live: BridgeLive): void {
     const people = this.state.home?.people ?? [];
-    const { snapshot, placements } = buildLiveSnapshot(this.floors, people, live);
+    const { snapshot: byRoom, placements } = buildLiveSnapshot(this.floors, people, live);
     this.state = { ...this.state, live, placements };
-    this.emit({ type: "snapshot", snapshot });
+    this.emit({ type: "snapshot", snapshot: live.tracks ? fusedSnapshot(live, live.tracks, byRoom, this.floors) : byRoom });
     this.emit({ type: "bridge", bridge: this.state });
   }
 

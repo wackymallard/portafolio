@@ -1,7 +1,10 @@
 import { EventEmitter } from "node:events";
 import {
   discoverEntities,
+  FusionEngine,
+  fromSharedFloors,
   initialsFor,
+  phoneRoomsFromLive,
   parseHaTime,
   readRadarFrame,
   resolveArea,
@@ -13,6 +16,7 @@ import {
   type HaState,
   type HaStatus,
   type PersonPresence,
+  type SharedPlan,
 } from "@homeradar/core";
 import type { BridgeStore } from "./store";
 
@@ -46,19 +50,36 @@ export interface HomeModelOptions {
   throttleMs?: number;
   /** Send a live update at least this often, even with no changes. Default 5000. */
   heartbeatMs?: number;
+  /**
+   * The shared floor plan, to fuse phones and radars into dots on it. Without
+   * one (or before anyone has drawn a plan) live updates carry no tracks.
+   */
+  plans?: PlanSource;
+}
+
+/** What the model needs from the plan store. */
+export interface PlanSource extends EventEmitter<{ change: [plan: SharedPlan | null] }> {
+  readonly plan: SharedPlan | null;
 }
 
 /**
  * Turns the store (who is who) and Home Assistant (states) into the `home`
- * and `live` messages paired phones receive.
+ * and `live` messages paired phones receive. With a shared plan, each live
+ * update also runs fusion: phones' rooms and radar readings become one dot
+ * per person plus unknown people (see FusionEngine in core).
  */
 export class HomeModel extends EventEmitter<HomeModelEvents> {
   private discoveryCache: Discovery = { phones: [], radars: [], areas: [] };
   private lastHomeJson = "";
   private lastLiveAt = 0;
+  private lastLive: BridgeLive | null = null;
   private liveTimer: NodeJS.Timeout | null = null;
+  private wakeTimer: NodeJS.Timeout | null = null;
   private heartbeat: NodeJS.Timeout | null = null;
   private readonly throttleMs: number;
+  private readonly plans: PlanSource | null;
+  private fusion = new FusionEngine();
+  private fusedRevision: number | null = null;
 
   constructor(
     private readonly store: BridgeStore,
@@ -67,9 +88,11 @@ export class HomeModel extends EventEmitter<HomeModelEvents> {
   ) {
     super();
     this.throttleMs = options.throttleMs ?? 200;
+    this.plans = options.plans ?? null;
     source.on("discovery", () => this.refresh());
     source.on("states", () => this.scheduleLive());
     source.on("status", () => this.scheduleLive());
+    this.plans?.on("change", () => this.scheduleLive());
     this.heartbeat = setInterval(() => this.emitLive(), options.heartbeatMs ?? 5_000);
     this.refresh();
   }
@@ -77,7 +100,8 @@ export class HomeModel extends EventEmitter<HomeModelEvents> {
   stop(): void {
     if (this.heartbeat) clearInterval(this.heartbeat);
     if (this.liveTimer) clearTimeout(this.liveTimer);
-    this.heartbeat = this.liveTimer = null;
+    if (this.wakeTimer) clearTimeout(this.wakeTimer);
+    this.heartbeat = this.liveTimer = this.wakeTimer = null;
   }
 
   get discovery(): Discovery {
@@ -115,7 +139,13 @@ export class HomeModel extends EventEmitter<HomeModelEvents> {
     };
   }
 
-  live(now = Date.now()): BridgeLive {
+  /** The latest live update, as sent to phones (worked out now if none was sent yet). */
+  live(): BridgeLive {
+    return this.lastLive ?? this.computeLive(Date.now());
+  }
+
+  /** Reads Home Assistant and steps fusion: call once per update sent. */
+  private computeLive(now: number): BridgeLive {
     const states = this.source.states;
     const people: PersonPresence[] = this.store.people.map((person) => {
       const s = states.get(person.phoneAreaEntity);
@@ -135,7 +165,36 @@ export class HomeModel extends EventEmitter<HomeModelEvents> {
       radars: this.discoveryCache.radars.map((r) => readRadarFrame(r.id, (id) => states.get(id))),
     };
     if (this.source.statusMessage) live.haMessage = this.source.statusMessage;
+    this.fuse(live);
+    this.lastLive = live;
     return live;
+  }
+
+  private fuse(live: BridgeLive): void {
+    const plan = this.plans?.plan ?? null;
+    if (!plan) {
+      if (this.fusedRevision !== null) this.fusion = new FusionEngine();
+      this.fusedRevision = null;
+      return;
+    }
+    const floors = fromSharedFloors(plan.floors, (hash) => hash);
+    if (plan.revision !== this.fusedRevision) {
+      this.fusion.setFloors(floors);
+      this.fusedRevision = plan.revision;
+    }
+    const phones = phoneRoomsFromLive(floors, this.store.people, live);
+    live.tracks = this.fusion.step({ ts: live.ts, phones, radars: live.radars }).tracks;
+    // Lost bodies expire and unknown dots hide on their own clock, even when
+    // Home Assistant sends nothing new.
+    if (this.wakeTimer) clearTimeout(this.wakeTimer);
+    this.wakeTimer = null;
+    const wake = this.fusion.nextWakeAt();
+    if (wake !== null) {
+      this.wakeTimer = setTimeout(() => {
+        this.wakeTimer = null;
+        this.scheduleLive();
+      }, Math.max(0, wake - Date.now()));
+    }
   }
 
   private scheduleLive(): void {
@@ -149,6 +208,6 @@ export class HomeModel extends EventEmitter<HomeModelEvents> {
 
   private emitLive(): void {
     this.lastLiveAt = Date.now();
-    this.emit("live", this.live(this.lastLiveAt));
+    this.emit("live", this.computeLive(this.lastLiveAt));
   }
 }

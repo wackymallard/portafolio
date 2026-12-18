@@ -30,6 +30,11 @@ network.
 | M3: radar mounting | On a wall, facing into the room (your answer). Tapping places a radar on the nearest wall and turns it to face in; any angle is still possible. |
 | M3: radar left/right | The LD2450's x sign as ESPHome reports it is assumed, not checked on real hardware. Each radar has a **Left and right** switch for when it's mirrored. |
 | M3: shared plan | The bridge keeps the plan and its pictures; every paired phone gets them. A phone that edits offline shares its changes on reconnect. If two phones changed it, the second one asks which to keep: no silent merging. |
+| M4: hardware | None yet (your answer). Fusion is built and tuned against the simulator and the pretend Home Assistant, to be checked again when the Pi and radars arrive. |
+| M4: where fusion runs | On the bridge, once per update, so every phone shows the same dots. Phones get them as `tracks` in `live`. The demo runs the same code in the app. |
+| M4: naming rule | Strict (your answer): a body gets a person's name only in the room their phone says. Anyone else is a "?" dot. Leaving your phone in another room makes you "phone only" there and your body "?". |
+| M4: pets | A medium or large dog (your answer), which an LD2450 sees. Unknown dots are called "Person or pet", and the People tab has **Show as "Person or pet"** / **Hide** (stored on the phone). |
+| M4: sitting still | The dot stays where the radar last saw you, marked "Last seen by radar · Still for 12 min", while your phone says that room (your answer). |
 
 ## Repository layout
 
@@ -83,7 +88,8 @@ RadarSensor  { id, roomId, entityPrefix, pose: { x, y, rotationDeg },
 Person       { id, name, initial, color, phoneAreaEntity } // e.g. "sensor.juan_phone_area"
 Track        { id, personId | null, floorId, roomId, position,
                source: "phone+radar" | "radar" | "phone",
-               motion: { state: "walking" | "still", since } }
+               motion: { state: "walking" | "still", since },
+               held? }                                    // true: where the radar last saw them
 Snapshot     { ts, tracks: Track[] }
 ```
 
@@ -102,30 +108,68 @@ messages. They never see Home Assistant entities or the token.
 
 ## Sensor fusion (milestone 4)
 
-1. **Transform.** For a sensor at `s` facing `θ` (degrees, 0 = towards +x,
-   clockwise because y points down): forward `f = (cos θ, sin θ)`, right
-   `r = (−sin θ, cos θ)`. A target at radar `(x, y)` lands at
-   `s + y·f + x·r`; `flipX` mirrors x for sensors mounted the other way up.
-   A reading of `(0, 0)` means "no target" on the LD2450 and is dropped.
-2. **Bucket by room.** Each target goes to the room whose polygon contains it.
-   Targets from two radars within 300 mm of each other are merged.
-3. **Match people.** People whose Bermuda area is that room are candidates.
-   One person: the target nearest their previous position. Several people:
-   the assignment with the smallest total distance to previous positions
-   (at most 3 × 3 per room, so brute force is fine).
-4. **Leftovers.** Unmatched targets become "Unknown person, radar only"
-   tracks, with stable ids from frame-to-frame nearest-neighbour matching.
-   Unmatched people become "phone only" at the room centroid. This also
-   covers someone sitting still, because the LD2450 tends to lose motionless
-   targets.
-5. **Smooth.** Ignore moves under 150 mm, then an exponential moving average
-   whose weight depends on the time step. If that still looks jumpy, swap in
-   a constant-velocity Kalman filter behind the same interface.
-6. **Status.** Walking while speed stays above about 0.3 m/s; otherwise
-   "Still for X min", counted from when the person stopped.
+`packages/core/src/fusion`, run by the bridge on every update it sends (and
+by the app for the demo).
 
-All of this is pure functions in `packages/core` with Vitest tests built from
-recorded and simulated frames.
+1. **Readings on the plan.** For a sensor at `s` facing `θ` (degrees, 0 =
+   towards +x, clockwise because y points down): forward `f = (cos θ, sin θ)`,
+   right `r = (−sin θ, cos θ)`. A target at radar `(x, y)` lands at
+   `s + y·f + x·r`; `flipX` mirrors x. A reading of `(0, 0)` means "no
+   target" and is dropped. Readings outside every room are dropped (with
+   300 mm allowed for walls). A reading in a room whose own radar covers that
+   spot is left to that radar, so a radar seeing through a doorway doesn't
+   make a duplicate. Readings of two radars within 300 mm are one body.
+2. **Tracking bodies.** Each reading goes to the body whose path it best
+   continues: where the body would be now if it kept walking the same way
+   (looking ahead 1 s at most), within 700 mm plus 2.5 mm per ms since it was
+   last seen (2.5 m at most), nearest first. A body is kept 3 s after its
+   last reading, so a dropout doesn't change who it is. Only new readings
+   count, not a value Home Assistant still holds.
+3. **Names, by phone room only.** A body is named after a person only in the
+   room their phone says. When a phone arrives in a room it takes the body
+   that came in about 4 s earlier (Bermuda is late), not one that has been
+   there all along (the dog). A named body that walks out keeps its name for
+   20 s while Bermuda catches up, but loses it at once when the phone reports
+   another room, or when another person's phone says the body's room and
+   they came in together.
+4. **Sitting still.** When the radar loses a named body in its phone's room
+   (the LD2450 misses people who don't move), the dot stays there while the
+   phone stays in that room. A reading within 70 cm of the spot is them
+   getting up, unless it continues another body's path at least 30 cm
+   better (a dog walking past). Otherwise a body within 1.5 m of the spot
+   takes the name back, but never one the radar was seeing while it still
+   saw them.
+5. **Phone only.** Someone whose phone is in a room where no body is theirs
+   is drawn at the room's centre.
+6. **Unknown.** Any other body seen twice is a "Person or pet" dot, hidden
+   1 s after the radar last saw it (still tracked, so it can't take a name).
+7. **Smoothing and status.** Moves under 150 mm are ignored, then an
+   exponential moving average with a 300 ms time constant; jumps over 2.5 m
+   are taken at once (the app then moves the dot without a trail). Walking
+   while moving; "Still for X min" after 4 s within 40 cm.
+
+How well it does, on simulated sensors (5% of readings missed, ±40 mm
+noise, Bermuda 4 s late):
+
+| Measure | Demo house: 2 people + a visitor, 12 runs of 10 min | Pretend Home Assistant: Juan + a dog, 150 s in the browser |
+| --- | --- | --- |
+| Person's dot within 60 cm of them, once their phone shows the right room | 95% | 100% (within 90 cm) |
+| The same, counting the seconds Bermuda is late | 86% | |
+| A "?" dot with nobody to explain it | 0.6% of the time | never two dots for the dog |
+
+Tried and dropped after measuring: keeping a body for the person who just
+left a room (worse), and a looser hold for people lost on their way out (no
+better). The rules for Bermuda's lag, for the phone moving elsewhere and for
+predicting where a body walks next each made a measurable difference.
+
+Known limits:
+- Someone walking in from a room without a radar is a "?" for the few
+  seconds until Bermuda catches up (the strict rule).
+- Two bodies that meet, or one that walks through the spot where someone
+  sat, can swap names. The phone corrects it when it changes room.
+- If Bermuda flickers between two rooms, the dot can turn "?" and back.
+- Every number above was tuned on simulated sensors. Real LD2450s and
+  Bermuda may need retuning.
 
 ## Client connection layer
 
@@ -295,11 +339,22 @@ file will say so at that point.
 - Moved out: turning radar readings into people (milestone 4), checking the
   left/right sign on a real LD2450 (needs your radars).
 
-### 4. Fusion, smoothing, unknown-person handling
+### 4. Fusion, smoothing, unknown-person handling (done)
 
-The algorithm above, with tests. The simulator gains a "raw sensor" mode
-(noisy LD2450 readings in sensor coordinates plus Bermuda states), so demo
-mode runs through the real fusion pipeline.
+- Core: `FusionEngine` (the rules above), smoothing, tracks with `held`, the
+  simulator's raw mode (noisy LD2450 readings in sensor coordinates, missed
+  readings, late Bermuda rooms), so the demo runs through the same fusion,
+  and simulated tests of the whole thing.
+- Bridge: runs fusion on the shared plan with every update, wakes itself
+  when a dot expires, and sends `tracks`. The pretend Home Assistant has a
+  dog in the living room, Juan sitting on the sofa long enough for the radar
+  to lose him, several targets per radar and missed readings.
+- App: fused dots on the map ("Phone + radar", "Last seen by radar", "Radar
+  only", "Phone only"), "Person or pet" for unknown dots with a Show/Hide
+  setting, raw readings behind a **Readings** button, dots that jump move
+  without a trail.
+- Moved out: checking the numbers on real radars and Bermuda (needs your
+  hardware).
 
 ### 5. Activity history and multiple floors
 
@@ -313,10 +368,15 @@ moves a phone to a room on another floor.
   to be checked together on the People tab, web dashboard later.
 - **3 (answered):** feet and inches, radars on a wall facing in, some rooms
   aren't rectangles, plans drawn from scratch (pictures traced too).
-- **4:** whether left and right came out right on your radars; rooms where
-  two radars overlap; how jumpy the raw readings look; what the People tab
-  shows for your Bermuda state and whether every room matched.
-- **5:** how long to keep history; which rooms have stairs.
+- **4 (answered):** no hardware yet, a medium or large dog, strict naming
+  by phone room, and a still person stays where last seen.
+- **5:** how long to keep history; which rooms have stairs; which floors get
+  radars and Bermuda; whether the Activity tab should show unknown dots
+  (visitors, the dog) or only household members.
+- **When your hardware arrives:** whether left and right came out right;
+  how many seconds Bermuda takes to change room; after how long an LD2450
+  loses you sitting still; whether the dog shows; how often ESPHome sends
+  readings.
 
 ## Testing in this cloud container
 

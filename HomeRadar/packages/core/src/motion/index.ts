@@ -187,6 +187,15 @@ export function formatStatus(track: { source: TrackSource; motion: MotionInfo },
   return formatMotion(track.motion, now);
 }
 
+/**
+ * The source line for a track. A held dot (the radar lost someone sitting
+ * still; their phone is still in the room) says it is where the radar last
+ * saw them.
+ */
+export function formatTrackSource(track: { source: TrackSource; held?: boolean }): string {
+  return track.held ? "Last seen by radar" : formatSource(track.source);
+}
+
 export function formatSource(source: TrackSource): string {
   switch (source) {
     case "phone+radar":

@@ -277,7 +277,7 @@ export function RadarsStep({ ctx, floors, saveFloors, radars, frames, paired, in
                 onPress={() => choose(radar.id)}
                 style={[editorStyles.listRow, i > 0 && editorStyles.divider]}
                 accessibilityRole="radio"
-                accessibilityState={{ checked: selected }}
+                aria-checked={selected}
                 accessibilityLabel={`${radar.name}, ${status}`}
                 testID={`pick-radar-${radar.id}`}
               >

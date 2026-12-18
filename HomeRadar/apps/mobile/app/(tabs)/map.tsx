@@ -30,11 +30,24 @@ function pickDefaultFloor(floors: Floor[], occupiedFloorId: string | undefined):
 
 export default function MapScreen() {
   const session = useSession();
-  const { config, snapshot, paused, mode, source } = session;
+  const { config, paused, mode, source } = session;
+  const hideUnknown = session.unknownDots === "hide";
+  // Dots nobody's phone accounts for are left out everywhere when hidden.
+  const snapshot = useMemo(
+    () =>
+      hideUnknown && session.snapshot
+        ? { ...session.snapshot, tracks: session.snapshot.tracks.filter((t) => t.personId !== null) }
+        : session.snapshot,
+    [session.snapshot, hideUnknown],
+  );
   const reducedMotion = useReducedMotion();
   const tracks = useDisplayTracks(snapshot, { paused, reducedMotion });
   const [chosenFloorId, setChosenFloorId] = useState<string | null>(null);
   const [mapWidth, setMapWidth] = useState(0);
+  /** Raw radar readings on the map: null means the default (on only when the bridge doesn't fuse them). */
+  const [rawChoice, setRawChoice] = useState<boolean | null>(null);
+  const fused = session.bridge?.live?.tracks !== undefined;
+  const showRaw = rawChoice ?? !fused;
 
   const floors = useMemo(() => (config ? floorsTopDown(config) : []), [config]);
   const occupancy = useMemo(() => {
@@ -57,9 +70,10 @@ export default function MapScreen() {
       : pickDefaultFloor(floors, snapshot?.tracks[0]?.floorId);
   const floor = floors.find((f) => f.id === floorId);
 
-  // Live: what each placed radar sees, as raw dots (fusing them with phones comes in milestone 4).
+  // Live: what each placed radar sees, as raw dots, for checking a radar's placement.
   const radarTargets: Point[] = [];
-  if (source === "bridge" && floor) {
+  const hasRadars = source === "bridge" && Boolean(floor?.sensors.length);
+  if (hasRadars && showRaw && floor) {
     const frames = new Map((session.bridge?.live?.radars ?? []).map((f) => [f.id, f]));
     for (const sensor of floor.sensors) {
       const frame = frames.get(sensor.entityPrefix);
@@ -149,6 +163,17 @@ export default function MapScreen() {
                 accessibilityHint="Switches the floor plan picture between dark-adapted and its own colours"
               />
             ) : null}
+            {hasRadars ? (
+              <Button
+                label={showRaw ? "Readings: on" : "Readings: off"}
+                icon="radio-outline"
+                kind="ghost"
+                compact
+                onPress={() => setRawChoice(!showRaw)}
+                accessibilityHint="Shows or hides each radar's raw readings as small orange dots"
+                testID="raw-readings"
+              />
+            ) : null}
             {mode === "home" ? (
               <Button
                 label="Edit plan"
@@ -159,7 +184,7 @@ export default function MapScreen() {
               />
             ) : null}
           </View>
-          <Legend people={config.people} radarReadings={source === "bridge" && floor.sensors.length > 0} />
+          <Legend people={config.people} radarReadings={hasRadars && showRaw} unknown={!hideUnknown} />
         </Card>
       ) : floor ? (
         <EmptyState
@@ -210,6 +235,6 @@ const styles = StyleSheet.create({
   iconButton: { padding: 8, borderRadius: radii.sm, backgroundColor: colors.card },
   mapCard: { padding: 12 },
   mapArea: { width: "100%" },
-  mapFooter: { flexDirection: "row", gap: 8, alignItems: "center" },
+  mapFooter: { flexDirection: "row", flexWrap: "wrap", gap: 8, alignItems: "center" },
   hint: { textAlign: "center" },
 });

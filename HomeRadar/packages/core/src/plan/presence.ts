@@ -26,6 +26,11 @@ export interface Track {
   position: Point;
   source: TrackSource;
   motion: MotionInfo;
+  /**
+   * The radar lost this person (it misses people who sit still), so the dot
+   * stays where it last saw them. Only while their phone stays in that room.
+   */
+  held?: boolean;
 }
 
 export interface Snapshot {

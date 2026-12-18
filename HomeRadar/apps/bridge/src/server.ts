@@ -43,7 +43,10 @@ export interface BridgeServer {
  */
 export async function startBridgeServer(options: BridgeServerOptions): Promise<BridgeServer> {
   const log = options.log ?? (() => {});
-  const model = new HomeModel(options.store, options.source, options.heartbeatMs ? { heartbeatMs: options.heartbeatMs } : {});
+  const model = new HomeModel(options.store, options.source, {
+    plans: options.plans,
+    ...(options.heartbeatMs ? { heartbeatMs: options.heartbeatMs } : {}),
+  });
   const hub = new ClientHub(options.store, model, options.plans, { bridgeName: options.bridgeName, version: BRIDGE_VERSION, log });
   const admin: Omit<AdminContext, "port"> = {
     store: options.store,

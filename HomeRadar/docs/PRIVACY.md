@@ -18,10 +18,12 @@ and the bridge talks only to your Home Assistant and your own devices.
 | Which bridge version of the plan this phone has, and whether it has unshared changes | Phone (`plan.json`) | No | M3 |
 | Home Assistant area names and ids, from the last time the bridge was reached | Phone (`plan.json`), so rooms keep their area when the plan is edited away from home. Deleted when you tap **Forget bridge**. | No | M3 |
 | Plan colour setting (dark / original) and units (feet and inches / metres) | Phone (`plan.json`). The units default comes from the phone's region setting, read on the phone. | No | M1 (units: M3) |
+| Whether to show or hide dots without a phone ("Person or pet") | Phone (`plan.json`) | No | M4 |
 | People: name, colour, and their phone's Bermuda entity id (e.g. `sensor.juan_phone_area`) | Bridge (`bridge.json`, entered on its setup page). Sent to paired phones, kept in memory there. Before pairing, the simulated house uses a built-in "Juan". | No | M2 |
 | Home Assistant area names and ids | Read live from Home Assistant by the bridge; sent to paired phones (kept there, see above) | No | M2 |
 | Each person's raw Bermuda state (the area name it reports) and when it changed | Read live by the bridge; sent to paired phones; memory only | No | M2 |
-| Live positions: room, x/y on the plan, walking or still | Worked out on the phone from what the bridge sends (on the bridge from milestone 4); memory only | No | M1 (simulated), M2 (real) |
+| Live positions of household members: room, x/y on the plan, walking or still, and where the radar last saw someone sitting still | Worked out on the bridge from their phone's room and the radar readings (sensor fusion), sent to paired phones as dots; memory only on both. Nothing about positions is written to disk yet. | No | M1 (simulated), M2 (rooms), M4 (fused on the bridge) |
+| Positions of anyone else the radars see (visitors, someone without their phone, pets): x/y on the plan, walking or still, with no name or identity, just a numbered "Person or pet" dot | Bridge memory, sent to paired phones. **Hide** on the People tab only stops that phone drawing them: the bridge still works them out (it must, so they can't take a household member's name) and still sends them, because each phone chooses for itself. | No | M4 |
 | Radar names, entity ids and raw targets (x/y in mm) | Read live by the bridge; sent to paired phones; memory only | No | M2 |
 | Activity history (room visits over time) | Bridge only, SQLite in the add-on's `/data` folder | No | M5 |
 | Pairing: bridge id and name, this phone's id and key | Phone: iOS Keychain / Android Keystore via expo-secure-store, marked "this device only" so a backup can't restore it onto another phone, and left out of Android backups (web build for testing: browser storage). Bridge: `bridge.json`, file mode 0600 (`/data` in the add-on). | No | M2 |
@@ -78,6 +80,8 @@ plans, people, positions and sensor readings only travel between the phone
 and the user's own bridge on their own network, encrypted, so none of it is
 collected. This stays true in milestone 3: the plan and its pictures are
 shared with the bridge and other paired phones, which are all the user's own.
+It also stays true in milestone 4: fusion runs on the bridge, and the dots
+(including unknown people's) only go to paired phones on the home network.
 
 `app.config.ts` also ships an iOS privacy manifest that declares no tracking
 and no collected data types. The Expo libraries include their own manifests

@@ -1,3 +1,5 @@
+import type { Track } from "../plan/presence";
+
 /**
  * What the bridge tells paired apps about the house, in its own words.
  * Entity ids are included so the app can show you what it is reading, but the
@@ -76,4 +78,11 @@ export interface BridgeLive {
   haMessage?: string;
   people: PersonPresence[];
   radars: RadarFrame[];
+  /**
+   * Phones and radars fused into dots on the shared plan (milestone 4): one
+   * per person, plus unknown people. Missing when there's no shared plan yet,
+   * or from a bridge older than milestone 4; the app then places people by
+   * their phone's room.
+   */
+  tracks?: Track[];
 }

@@ -19,6 +19,7 @@ import {
   type HandshakeContext,
 } from "../secure/index";
 import type { BridgeHome, BridgeLive } from "../home/types";
+import type { Track } from "../plan/presence";
 import type { Floor } from "../plan/types";
 
 const random = (n: number): Uint8Array => {
@@ -165,6 +166,42 @@ describe("LocalBridgeConnection", () => {
     const snapshot = [...t.events].reverse().find((e) => e.type === "snapshot");
     expect(snapshot?.type === "snapshot" && snapshot.snapshot.tracks[0]).toMatchObject({ roomId: "kitchen", source: "phone" });
     expect(t.connection.bridge).toMatchObject({ bridgeName: "Juan's Mac", host: "192.168.1.20", errorCode: null });
+  });
+
+  it("shows the bridge's fused dots when it sends them, on the floors this phone knows", async () => {
+    const t = setup();
+    await t.connection.connect();
+    const bridge = acceptHandshake(t.last());
+    t.last().receive(JSON.parse(bridge.seal({ type: "home", home })));
+    const juan: Track = {
+      id: "person:juan",
+      personId: "juan",
+      floorId: "main",
+      roomId: "kitchen",
+      position: { x: 1200, y: 900 },
+      source: "phone+radar",
+      motion: { state: "still", since: 990_000 },
+      held: true,
+    };
+    const dog: Track = { id: "unknown:3", personId: null, floorId: "main", roomId: "lounge", position: { x: 6000, y: 2000 }, source: "radar", motion: { state: "walking", since: 999_000 } };
+    const elsewhere: Track = { ...dog, id: "unknown:4", floorId: "attic" };
+    t.last().receive(JSON.parse(bridge.seal({ type: "live", live: { ...live("Kitchen"), tracks: [juan, dog, elsewhere] } })));
+    const latest = () => {
+      const e = [...t.events].reverse().find((ev) => ev.type === "snapshot");
+      return e?.type === "snapshot" ? e.snapshot : undefined;
+    };
+    expect(latest()?.tracks).toEqual([juan, dog]);
+    // Placements still say which room each phone is in (the People tab shows them).
+    expect(t.connection.bridge.placements.get("juan")?.match?.room.id).toBe("kitchen");
+
+    // The bridge's plan has Juan on a floor this phone doesn't know yet: place him by his phone's room.
+    t.last().receive(JSON.parse(bridge.seal({ type: "live", live: { ...live("Kitchen"), tracks: [{ ...juan, floorId: "attic" }] } })));
+    expect(latest()?.tracks).toEqual([expect.objectContaining({ personId: "juan", roomId: "kitchen", source: "phone" })]);
+
+    // A bridge that sends malformed dots is ignored rather than trusted.
+    const before = t.events.length;
+    t.last().receive(JSON.parse(bridge.seal({ type: "live", live: { ...live("Kitchen"), tracks: [{ ...juan, source: "magic" }] } })));
+    expect(t.events.length).toBe(before);
   });
 
   it("never sends the device key", async () => {

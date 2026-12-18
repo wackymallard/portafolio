@@ -3,8 +3,8 @@ import {
   describeUnplaced,
   findFloor,
   findRoom,
-  formatSource,
   formatStatus,
+  formatTrackSource,
   type HomeConfig,
   type PersonPlacement,
   type Snapshot,
@@ -15,6 +15,9 @@ import Svg, { Circle, Text as SvgText } from "react-native-svg";
 import { Card } from "@/components/Card";
 import { Txt } from "@/components/Txt";
 import { fontFamily } from "@/theme";
+
+/** What a dot nobody's phone accounts for is called: a visitor, someone without their phone, or the dog. */
+export const UNKNOWN_NAME = "Person or pet";
 
 interface Row {
   key: string;
@@ -56,19 +59,19 @@ export function buildRows(
       initial: person.initial,
       unknown: false,
       place: track ? placeOf(config, track, currentFloorId) : unplaced,
-      source: track ? formatSource(track.source) : placements ? "Phone" : "No data yet",
+      source: track ? formatTrackSource(track) : placements ? "Phone" : "No data yet",
       status: track ? formatStatus(track, now) : "",
     };
   });
   for (const track of tracks.filter((t) => t.personId === null)) {
     rows.push({
       key: track.id,
-      name: "Unknown person",
+      name: UNKNOWN_NAME,
       color: colors.unknown,
       initial: "?",
       unknown: true,
       place: placeOf(config, track, currentFloorId),
-      source: formatSource(track.source),
+      source: formatTrackSource(track),
       status: formatStatus(track, now),
     });
   }

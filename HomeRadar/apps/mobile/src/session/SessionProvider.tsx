@@ -34,6 +34,7 @@ import {
   savePlan,
   writeImageByHash,
 } from "@/storage/planStore";
+import type { UnknownDots } from "@/storage/types";
 
 /**
  * "demo": the fictional sample house, simulated.
@@ -74,6 +75,9 @@ export interface SessionValue {
   /** Feet and inches, or metres. */
   units: UnitSystem;
   setUnits(units: UnitSystem): void;
+  /** Show dots no phone accounts for ("Person or pet"), or hide them. */
+  unknownDots: UnknownDots;
+  setUnknownDots(value: UnknownDots): void;
   /** Sharing the plan with the bridge; null when not connected to one. */
   planSync: PlanSyncStatus | null;
   /** Settles a plan conflict: keep the bridge's plan or this phone's. */
@@ -126,6 +130,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [planLoaded, setPlanLoaded] = useState(false);
   const [darkPlan, setDarkPlanState] = useState(true);
   const [unitsSetting, setUnitsSetting] = useState<UnitSystem | undefined>(undefined);
+  const [unknownDots, setUnknownDotsState] = useState<UnknownDots>("show");
   const [pairing, setPairing] = useState<BridgeCredentials | null>(null);
   const [pairingLoaded, setPairingLoaded] = useState(false);
   const [planSync, setPlanSync] = useState<PlanSyncStatus | null>(null);
@@ -141,7 +146,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const modeRef = useRef(mode);
   modeRef.current = mode;
   /** Everything saved in plan.json, kept here so each save writes all of it. */
-  const storedRef = useRef<{ darkPlan: boolean; units?: UnitSystem; sync: PlanSyncRecord; areas?: HaArea[] }>({
+  const storedRef = useRef<{ darkPlan: boolean; units?: UnitSystem; unknownDots?: UnknownDots; sync: PlanSyncRecord; areas?: HaArea[] }>({
     darkPlan: true,
     sync: EMPTY_SYNC_RECORD,
   });
@@ -157,6 +162,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       floors: homeFloorsRef.current,
       darkPlan: stored.darkPlan,
       units: stored.units,
+      unknownDots: stored.unknownDots,
       sync: stored.sync,
       areas: stored.areas,
     };
@@ -174,6 +180,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       storedRef.current = {
         darkPlan: plan.darkPlan ?? true,
         units: plan.units,
+        unknownDots: plan.unknownDots,
         sync: plan.sync ?? EMPTY_SYNC_RECORD,
         areas: plan.areas,
       };
@@ -185,6 +192,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setHomeFloors(floors);
       setDarkPlanState(storedRef.current.darkPlan);
       setUnitsSetting(plan.units);
+      setUnknownDotsState(plan.unknownDots === "hide" ? "hide" : "show");
       setSavedAreas(plan.areas ?? []);
       if (fingerprinted) await persist();
     })()
@@ -406,6 +414,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [persist],
   );
 
+  const setUnknownDots = useCallback(
+    (next: UnknownDots) => {
+      storedRef.current = { ...storedRef.current, unknownDots: next };
+      setUnknownDotsState(next);
+      void persist();
+    },
+    [persist],
+  );
+
   const resolvePlanConflict = useCallback((keep: "bridge" | "phone") => planSyncRef.current?.choose(keep), []);
   const retryPlanSync = useCallback(() => planSyncRef.current?.retry(), []);
 
@@ -466,6 +483,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setDarkPlan,
       units,
       setUnits,
+      unknownDots,
+      setUnknownDots,
       planSync,
       resolvePlanConflict,
       retryPlanSync,
@@ -496,6 +515,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setDarkPlan,
       units,
       setUnits,
+      unknownDots,
+      setUnknownDots,
       planSync,
       resolvePlanConflict,
       retryPlanSync,

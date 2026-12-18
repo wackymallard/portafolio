@@ -66,7 +66,7 @@ export const SAMPLE_DOORS = {
  */
 export const JUAN_LOOP: { path: Point[]; stay: number }[] = [
   { path: [p(4.5, 6)], stay: 14 }, // kitchen counter
-  { path: [p(9.5, 9.4), p(12.5, 9.4), p(20, 6.5)], stay: 16 }, // sofa
+  { path: [p(9.5, 9.4), p(12.5, 9.4), p(20, 6.5)], stay: 45 }, // sofa: long enough for the radar to lose him
   { path: [p(13.1, 10.5), p(13.1, 13.5), p(7.5, 17.5)], stay: 14 }, // bedroom
   { path: [p(13.1, 13.5), p(13.1, 10.5), p(18.4, 10.5), p(18.4, 13.5), p(21, 15)], stay: 12 }, // office
   { path: [p(19.5, 20.5)], stay: 14 }, // office desk, round the corner of the L
@@ -74,6 +74,23 @@ export const JUAN_LOOP: { path: Point[]; stay: number }[] = [
 ];
 
 export const WALK_FT_PER_SECOND = 3.3;
+
+/**
+ * The dog (medium-large) potters about the living room: an unknown dot,
+ * since it has no phone. It never leaves the room, so it never takes Juan's
+ * name: it was always there before him.
+ */
+export const DOG_LOOP: { path: Point[]; stay: number }[] = [
+  { path: [p(26, 4)], stay: 6 },
+  { path: [p(29, 9)], stay: 5 },
+  { path: [p(24, 10), p(15, 4)], stay: 7 },
+  { path: [p(22, 8)], stay: 4 },
+];
+
+export const DOG_FT_PER_SECOND = 2.5;
+
+/** After this long without walking, an LD2450 stops seeing someone (it tracks movement). */
+export const RADAR_LOSES_STILL_AFTER_S = 8;
 
 function p(x: number, y: number): Point {
   return { x, y };
@@ -102,13 +119,20 @@ export function roomAt(pt: Point): SampleRoom | null {
   return SAMPLE_ROOMS.find((room) => pointInPolygon(pt, room.polygon)) ?? null;
 }
 
-/** Where Juan is `seconds` into his loop, in feet. */
-export function juanAt(seconds: number): Point {
+export interface Whereabouts {
+  /** Feet. */
+  at: Point;
+  /** Seconds since they stopped walking, or 0 while walking. */
+  stillFor: number;
+}
+
+/** Where someone following `loop` is `seconds` in. */
+function follow(loop: { path: Point[]; stay: number }[], speed: number, seconds: number): Whereabouts {
   const legs: { from: Point; to: Point; duration: number }[] = [];
-  let here = JUAN_LOOP[JUAN_LOOP.length - 1]!.path.at(-1)!;
-  for (const stop of JUAN_LOOP) {
+  let here = loop[loop.length - 1]!.path.at(-1)!;
+  for (const stop of loop) {
     for (const next of stop.path) {
-      legs.push({ from: here, to: next, duration: Math.hypot(next.x - here.x, next.y - here.y) / WALK_FT_PER_SECOND });
+      legs.push({ from: here, to: next, duration: Math.hypot(next.x - here.x, next.y - here.y) / speed });
       here = next;
     }
     if (stop.stay > 0) legs.push({ from: here, to: here, duration: stop.stay });
@@ -118,17 +142,32 @@ export function juanAt(seconds: number): Point {
   for (const leg of legs) {
     if (t <= leg.duration) {
       const k = leg.duration === 0 ? 1 : t / leg.duration;
+      const staying = leg.from === leg.to;
       // A little sway so a standing person isn't perfectly still.
-      const sway = leg.from === leg.to ? 0.25 : 0;
+      const sway = staying ? 0.25 : 0;
       return {
-        x: leg.from.x + (leg.to.x - leg.from.x) * k + sway * Math.sin(seconds / 1.7),
-        y: leg.from.y + (leg.to.y - leg.from.y) * k + sway * Math.cos(seconds / 2.3),
+        at: {
+          x: leg.from.x + (leg.to.x - leg.from.x) * k + sway * Math.sin(seconds / 1.7),
+          y: leg.from.y + (leg.to.y - leg.from.y) * k + sway * Math.cos(seconds / 2.3),
+        },
+        stillFor: staying ? t : 0,
       };
     }
     t -= leg.duration;
   }
-  return here;
+  return { at: here, stillFor: 0 };
 }
+
+/** Where Juan is `seconds` into his loop, in feet. */
+export function juanAt(seconds: number): Point {
+  return follow(JUAN_LOOP, WALK_FT_PER_SECOND, seconds).at;
+}
+
+/** Juan, and how long he has been standing or sitting still. */
+export const juanWhereabouts = (seconds: number): Whereabouts => follow(JUAN_LOOP, WALK_FT_PER_SECOND, seconds);
+
+/** The dog, `seconds` into its loop. */
+export const dogWhereabouts = (seconds: number): Whereabouts => follow(DOG_LOOP, DOG_FT_PER_SECOND, seconds);
 
 /**
  * What a radar reports for a person at `personFt`: their position in the

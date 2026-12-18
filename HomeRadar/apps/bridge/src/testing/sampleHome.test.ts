@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { radarToFloor } from "@homeradar/core";
-import { HOUSE_FT, SAMPLE_RADARS, juanAt, radarReading, roomAt, sampleRadarSensor, toMm } from "./sampleHome";
+import { HOUSE_FT, RADAR_LOSES_STILL_AFTER_S, SAMPLE_RADARS, dogWhereabouts, juanAt, juanWhereabouts, radarReading, roomAt, sampleRadarSensor, toMm } from "./sampleHome";
 
 describe("the sample house", () => {
   const seconds = Array.from({ length: 2400 }, (_, i) => i * 0.25);
@@ -47,5 +47,19 @@ describe("the sample house", () => {
       }
     }
     expect([...seen.keys()].sort()).toEqual(SAMPLE_RADARS.map((r) => r.device).sort());
+  });
+
+  it("the dog stays in the living room, and Juan sits still long enough on the sofa for the radar to lose him", () => {
+    let lostFor = 0;
+    for (const t of seconds) {
+      expect(roomAt(dogWhereabouts(t).at)?.areaId).toBe("living_room");
+      const juan = juanWhereabouts(t);
+      if (juan.stillFor >= RADAR_LOSES_STILL_AFTER_S) {
+        lostFor += 0.25;
+        expect(roomAt(juan.at)).not.toBeNull();
+      }
+    }
+    // The sofa alone: 45 s, minus the seconds before the radar gives up.
+    expect(lostFor).toBeGreaterThan(30);
   });
 });
