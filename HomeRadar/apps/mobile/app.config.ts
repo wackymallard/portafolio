@@ -91,6 +91,8 @@ const config: ExpoConfig = {
   ],
   experiments: {
     typedRoutes: true,
+    // The wall-screen build (pnpm build:dashboard) is served under /app by the bridge and the relay.
+    ...(process.env.HOMERADAR_WEB_BASE ? { baseUrl: process.env.HOMERADAR_WEB_BASE } : {}),
   },
 };
 

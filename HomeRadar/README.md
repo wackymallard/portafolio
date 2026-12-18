@@ -3,16 +3,51 @@
 A live floor plan of your house that shows where each person is. It combines
 phone presence from [Bermuda BLE](https://github.com/agittins/bermuda) with
 mmWave radar targets (HLK-LD2450 on ESPHome) from Home Assistant. It runs
-locally: no cloud, no accounts, no analytics.
+locally: no cloud, no accounts, no analytics. Seeing it away from home is
+optional, through a relay you run on your own free Cloudflare account that
+passes along messages it can't read.
 
-> **Status: milestone 5 of 5.** The plan's five milestones are built: a
-> live map of every floor, one dot per person from Bermuda and the radars,
-> "?" dots for anyone without a phone, and an Activity tab with the rooms
-> everyone was in over the last 30 days, kept on your bridge. What's left is
-> checking it with your real phone, Pi and radars. See
-> [`docs/PLAN.md`](docs/PLAN.md) for the full plan.
+> **Status: milestone 6.** Built: a live map of every floor, one dot per
+> person from Bermuda and the radars, "?" dots for anyone without a phone,
+> an Activity tab with the rooms everyone was in over the last 30 days, and
+> now remote access and a wall-screen dashboard for tablets and computers.
+> What's left is checking it with your real phone, Pi, radars and Cloudflare
+> account. See [`docs/PLAN.md`](docs/PLAN.md) for the full plan.
 
-## What's new in milestone 5
+## What's new in milestone 6
+
+- **Away from home.** Turn on **Remote access** on the bridge's setup page
+  and the app keeps working on mobile data or someone else's Wi-Fi: the map,
+  Who's home, Activity and plan editing, everything (your answer). The status
+  chip says **Live · remote**. At home it goes straight to the bridge as
+  before, and switches back by itself when you get home.
+- **A relay that can't read your data.** Phones and the bridge already
+  encrypt every message with a key only they have. The relay just passes
+  those encrypted messages between them. It runs on your own free Cloudflare
+  account (your answer), you deploy it from your Mac with one command, and
+  it's off until you turn it on. Your bridge connects out to it, so there's
+  nothing to change on your router. What the relay can still see (addresses,
+  times, sizes) is in [`docs/PRIVACY.md`](docs/PRIVACY.md#what-the-relay-can-see).
+- **Wall-screen dashboard.** A browser page for an iPad on the wall, an
+  Android or Fire tablet, or a computer, at home or away (your answers). It
+  shows every floor at once, sized to fit, with how many people are on each,
+  **Who's home**, and **Today**: time in each room and the latest moves
+  (your answers). It's the app's own map, so it looks the same. A big clock,
+  a full-screen button, it keeps the screen on (over the https address), and
+  it dims from 11 PM to 6 AM (tap to brighten).
+- **Screens can only look.** Pair one from **Wall screens → Pair a screen**
+  on the setup page: you get a QR code for at home and one for anywhere.
+  A screen has its own key like a phone, can be removed on its own, and
+  can't change the plan or delete history. The phone app refuses a screen's
+  code, so they don't get mixed up.
+- **`apps/web` is gone.** The Next.js placeholder was replaced by the
+  dashboard, which is part of the Expo app (one map, not two).
+- Fixed along the way: right after connecting, the Activity tab could say
+  it couldn't get the history (it asked a moment before the bridge had said
+  it keeps one). And on the pair screen, tapping **Pair** again right after
+  a wrong code did nothing for a second and a half.
+
+## From milestone 5
 
 - **Activity tab.** Pick a day (today, yesterday, back 30 days) and, if
   there's more than one of you, a person. **Time in each room** shows a bar
@@ -148,17 +183,17 @@ How it decides, and how well it did on simulated sensors, is in
   Activity / Sensors.
 - Dark theme. Respects the system "Reduce motion" setting (no trails, no
   gliding).
-- **Web dashboard**: still a placeholder. The phone app comes first; the
-  dashboard moves later.
+- **Web dashboard**: a placeholder until milestone 6.
 
 ## Repository layout
 
 ```
 HomeRadar/
 ├── apps/
-│   ├── mobile/      Expo + Expo Router: the main app (iOS, Android, web preview)
-│   ├── web/         Next.js dashboard (placeholder for now)
-│   └── bridge/      Node service + Home Assistant add-on (addon/)
+│   ├── mobile/      Expo + Expo Router: the main app (iOS, Android, web preview),
+│   │                and the wall-screen dashboard (app/dashboard.tsx) in its web build
+│   ├── bridge/      Node service + Home Assistant add-on (addon/)
+│   └── relay/       Cloudflare Worker for remote access (optional, your own account)
 ├── packages/
 │   └── core/        Pure TypeScript: geometry, plan editing, simulator,
 │                    fusion and smoothing, activity history, Home Assistant
@@ -212,16 +247,15 @@ Set `APP_BUNDLE_ID` before you build for the App Store.
 If you made `.env` during milestone 1, add the new settings from
 `.env.example`. `BRIDGE_MODE` is no longer used and can go.
 
-The app sends nothing anywhere but your bridge. Some developer tools do send
-anonymous usage statistics from your Mac by default (Turborepo, Expo CLI,
-Next.js). To turn those off, run these once:
+The app sends nothing anywhere but your bridge (and, if you turn it on, your
+own relay). Some developer tools send anonymous usage statistics from your
+Mac by default. This repository's `pnpm build`, `pnpm test`, `pnpm typecheck`
+and `pnpm dev` turn Turborepo's off, the dashboard build turns Expo's off,
+and the relay's settings turn Wrangler's off. To turn them off for good, run
+this once:
 
 ```bash
 pnpm turbo telemetry disable
-```
-
-```bash
-npx next telemetry disable
 ```
 
 and add `export EXPO_NO_TELEMETRY=1` to your `~/.zshrc`.
@@ -231,9 +265,12 @@ and add `export EXPO_NO_TELEMETRY=1` to your `~/.zshrc`.
 | What | Command |
 | --- | --- |
 | Mobile app (scan the QR code with Expo Go) | `pnpm mobile` |
-| Mobile app in a browser | `pnpm --filter @homeradar/mobile web` |
-| Web dashboard stub (http://localhost:3000) | `pnpm web` |
+| Mobile app in a browser (the dashboard is at `/dashboard`) | `pnpm web` |
 | Bridge on your computer (setup page: http://localhost:8099) | `pnpm bridge` |
+| Build the wall-screen dashboard, which the bridge then serves at http://localhost:8099/app/dashboard | `pnpm dashboard` |
+| Relay on your computer, to try remote access without Cloudflare (http://127.0.0.1:8787) | `pnpm relay:dev` |
+| Put the relay on your Cloudflare account ([below](#away-from-home-remote-access)) | `pnpm relay:deploy` |
+| Build the Home Assistant add-on, dashboard included | `pnpm addon` |
 | Pretend Home Assistant, to try the bridge without yours | `pnpm --filter @homeradar/bridge fake-ha` |
 | Redraw `docs/sample-plan.svg` | `pnpm --filter @homeradar/bridge sample-plan` |
 | All tests | `pnpm test` |
@@ -385,6 +422,138 @@ pick your phone; it saves to Photos. Then **Main** → **Trace a picture** →
 **Photos**, put the scale pins on the two ends of the top wall (outside
 corners), type **32** ft and tap **Set scale**. Draw the rooms on top.
 
+## Wall screens (the dashboard)
+
+The dashboard is a web page, so any tablet or computer with a browser can
+show it. Build it once (and again after updating HomeRadar), then restart the
+bridge:
+
+```bash
+pnpm dashboard
+```
+
+1. On the bridge's setup page (http://localhost:8099), scroll to **Wall
+   screens** and click **Pair a screen**.
+2. Two QR codes appear. **At home** is the bridge's own address
+   (`http://<your Mac>:8099/app/dashboard#pair=…`) and works on your Wi-Fi.
+   **Anywhere** goes through your relay (`https://…workers.dev/app/…`) and
+   appears once [remote access](#away-from-home-remote-access) is on. Scan
+   one with the tablet's camera, or open **Copy the address** and type it
+   into the tablet's browser. Each code is for one screen and has to be
+   used within 15 minutes. It holds that screen's key, so treat it like a
+   password.
+3. The screen pairs itself, removes the code from the address bar, and shows
+   the map. Bookmark the page or add it to the home screen: after pairing,
+   the address without the code is enough (`…/app/dashboard`).
+4. The screen appears on the setup page as **Screen 1** under **Wall
+   screens**. **Remove** cuts it off at once, for example if a tablet goes
+   missing, because anyone who can use that browser can see the map.
+
+Which address to use:
+- A tablet that stays at home: either works. The **Anywhere** one can keep
+  the screen on by itself (browsers only allow that on https pages), and
+  needs your internet connection. The **At home** one works even when the
+  internet is down, but the tablet's own setting must keep it awake.
+- A computer you take with you: **Anywhere**.
+
+Keeping it on the wall:
+- **iPad**: Settings → Display & Brightness → **Auto-Lock → Never**, and keep
+  it charging. Settings → Accessibility → **Guided Access** keeps it on
+  Safari. In Safari, the **aA** button → **Hide Toolbar** gives the map more
+  room.
+- **Android or Fire tablet**: set the screen timeout to its longest, or turn
+  on **Stay awake** (while charging) in Developer options. A kiosk browser
+  app also works.
+- The **⤢** button goes full screen where the browser allows it (not on
+  iPhone; on iPad, hiding Safari's toolbar is the closest).
+- From 11 PM to 6 AM the dashboard dims to a dark clock. Tap it to see the
+  map for 2 minutes.
+
+The dashboard is the same map as the phone app, so the plan has to be made
+in the phone app first; a screen always shows the bridge's plan.
+
+## Away from home (remote access)
+
+Your phone normally talks straight to the bridge on your Wi-Fi. Away from
+home it can go through a relay: a small program on your own free Cloudflare
+account. The relay passes along encrypted messages between your phone and
+your bridge; it doesn't have the keys, so it can't read positions, names or
+your plan. It's off until you turn it on, and the bridge connects out to it,
+so there's nothing to open on your router.
+
+### Set it up (once, on your Mac)
+
+1. Make a free account at [dash.cloudflare.com](https://dash.cloudflare.com/sign-up)
+   and turn on two-factor login (My Profile → Authentication). The
+   dashboard's "Anywhere" page is served from this account, so protect it
+   like your email.
+2. In the `HomeRadar` folder, sign Wrangler (Cloudflare's tool, already
+   installed by `pnpm install`) in to your account. It opens your browser;
+   click **Allow**:
+
+   ```bash
+   npx wrangler login
+   ```
+
+3. Put the relay (and the dashboard) on your account:
+
+   ```bash
+   pnpm relay:deploy
+   ```
+
+   The first time, Cloudflare may ask you to pick a `workers.dev` subdomain,
+   which becomes part of the address. At the end Wrangler prints the
+   relay's address, like `https://homeradar-relay.<your-subdomain>.workers.dev`.
+   Opening it in a browser shows the dashboard's pairing page.
+4. On the bridge's setup page, under **Remote access**, paste that address
+   and click **Turn on**. After a moment (reload the page) it says
+   **On: connected to homeradar-relay.…workers.dev**.
+5. Open HomeRadar on your phone **at home once**, so it learns the relay
+   from the bridge (phones paired from now on get it in their QR code).
+   The start screen says **Away from home: through your relay …**.
+6. Try it: turn off your phone's Wi-Fi. Within half a minute (the app first
+   has to notice the Wi-Fi connection is gone) the chip says **Live ·
+   remote**. Turn Wi-Fi back on and, within a minute, it says **Live**
+   again.
+
+Run `pnpm relay:deploy` again after updating HomeRadar, so the dashboard
+served from the relay is the new one. **Turn off** on the setup page
+disconnects the bridge from the relay at once; phones and screens away from
+home then say the bridge isn't connected to the relay. Turning it back on
+uses the same address and relay id, so nothing needs pairing again. To
+remove the relay from Cloudflare completely, turn it off on the setup page,
+then:
+
+```bash
+cd apps/relay && npx wrangler delete
+```
+
+**With Expo Go**, the app's own code comes from your Mac's dev server, so
+away from home: leave the app open as you go (it keeps running), or start
+the dev server with `pnpm --filter @homeradar/mobile start --tunnel`, which
+goes through Expo's servers. A real App Store or TestFlight build won't
+need either. The bridge on your Mac also has to stay running and awake,
+which is why it'll live on the Pi.
+
+**Free plan limits.** Cloudflare's free plan easily covers phones checking
+in now and then. A screen away from home showing the map all day uses a
+good part of the daily allowance; when a daily limit is reached the relay
+stops until the next day (nothing is ever charged). Usage is under
+**Workers & Pages → homeradar-relay** in Cloudflare's dashboard. The
+numbers are in [`docs/PLAN.md`](docs/PLAN.md#6-remote-access-and-the-web-dashboard-done).
+
+### Try it without Cloudflare
+
+`pnpm relay:dev` runs the same relay on your Mac at http://127.0.0.1:8787
+(in Cloudflare's own runtime). Paste `http://127.0.0.1:8787` into **Remote
+access** and turn it on. Only your Mac can reach that address, so try it with
+the dashboard on your Mac: **Pair a screen**, then open the **Anywhere**
+address in your Mac's browser. It may say **Live** rather than **Live ·
+remote**, because it finds the bridge on your Mac directly first. To force
+the relay, put `BRIDGE_PUBLIC_HOST=192.0.2.1` (an address that doesn't
+exist) in `.env`, restart the bridge and pair a new screen: that screen then
+shows **Live · remote**. Remove the line afterwards, and remove that screen.
+
 ## Try it on your phone
 
 1. On your phone, install **Expo Go** from the App Store or Play Store and
@@ -410,8 +579,30 @@ texts only appear in a development or App Store build.
 
 ### What to check
 
-These are the things that could only be tested on a real phone. Milestone 5
-first, with the pretend Home Assistant and the sample plan (both floors):
+These are the things that could only be tested on a real phone, tablet or
+account. Milestone 6 first:
+
+- [ ] `pnpm relay:deploy` works and prints your `workers.dev` address, and
+      the setup page says **On: connected to …** after **Turn on**.
+- [ ] Phone on mobile data (Wi-Fi off): **Live · remote** within half a
+      minute, dots moving, **Activity** loads. Back on Wi-Fi: **Live**
+      within a minute. Tell me how long each took.
+- [ ] **iPad**: pair a screen with the **Anywhere** QR code using the
+      camera. Both floors fit, the clock is right, and with Auto-Lock left
+      on (say 2 minutes) the screen still stays on. Turn the iPad: the
+      layout changes from side by side to stacked.
+- [ ] Same with the **At home** code: works, but the screen goes to sleep
+      unless Auto-Lock is **Never**.
+- [ ] **Fire or Android tablet**: pairs and shows the map; tell me which
+      browser you used.
+- [ ] A computer away from home (or on a phone's hotspot): the **Anywhere**
+      address shows **Live · remote**.
+- [ ] At 11 PM the screen dims; a tap brightens it for 2 minutes.
+- [ ] Remove a screen on the setup page: within a few seconds it says
+      **This screen was removed**.
+
+Milestone 5, with the pretend Home Assistant and the sample plan (both
+floors):
 
 - [ ] While Juan is upstairs the map stays on **Main**, and **Upper** shows
       **1**. Tapping **Upper** shows him in the loft or the guest room.
@@ -660,9 +851,9 @@ gets a token; it only gets what the bridge sends it.
   and the activity history in `apps/bridge/data/history/`, one file per day
   (all git-ignored, readable only by you). History is kept for
   `HISTORY_DAYS` days (30 unless you set it in `.env`, 1 to 365).
-- **As an add-on** (not tested yet, see below): build the bundle with
-  `pnpm --filter @homeradar/bridge build`, which writes
-  `apps/bridge/addon/app/index.mjs`. Then copy the `apps/bridge/addon` folder
+- **As an add-on** (not tested yet, see below): build it with `pnpm addon`,
+  which builds the dashboard and writes `apps/bridge/addon/app/index.mjs`
+  with the dashboard next to it in `addon/app/web`. Then copy the `apps/bridge/addon` folder
   into the `addons` share on your Pi (via the Samba or SSH add-on) as
   `addons/homeradar_bridge`. In Home Assistant go to **Settings → Add-ons →
   Add-on store → ⋮ → Check for updates**, then install **HomeRadar Bridge**
@@ -678,7 +869,11 @@ Security, in short:
   can't read positions or pretend to be your bridge.
 - The setup page only opens on the computer running the bridge (or through
   Home Assistant's sidebar for the add-on).
-- Don't forward port 8099 on your router. Remote access is a later feature.
+- Don't forward port 8099 on your router. For away from home, use
+  [remote access](#away-from-home-remote-access), which keeps everything
+  encrypted between your phone and the bridge.
+- Wall screens get their own keys and can only look: they can't change the
+  plan, upload pictures or delete history.
 
 The bridge also announces itself on your network with Bonjour
 (`_homeradar._tcp`). The app doesn't use that yet; pairing codes carry the
@@ -699,50 +894,83 @@ bridge's address instead (its IP and its `.local` name, tried in turn).
 
 ## What was tested, and what wasn't
 
-Tested here (Linux, headless Chromium at phone size, 390 × 844):
-- 262 automated tests, 218 for the core and 44 for the bridge
-  (`pnpm test`). New in milestone 5: recording visits (30 s to count,
-  dated from walking in, short trips out and moments unseen don't split a
-  visit), cutting visits to a day and adding them up, the timeline's
-  "Away or not seen" gaps, the history messages and rejecting malformed
-  ones, the bridge's files (private, kept across restarts without losing
-  or repeating a visit, old days deleted, damaged lines skipped, answers
-  capped in size), deleting from a phone and from the setup page, the
-  `HISTORY_DAYS` setting, and people taking the stairs in the simulator.
-  The fusion tests now run with people moving between floors (results in
-  [`docs/PLAN.md`](docs/PLAN.md#sensor-fusion-milestone-4)).
+Tested here (Linux, headless Chromium at phone, tablet and computer sizes):
+- 286 automated tests: 227 for the core, 50 for the bridge and 9 for the
+  relay (`pnpm test`). New in milestone 6: relay addresses in pairing links
+  (and rejecting bad ones), the relay's rules (a bridge claiming its relay
+  id, wrong or missing tokens refused, a second bridge replacing the first,
+  phones told when the bridge is offline, the 16-phone limit, envelopes in
+  both directions, pings), the bridge's relay client end to end through a
+  relay (pairing, live updates and history from "away", phones at home
+  learning the relay, turning it off and on, reconnecting after the relay
+  drops the bridge), wall screens refused when they try to change things,
+  the dashboard served only under `/app/`, choosing between home and the relay
+  and moving back home, a wall screen that only takes the bridge's plan, and
+  history asked for just after connecting.
 - Type checks for all four packages (`pnpm typecheck`).
-- End to end with the pretend Home Assistant on two floors, using the web
-  build as the phone: 18 new checks, all passing.
-  - Over one whole loop of Juan's day (5½ min): the map stayed on Main the
-    whole time, **Upper** showed **1** in 74 of 78 checks while he was
-    upstairs (the other 4: walking from the guest room into the loft, the
-    radar sees him a few seconds before his phone does, so for those
-    seconds he's a "?"), and Main counted him correctly in all 223 checks
-    while he was downstairs. On the Upper floor his dot was in the guest
-    room.
-  - The Activity tab listed his loop exactly as he walked it: Kitchen,
-    Living Room, Bedroom, Office, Loft, Guest Room, Kitchen, Living Room
-    (still there), with Loft and Guest Room marked **Upper**, and a bar per
-    room.
-  - The bridge's history files were private (folder 700, files 600) and
-    held only rooms and times. The setup page counted the same visits.
-  - After restarting the bridge, all the visits were still there. A second
-    phone saw them too. Deleting from one phone emptied both phones' tabs
-    at once and removed the files, and the bridge logged who did it.
-  - This test caught a bug, now fixed: until you tapped a floor tab, the
-    map followed the first person up the stairs instead of staying put.
-- The demo's Activity tab: 30 days back and no further, **Everyone** with
-  bars split by person (Alex blue, Robin orange, in the same order on every
-  bar, with each person's time written under it), one person at a time,
-  and deleting.
-- Milestone 4's 17 end-to-end checks and milestone 3's 31 run again on the
-  new pretend house and pass. Juan's dot was within 0.9 m of him 142 times
-  out of 149 (150 of 150 last time). The other 7 were all during one sit on
-  the sofa, out of the radar's sight, with his dot held 0.91 to 1.01 m from
-  where he sat.
+- The relay in Cloudflare's own runtime (`wrangler dev`, the same `workerd`
+  that runs on Cloudflare): offline bridge, ping and pong, messages both
+  ways, wrong token refused, bridge dropping, the redirect from `/`, the
+  dashboard's files, and security headers.
+- End to end, with the pretend Home Assistant, the bridge and the relay all
+  running: 26 checks, all passing.
+  - The setup page: remote access off at first, on after pasting the
+    relay's address, and the bridge connected. **Pair a screen** gave an
+    address for home and one for anywhere.
+  - An iPad-sized screen at home (1180 × 820): paired from the address, the
+    code removed from the address bar, **Live**, both floors fitting without
+    scrolling, the right count on Juan's floor, Who's home, and Today's time
+    per room (30 s after the bridge started, as soon as the first visit
+    counted). Portrait too.
+  - A computer-sized screen "away" (the bridge's home address blocked):
+    **Live · remote** through the relay. Every message through the relay
+    was an encrypted frame; none contained a name, room or entity id. The
+    bridge logged it as from the relay, without an address.
+  - The phone app in a browser away from home: refused a screen's code,
+    paired with a phone code, **Live · remote**.
+  - Night dimming at 11:30 PM, a tap brightening it, and dimming again 2
+    minutes later.
+  - Turning remote access off cut the away screen off with a clear message
+    while the screen at home stayed **Live**; turning it back on brought the
+    away screen back. The setup page listed both screens.
+  - The dashboard refused a phone's code, and **Remove** on the setup page
+    cut the iPad off at once with **This screen was removed**. No page
+    errors.
+  - It caught four bugs, now fixed: Today said it couldn't get the history
+    right after connecting, **Pair** did nothing for 1.5 s after a wrong
+    code, on a landscape tablet the side panel took the space meant for
+    the maps, and the dashboard accepted a phone's code (which would have let
+    it change the plan).
+- The add-on bundle built by `pnpm addon` serves the dashboard.
+- Milestone 5's 18 end-to-end checks, milestone 4's 17 and milestone 3's 31
+  run again and pass.
 
-**Not tested** (no Mac, phone, radar or Home Assistant here):
+**Not tested** (no Mac, phone, tablet, radar, Home Assistant or Cloudflare
+account here):
+- **A real Cloudflare deploy.** This machine has no Cloudflare account and
+  its network can't reach Cloudflare, so `pnpm relay:deploy`, picking a
+  `workers.dev` subdomain, real `https://` and `wss://` addresses, the free
+  plan's limits, and whether the relay really sleeps between messages
+  (hibernation) are all untried. The relay only ran locally in Cloudflare's
+  runtime.
+- **Real tablets.** Safari on an iPad (keeping the screen on, Hide Toolbar,
+  Guided Access, opening the QR code with the camera), a Fire tablet's
+  browser, Chrome on Android. Keeping the screen on only works on https,
+  which the local test didn't have.
+- **A phone on mobile data**: how long it takes to notice Wi-Fi is gone and
+  switch to the relay, and to switch back home; the app in the background
+  away from home; Expo Go away from home (its code comes from your Mac).
+- How the browsers here were set up: in this container a browser can only
+  open WebSockets to `localhost`, so the bridge's "home address" was
+  `localhost`, and "away from home" meant blocking the bridge's port in that
+  browser. On your network the home address will be your Mac's or Pi's.
+- Editing the plan away from home. It travels over the same encrypted
+  connection as everything tested above, but nobody edited a plan through
+  the relay here.
+- The add-on serving the dashboard from inside Home Assistant OS (port 8099
+  on the Pi), and remote access from the add-on.
+- A relay running for days: reconnecting after Cloudflare restarts it,
+  and the free plan's daily limits with a screen on all day.
 - **History from a real day.** Visits were only recorded from the pretend
   Home Assistant's 4-minute loop. How well a real day matches where you
   were depends on Bermuda (flicker between rooms, lag) and is unchecked.
@@ -786,7 +1014,9 @@ Tested here (Linux, headless Chromium at phone size, 390 × 844):
 - Apple reviewers won't have your Home Assistant, so point them to
   **Try demo** in the review notes.
 - Privacy label: see [`docs/PRIVACY.md`](docs/PRIVACY.md). Today it's "Data
-  Not Collected".
+  Not Collected", including remote access, because each person runs their
+  own relay. If you ever run one relay for everyone instead (simpler for
+  people who aren't developers), read the note there first.
 
 ## Troubleshooting
 
@@ -846,3 +1076,34 @@ Bridge and pairing:
 - **"Phone not seen"**: Bermuda reports `unknown` or `unavailable`. On
   iPhones this usually means the Private BLE Device setup is missing (see
   "Phones (Bermuda)" above).
+
+Remote access and wall screens:
+- **"That isn't a relay address"**: paste the address Wrangler printed,
+  starting with `https://` and without anything after `.workers.dev`.
+- **"On, but not connected … Can't find the relay"**: the bridge's computer
+  has no internet, or the address is mistyped. **"There's no HomeRadar relay
+  at that address"**: run `pnpm relay:deploy` again and copy the address it
+  prints. **"The relay says this relay ID belongs to another bridge"**: this
+  bridge's data was reset, or two bridges share a relay id. Delete the relay
+  (`cd apps/relay && npx wrangler delete`), deploy it again, and turn remote
+  access off and on.
+- **"Your bridge isn't connected to the relay right now"** on a phone or
+  screen away from home: the bridge is off, asleep, offline, or remote access
+  was turned off. Check the setup page at home.
+- **"Can't reach the bridge at home or through the relay"**: this phone or
+  screen has no internet, or (for **Away from home: off** on the start
+  screen) it hasn't learned the relay yet: open the app at home once.
+- **Away from home the phone stays on "Connecting"** in Expo Go: Expo Go
+  loads the app from your Mac's dev server; see [Away from
+  home](#away-from-home-remote-access).
+- **The dashboard says "That code is for a phone"** or the phone app says
+  **"That code is for a wall screen"**: use **Pair a screen** for tablets and
+  computers, **Pair a phone** for the app.
+- **The dashboard page is blank or says it wasn't built**: run
+  `pnpm dashboard` (for the bridge's address; then restart the bridge) or
+  `pnpm relay:deploy` (for the relay's address).
+- **The tablet's screen turns off**: the **At home** address can't keep it
+  on; set the tablet's own screen timeout, or use the **Anywhere** address.
+- **Cloudflare stopped the relay for the day**: a free limit was reached
+  (usually a screen away from home showing the map all day). It starts again
+  the next day; at home everything keeps working.

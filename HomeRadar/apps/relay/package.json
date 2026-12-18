@@ -1,0 +1,26 @@
+{
+  "name": "@homeradar/relay",
+  "version": "0.6.0",
+  "private": true,
+  "description": "HomeRadar relay: passes encrypted messages between your bridge and your phones away from home. Runs on your own free Cloudflare account.",
+  "type": "module",
+  "exports": {
+    "./room": "./src/room.ts",
+    "./node": "./src/node.ts"
+  },
+  "scripts": {
+    "dev": "node scripts/copy-dashboard.mjs && wrangler dev --port 8787 --ip 127.0.0.1",
+    "deploy": "node scripts/copy-dashboard.mjs && wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "5.20261216.1",
+    "@types/node": "^22.15.0",
+    "@types/ws": "^8.18.1",
+    "typescript": "~6.0.3",
+    "vitest": "^5.1.2",
+    "wrangler": "4.176.0",
+    "ws": "^8.23.3"
+  }
+}

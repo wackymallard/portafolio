@@ -5,12 +5,14 @@ import { BRIDGE_WS_PATH, PROTOCOL_VERSION, placesFromLive } from "@homeradar/cor
 import { WebSocketServer } from "ws";
 import { handleAdmin, type AdminContext } from "./admin";
 import { ClientHub } from "./clients";
+import { DASHBOARD_PREFIX, serveDashboard } from "./dashboard";
 import type { HistoryStore } from "./history";
 import { HomeModel, type HomeSource } from "./home";
 import type { PlanStore } from "./plans";
+import { RemoteAccess, type RelayClientOptions } from "./relay";
 import type { BridgeStore } from "./store";
 
-export const BRIDGE_VERSION = "0.5.0";
+export const BRIDGE_VERSION = "0.6.0";
 
 export interface BridgeServerOptions {
   port: number;
@@ -28,12 +30,17 @@ export interface BridgeServerOptions {
   log?: (message: string) => void;
   /** For tests: faster live updates. */
   heartbeatMs?: number;
+  /** The built dashboard (see findDashboard); null if it isn't built. */
+  webDir?: string | null;
+  /** For tests: relay connection timing. */
+  relayClient?: Partial<RelayClientOptions>;
 }
 
 export interface BridgeServer {
   port: number;
   model: HomeModel;
   hub: ClientHub;
+  remote: RemoteAccess;
   close(): Promise<void>;
 }
 
@@ -42,7 +49,10 @@ export interface BridgeServer {
  *   GET  /health  JSON status, safe to expose (no names or data)
  *   GET  /        setup page (this computer or Home Assistant's sidebar only)
  *   POST /        setup page actions
+ *   GET  /app/... the wall-screen dashboard's files (no data in them)
  *   WS   /ws      paired phones: challenge, auth, then encrypted home, live, the shared plan and history
+ * With remote access on, phones away from home reach the same hub through
+ * the bridge's own connection out to the relay (relay.ts).
  */
 export async function startBridgeServer(options: BridgeServerOptions): Promise<BridgeServer> {
   const log = options.log ?? (() => {});
@@ -53,7 +63,15 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
   const history = options.history ?? null;
   // Every live update says which room each household member is in: that's the history.
   if (history) model.on("live", (live) => history.observe(live.ts, placesFromLive(model.floors, options.store.people, live)));
-  const hub = new ClientHub(options.store, model, options.plans, history, { bridgeName: options.bridgeName, version: BRIDGE_VERSION, log });
+  let remote: RemoteAccess | null = null;
+  const hub = new ClientHub(options.store, model, options.plans, history, {
+    bridgeName: options.bridgeName,
+    version: BRIDGE_VERSION,
+    log,
+    relay: () => remote?.info() ?? null,
+  });
+  remote = new RemoteAccess(options.store, hub, log, options.relayClient);
+  const webDir = options.webDir ?? null;
   const admin: Omit<AdminContext, "port"> = {
     store: options.store,
     plans: options.plans,
@@ -66,6 +84,8 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
     insideHomeAssistant: options.insideHomeAssistant ?? false,
     haLabel: options.haLabel ?? "Home Assistant",
     csrf: randomBytes(24).toString("base64url"),
+    remote,
+    dashboardAvailable: webDir !== null,
   };
 
   const http = createServer((req, res) => {
@@ -96,6 +116,10 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
       await handleAdmin(req, res, { ...admin, port: actualPort });
       return;
     }
+    if (path === DASHBOARD_PREFIX || path?.startsWith(`${DASHBOARD_PREFIX}/`)) {
+      await serveDashboard(req, res, webDir, path);
+      return;
+    }
     res.writeHead(404, { "content-type": "text/plain" }).end("Not found");
   }
 
@@ -104,12 +128,15 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
     http.listen(options.port, options.host, () => resolve());
   });
   const actualPort = (http.address() as AddressInfo).port;
+  remote.start();
 
   return {
     port: actualPort,
     model,
     hub,
+    remote,
     close: async () => {
+      remote.stop();
       model.stop();
       hub.closeAll();
       for (const client of wss.clients) client.terminate();

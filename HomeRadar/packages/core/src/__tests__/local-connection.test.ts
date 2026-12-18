@@ -209,10 +209,19 @@ describe("LocalBridgeConnection", () => {
     await t.connection.connect();
     const bridge = acceptHandshake(t.last());
     const hello = { type: "hello", bridgeId: credentials.bridgeId, bridgeName: "Juan's Mac", version: "0.5.0", protocol: 2 };
-    // Before hello, the app doesn't know yet whether this bridge keeps history.
-    expect(await t.connection.history(0, 10)).toEqual({ ok: false, reason: "offline" });
+    // Asked before hello (the app shows "Live" as soon as the handshake ends): it waits for hello,
+    // which says whether this bridge keeps history, then asks.
+    const sentBefore = t.last().sent.length;
+    const early = t.connection.history(0, 10);
+    await Promise.resolve();
+    expect(t.last().sent.length).toBe(sentBefore);
     t.last().receive(JSON.parse(bridge.seal({ ...hello, features: ["history"] })));
     expect(t.connection.bridge.features).toEqual(["history"]);
+    await Promise.resolve();
+    const earlyRequest = bridge.open(JSON.parse(t.last().sent[t.last().sent.length - 1]!)) as { type: string; requestId: string };
+    expect(earlyRequest).toMatchObject({ type: "history_get", from: 0, to: 10 });
+    t.last().receive(JSON.parse(bridge.seal({ type: "history", requestId: earlyRequest.requestId, ok: true, keepDays: 30, now: 9, visits: [], truncated: false })));
+    expect(await early).toEqual({ ok: true, visits: [], keepDays: 30, now: 9, truncated: false });
 
     const asked = t.connection.history(1000, 2000);
     const request = bridge.open(JSON.parse(t.last().sent[t.last().sent.length - 1]!)) as { type: string; requestId: string; from: number; to: number };
@@ -248,11 +257,16 @@ describe("LocalBridgeConnection", () => {
     t.last().onclose?.({});
     expect(await dropped).toEqual({ ok: false, reason: "offline" });
 
-    // A new connection waits for the new hello before asking.
+    // A new connection waits for the new hello before asking: not forever, and not past a drop.
     t.scheduler.advance(1_000);
     bridge = acceptHandshake(t.last());
     expect(t.connection.bridge.features).toBeNull();
-    expect(await t.connection.history(0, 10)).toEqual({ ok: false, reason: "offline" });
+    const noHello = t.connection.history(0, 10);
+    t.scheduler.advance(10_000);
+    expect(await noHello).toEqual({ ok: false, reason: "timeout" });
+    const droppedBeforeHello = t.connection.history(0, 10);
+    t.last().onclose?.({});
+    expect(await droppedBeforeHello).toEqual({ ok: false, reason: "offline" });
   });
 
   it("never sends the device key", async () => {
@@ -383,5 +397,145 @@ describe("LocalBridgeConnection", () => {
     expect(t.last().closed).toBe(true);
     t.scheduler.advance(60_000);
     expect(t.sockets).toHaveLength(1);
+  });
+});
+
+describe("LocalBridgeConnection with remote access (milestone 6)", () => {
+  const relay = { url: "https://homeradar-relay.example.workers.dev", relayId: "Rk9vQmFyQmF6UXV4MTIzNA" };
+
+  function setupRemote(opts: { allowLan?: boolean; withRelay?: boolean; staleAfterMs?: number } = {}) {
+    const scheduler = new ManualScheduler();
+    const sockets: FakeSocket[] = [];
+    const events: ConnectionEvent[] = [];
+    const connection = new LocalBridgeConnection({
+      credentials: opts.withRelay === false ? credentials : { ...credentials, relay },
+      floors: floors(),
+      random,
+      scheduler,
+      allowLan: opts.allowLan,
+      staleAfterMs: opts.staleAfterMs,
+      socketFactory: (url) => {
+        const socket = new FakeSocket(url);
+        sockets.push(socket);
+        return socket;
+      },
+    });
+    connection.subscribe((e) => events.push(e));
+    const last = () => sockets[sockets.length - 1]!;
+    return { scheduler, sockets, events, connection, last };
+  }
+
+  const closeWith = (socket: FakeSocket, code: number) => socket.onclose?.({ code });
+
+  it("goes through the relay when the bridge doesn't answer at home", async () => {
+    const t = setupRemote();
+    await t.connection.connect();
+    // Away from home, a home address may just hang: it gets 3 s, not 6.
+    t.scheduler.advance(3_000);
+    expect(t.sockets[0]!.closed).toBe(true);
+    t.last().fail();
+    expect(t.last().url).toBe("wss://homeradar-relay.example.workers.dev/phone/Rk9vQmFyQmF6UXV4MTIzNA");
+    acceptHandshake(t.last());
+    expect(t.connection.status).toBe("live");
+    expect(t.connection.bridge.route).toBe("relay");
+    expect(t.connection.bridge.host).toBe("homeradar-relay.example.workers.dev");
+  });
+
+  it("starts with the relay next time, and moves back home when the bridge answers there", async () => {
+    // (The fake bridge sends nothing here, so don't let the connection count it as gone quiet.)
+    const t = setupRemote({ staleAfterMs: 3_600_000 });
+    await t.connection.connect();
+    t.last().fail();
+    t.last().fail();
+    acceptHandshake(t.last());
+    // The connection drops (phone changed network): the relay worked last, so it goes first.
+    t.last().fail();
+    t.scheduler.advance(500);
+    expect(t.last().url).toContain("wss://");
+    const viaRelay = t.last();
+    acceptHandshake(viaRelay);
+    // Every minute it knocks on a home address.
+    const before = t.sockets.length;
+    t.scheduler.advance(60_000);
+    expect(t.sockets).toHaveLength(before + 1);
+    const probe = t.last();
+    expect(probe.url).toBe("ws://192.168.1.20:8099/ws");
+    // Some other bridge at that address: stay on the relay.
+    probe.receive({ type: "challenge", protocol: 2, bridgeId: randomId(random), nonce: randomToken(random) });
+    expect(probe.closed).toBe(true);
+    expect(viaRelay.closed).toBe(false);
+    // Next minute it tries the .local name, and this bridge answers.
+    t.scheduler.advance(60_000);
+    const probe2 = t.last();
+    expect(probe2.url).toBe("ws://macbook.local:8099/ws");
+    probe2.receive({ type: "challenge", protocol: 2, bridgeId: credentials.bridgeId, nonce: randomToken(random) });
+    expect(viaRelay.closed).toBe(true);
+    expect(t.connection.status).toBe("connecting");
+    expect(t.last().url).toBe("ws://macbook.local:8099/ws");
+    expect(t.last()).not.toBe(probe2);
+    acceptHandshake(t.last());
+    expect(t.connection.bridge.route).toBe("local");
+    // No more knocking once home.
+    const count = t.sockets.length;
+    t.scheduler.advance(180_000);
+    expect(t.sockets).toHaveLength(count);
+  });
+
+  it("says when the bridge isn't connected to the relay", async () => {
+    const t = setupRemote();
+    await t.connection.connect();
+    t.last().fail();
+    t.last().fail();
+    closeWith(t.last(), 4004);
+    expect(t.connection.status).toBe("error");
+    expect(t.connection.bridge.errorCode).toBe("unreachable");
+    expect(t.connection.bridge.error).toBe("Can't reach the bridge at home, and it isn't connected to the relay right now.");
+    expect(t.connection.bridge.route).toBeNull();
+  });
+
+  it("uses only the relay on a page that can't open home sockets", async () => {
+    const t = setupRemote({ allowLan: false });
+    await t.connection.connect();
+    expect(t.sockets).toHaveLength(1);
+    expect(t.last().url).toMatch(/^wss:\/\//);
+    closeWith(t.last(), 4004);
+    expect(t.connection.bridge.error).toBe("Your bridge isn't connected to the relay right now. Is it running, with remote access on?");
+    t.scheduler.advance(1_000);
+    acceptHandshake(t.last());
+    // Never knocks on home addresses, even when it has to reconnect.
+    t.scheduler.advance(300_000);
+    expect(t.sockets.length).toBeGreaterThan(2);
+    expect(t.sockets.every((s) => s.url.startsWith("wss://"))).toBe(true);
+  });
+
+  it("learns the relay from the bridge, and forgets it when remote access is turned off", async () => {
+    const t = setupRemote({ withRelay: false });
+    await t.connection.connect();
+    const channel = acceptHandshake(t.last());
+    t.last().receive(channel.seal({ type: "hello", bridgeId: credentials.bridgeId, bridgeName: "Mac bridge", version: "0.6.0", protocol: 2, features: ["history"], relay }));
+    expect(t.events.filter((e) => e.type === "relay")).toEqual([{ type: "relay", relay }]);
+    expect(t.connection.currentCredentials.relay).toEqual(relay);
+    // The same again: nothing new to save.
+    t.last().receive(channel.seal({ type: "hello", bridgeId: credentials.bridgeId, bridgeName: "Mac bridge", version: "0.6.0", protocol: 2, relay }));
+    expect(t.events.filter((e) => e.type === "relay")).toHaveLength(1);
+    // Away from home now, the relay is tried after the home addresses.
+    t.last().fail();
+    t.scheduler.advance(500);
+    t.last().fail();
+    t.last().fail();
+    expect(t.last().url).toBe("wss://homeradar-relay.example.workers.dev/phone/Rk9vQmFyQmF6UXV4MTIzNA");
+    const channel2 = acceptHandshake(t.last());
+    t.last().receive(channel2.seal({ type: "hello", bridgeId: credentials.bridgeId, bridgeName: "Mac bridge", version: "0.6.0", protocol: 2, relay: null }));
+    expect(t.events.filter((e) => e.type === "relay").at(-1)).toEqual({ type: "relay", relay: null });
+    expect(t.connection.currentCredentials.relay).toBeUndefined();
+  });
+
+  it("leaves the relay alone when an older bridge doesn't mention it", async () => {
+    const t = setupRemote();
+    await t.connection.connect();
+    const channel = acceptHandshake(t.last());
+    t.last().receive(channel.seal({ type: "hello", bridgeId: credentials.bridgeId, bridgeName: "Mac bridge", version: "0.5.0", protocol: 2 }));
+    expect(t.events.some((e) => e.type === "relay")).toBe(false);
+    expect(t.connection.currentCredentials.relay).toEqual(relay);
   });
 });

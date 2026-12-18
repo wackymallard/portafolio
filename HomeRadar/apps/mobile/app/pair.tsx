@@ -54,11 +54,11 @@ export default function PairScreen() {
   const [link, setLink] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  // The scanner reports the same code many times a second; handle it once.
+  // The scanner reports the same code many times a second; handle it once. A tap on Pair always counts.
   const handling = useRef(false);
 
-  const pair = async (text: string) => {
-    if (handling.current) return;
+  const pair = async (text: string, scanned = false) => {
+    if (handling.current && scanned) return;
     handling.current = true;
     setBusy(true);
     setError(null);
@@ -91,7 +91,7 @@ export default function PairScreen() {
           {CAN_SCAN ? (
             <Card>
               <Txt variant="heading">2 · Scan the code</Txt>
-              <Scanner onCode={pair} busy={busy} />
+              <Scanner onCode={(data) => pair(data, true)} busy={busy} />
             </Card>
           ) : null}
 

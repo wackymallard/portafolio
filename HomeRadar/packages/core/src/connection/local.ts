@@ -23,7 +23,7 @@ import {
   verifyProof,
   type HandshakeContext,
 } from "../secure/handshake";
-import { decodeDeviceKey, type BridgeCredentials } from "../secure/pairing";
+import { decodeDeviceKey, relayHost, relaySocketUrl, type BridgeCredentials, type RelayInfo } from "../secure/pairing";
 import { BaseConnection, systemScheduler, type HistoryAnswer, type Scheduler } from "./base";
 
 /**
@@ -52,11 +52,18 @@ export type WebSocketFactory = (url: string) => WebSocketLike;
  */
 export type BridgeErrorCode = "unreachable" | "unpaired" | "protocol";
 
+/** How the app reached the bridge: on the home network, or through the relay (remote access). */
+export type BridgeRoute = "local" | "relay";
+
+/** The relay closes a phone's socket with this code when the bridge isn't connected to it. */
+export const RELAY_BRIDGE_OFFLINE = 4004;
+
 /** Everything the app shows about the bridge besides the map. */
 export interface BridgeState {
   bridgeName: string;
-  /** The address that answered, once connected. */
+  /** The address that answered, once connected (the relay's name when remote). */
   host: string | null;
+  route: BridgeRoute | null;
   bridgeVersion: string | null;
   /** What the bridge can do beyond the basics (from hello); null until it says. */
   features: BridgeFeature[] | null;
@@ -77,6 +84,20 @@ export interface LocalBridgeConnectionOptions {
   scheduler?: Scheduler;
   /** Time allowed to open the socket and finish the handshake. Default 6 s. */
   connectTimeoutMs?: number;
+  /**
+   * The same for each home address when a relay is known, so being away
+   * doesn't keep you waiting long before the relay is tried. Default 3 s.
+   */
+  lanTimeoutMs?: number;
+  /** The same through the relay (more hops). Default 10 s. */
+  relayTimeoutMs?: number;
+  /** While connected through the relay, check this often whether the bridge is reachable at home again. Default 60 s. */
+  lanProbeMs?: number;
+  /**
+   * False when home addresses can't be used: a page served over https can't
+   * open plain ws:// sockets, so it goes through the relay only.
+   */
+  allowLan?: boolean;
   pingIntervalMs?: number;
   /** Reconnect if nothing arrives for this long. Default 30 s (the bridge sends at least every 5 s). */
   staleAfterMs?: number;
@@ -86,6 +107,13 @@ export interface LocalBridgeConnectionOptions {
 }
 
 type Phase = "challenge" | "auth" | "live";
+
+interface Route {
+  kind: BridgeRoute;
+  /** Shown as the bridge's address. */
+  host: string;
+  url: string;
+}
 
 /**
  * The bridge's fused dots (milestone 4), on the floors this phone knows. If
@@ -113,9 +141,15 @@ export class LocalBridgeConnection extends BaseConnection {
   private channel: SecureChannel | null = null;
   private ctx: HandshakeContext | null = null;
   private stopped = true;
-  private hostQueue: number[] = [];
-  private currentHost = -1;
-  private lastGoodHost = 0;
+  private credentials: BridgeCredentials;
+  private routeQueue: Route[] = [];
+  private currentRoute: Route | null = null;
+  private lastGoodUrl: string | null = null;
+  /** The relay said the bridge isn't connected to it, this round. */
+  private relaySaidOffline = false;
+  private probeTimer: unknown = null;
+  private probeSocket: WebSocketLike | null = null;
+  private probeIndex = 0;
   private retryAttempt = 0;
   private connectTimer: unknown = null;
   private retryTimer: unknown = null;
@@ -124,15 +158,19 @@ export class LocalBridgeConnection extends BaseConnection {
   private state: BridgeState;
   private requestSeq = 0;
   private pending = new Map<string, { resolve: (answer: HistoryAnswer) => void; timer: unknown }>();
+  /** Requests made just after connecting, waiting for the bridge's hello to say what it can do. */
+  private helloWaiters = new Set<(arrived: boolean) => void>();
 
   constructor(private readonly options: LocalBridgeConnectionOptions) {
     super();
     this.scheduler = options.scheduler ?? systemScheduler;
     this.key = decodeDeviceKey(options.credentials.key);
+    this.credentials = options.credentials;
     this.floors = options.floors;
     this.state = {
       bridgeName: options.credentials.bridgeName,
       host: null,
+      route: null,
       bridgeVersion: null,
       features: null,
       home: null,
@@ -183,7 +221,14 @@ export class LocalBridgeConnection extends BaseConnection {
 
   /** Room visits that overlap [from, to), from the bridge's history. */
   history(from: number, to: number): Promise<HistoryAnswer> {
-    if (this.phase !== "live" || !this.channel || this.state.features === null) return Promise.resolve({ ok: false, reason: "offline" });
+    if (this.phase !== "live" || !this.channel) return Promise.resolve({ ok: false, reason: "offline" });
+    if (this.state.features === null) {
+      // Just connected: the bridge's hello, which says whether it keeps history, is on its way.
+      return this.helloArrived().then((arrived): Promise<HistoryAnswer> | HistoryAnswer => {
+        if (arrived || this.phase !== "live" || !this.channel) return this.history(from, to);
+        return { ok: false, reason: "timeout" };
+      });
+    }
     if (!this.state.features.includes("history")) return Promise.resolve({ ok: false, reason: "unsupported" });
     const requestId = `h${++this.requestSeq}`;
     return new Promise((resolve) => {
@@ -191,6 +236,23 @@ export class LocalBridgeConnection extends BaseConnection {
       this.pending.set(requestId, { resolve, timer });
       if (!this.send({ type: "history_get", requestId, from, to })) this.settle(requestId, { ok: false, reason: "offline" });
     });
+  }
+
+  /** True once this connection's hello arrives; false if the connection drops or it takes too long. */
+  private helloArrived(): Promise<boolean> {
+    return new Promise((resolve) => {
+      const done = (arrived: boolean) => {
+        this.helloWaiters.delete(done);
+        this.scheduler.clearTimeout(timer);
+        resolve(arrived);
+      };
+      const timer = this.scheduler.setTimeout(() => done(false), this.options.requestTimeoutMs ?? 10_000);
+      this.helloWaiters.add(done);
+    });
+  }
+
+  private helloSettled(arrived: boolean): void {
+    for (const done of [...this.helloWaiters]) done(arrived);
   }
 
   /** Asks the bridge to delete all history. */
@@ -225,39 +287,130 @@ export class LocalBridgeConnection extends BaseConnection {
 
   // --- connection rounds ---------------------------------------------------
 
-  /** Tries each address once, starting with the one that worked last. */
-  private startRound(): void {
-    const hosts = this.options.credentials.hosts;
-    this.hostQueue = [this.lastGoodHost, ...hosts.map((_, i) => i).filter((i) => i !== this.lastGoodHost)];
-    this.tryNextHost();
+  /** The bridge's home addresses, then the relay if remote access is on. */
+  private routes(): Route[] {
+    const { hosts, port, relay } = this.credentials;
+    const list: Route[] =
+      this.options.allowLan === false ? [] : hosts.map((host) => ({ kind: "local", host, url: `ws://${host}:${port}${BRIDGE_WS_PATH}` }));
+    if (relay) list.push({ kind: "relay", host: relayHost(relay), url: relaySocketUrl(relay) });
+    return list;
   }
 
-  private tryNextHost(): void {
+  /** Tries each way to the bridge once, starting with the one that worked last. */
+  private startRound(): void {
+    const routes = this.routes();
+    const last = routes.find((r) => r.url === this.lastGoodUrl);
+    this.routeQueue = last ? [last, ...routes.filter((r) => r !== last)] : routes;
+    this.relaySaidOffline = false;
+    this.tryNextRoute();
+  }
+
+  private unreachableMessage(): string {
+    if (this.options.allowLan === false) {
+      return this.relaySaidOffline
+        ? "Your bridge isn't connected to the relay right now. Is it running, with remote access on?"
+        : "Can't reach the relay. Check this device's internet connection.";
+    }
+    if (!this.credentials.relay) return "Can't reach the bridge. Is it running, and is this phone on the same Wi-Fi?";
+    if (this.relaySaidOffline) return "Can't reach the bridge at home, and it isn't connected to the relay right now.";
+    return "Can't reach the bridge at home or through the relay.";
+  }
+
+  private tryNextRoute(): void {
     if (this.stopped) return;
-    const index = this.hostQueue.shift();
-    if (index === undefined) {
-      this.fail("unreachable", "Can't reach the bridge. Is it running, and is this phone on the same Wi-Fi?", true);
+    const route = this.routeQueue.shift();
+    if (route === undefined) {
+      this.fail("unreachable", this.unreachableMessage(), true);
       return;
     }
-    const { hosts, port } = this.options.credentials;
-    this.currentHost = index;
+    this.currentRoute = route;
     this.phase = "challenge";
     this.channel = null;
     this.ctx = null;
     let socket: WebSocketLike;
     try {
-      socket = this.options.socketFactory(`ws://${hosts[index]}:${port}${BRIDGE_WS_PATH}`);
+      socket = this.options.socketFactory(route.url);
     } catch {
-      this.tryNextHost();
+      this.tryNextRoute();
       return;
     }
     this.socket = socket;
-    this.connectTimer = this.scheduler.setTimeout(() => this.socketEnded(socket), this.options.connectTimeoutMs ?? 6_000);
+    const timeout =
+      route.kind === "relay"
+        ? (this.options.relayTimeoutMs ?? 10_000)
+        : this.credentials.relay
+          ? (this.options.lanTimeoutMs ?? 3_000)
+          : (this.options.connectTimeoutMs ?? 6_000);
+    this.connectTimer = this.scheduler.setTimeout(() => this.socketEnded(socket), timeout);
     socket.onmessage = (event) => {
       if (socket === this.socket) this.handleRaw(event.data);
     };
-    socket.onclose = () => this.socketEnded(socket);
+    socket.onclose = (event) => {
+      if (route.kind === "relay" && (event as { code?: unknown } | null)?.code === RELAY_BRIDGE_OFFLINE) this.relaySaidOffline = true;
+      this.socketEnded(socket);
+    };
     socket.onerror = () => this.socketEnded(socket);
+  }
+
+  // --- coming home while connected through the relay --------------------------
+
+  private startLanProbe(): void {
+    this.stopLanProbe();
+    if (this.currentRoute?.kind !== "relay" || this.options.allowLan === false || this.credentials.hosts.length === 0) return;
+    this.probeTimer = this.scheduler.setInterval(() => this.probeLan(), this.options.lanProbeMs ?? 60_000);
+  }
+
+  private stopLanProbe(): void {
+    if (this.probeTimer !== null) this.scheduler.clearInterval(this.probeTimer);
+    this.probeTimer = null;
+    this.endProbe();
+  }
+
+  private endProbe(): void {
+    const socket = this.probeSocket;
+    this.probeSocket = null;
+    if (!socket) return;
+    socket.onopen = socket.onmessage = socket.onclose = socket.onerror = null;
+    try {
+      socket.close();
+    } catch {
+      // Already closed.
+    }
+  }
+
+  /** Knocks on one home address; if this bridge answers, reconnects there. */
+  private probeLan(): void {
+    if (this.probeSocket || this.stopped) return;
+    const local = this.routes().filter((r) => r.kind === "local");
+    const route = local[this.probeIndex++ % local.length];
+    if (!route) return;
+    let socket: WebSocketLike;
+    try {
+      socket = this.options.socketFactory(route.url);
+    } catch {
+      return;
+    }
+    this.probeSocket = socket;
+    const timer = this.scheduler.setTimeout(() => finish(false), this.options.lanTimeoutMs ?? 3_000);
+    const finish = (home: boolean) => {
+      this.scheduler.clearTimeout(timer);
+      if (socket !== this.probeSocket) return;
+      this.endProbe();
+      if (!home || this.currentRoute?.kind !== "relay" || !this.socket) return;
+      // Home again: switch to the direct connection (faster, and spares the relay).
+      this.lastGoodUrl = route.url;
+      this.stopLanProbe();
+      this.dropSocket();
+      this.setStatus("connecting");
+      this.retryAttempt = 0;
+      this.startRound();
+    };
+    socket.onmessage = (event) => {
+      const message = parseFromBridge(event.data);
+      finish(message?.type === "challenge" && message.bridgeId === this.credentials.bridgeId);
+    };
+    socket.onclose = () => finish(false);
+    socket.onerror = () => finish(false);
   }
 
   /** The socket closed, failed or timed out. */
@@ -272,14 +425,16 @@ export class LocalBridgeConnection extends BaseConnection {
       this.retryAttempt = 0;
       this.scheduleRetry(500);
     } else {
-      this.tryNextHost();
+      this.tryNextRoute();
     }
   }
 
   private dropSocket(): void {
     this.clearTimer("connectTimer");
     this.clearTimer("pingTimer");
+    this.stopLanProbe();
     for (const requestId of [...this.pending.keys()]) this.settle(requestId, { ok: false, reason: "offline" });
+    this.helloSettled(false);
     const socket = this.socket;
     this.socket = null;
     this.channel = null;
@@ -307,7 +462,7 @@ export class LocalBridgeConnection extends BaseConnection {
   /** Reports an error; `retry` keeps trying in the background. */
   private fail(code: "unreachable" | "unpaired" | "protocol", message: string, retry: boolean): void {
     this.dropSocket();
-    this.state = { ...this.state, errorCode: code, error: message, host: null };
+    this.state = { ...this.state, errorCode: code, error: message, host: null, route: null };
     if (!retry) {
       // No more data is coming: don't leave the last positions on screen as if they were current.
       this.state = { ...this.state, live: null, placements: new Map() };
@@ -334,11 +489,12 @@ export class LocalBridgeConnection extends BaseConnection {
       if (message.protocol !== PROTOCOL_VERSION) {
         return this.fail("protocol", "The bridge and this app are different versions. Update both.", false);
       }
-      if (message.bridgeId !== this.options.credentials.bridgeId) {
+      if (message.bridgeId !== this.credentials.bridgeId) {
         // Another HomeRadar bridge answered at this address: try the next one.
         return this.socketEnded(socket);
       }
-      const { credentials, random } = this.options;
+      const { credentials } = this;
+      const { random } = this.options;
       this.ctx = {
         bridgeId: credentials.bridgeId,
         deviceId: credentials.deviceId,
@@ -373,13 +529,15 @@ export class LocalBridgeConnection extends BaseConnection {
       this.channel = new SecureChannel(deriveSessionKey(this.key, this.ctx), "c2s", this.options.random);
       this.phase = "live";
       this.retryAttempt = 0;
-      this.lastGoodHost = this.currentHost;
+      this.lastGoodUrl = this.currentRoute?.url ?? null;
       this.clearTimer("connectTimer");
       this.clearTimer("retryTimer");
       this.startPing();
+      this.startLanProbe();
       this.state = {
         ...this.state,
-        host: this.options.credentials.hosts[this.currentHost] ?? null,
+        host: this.currentRoute?.host ?? null,
+        route: this.currentRoute?.kind ?? null,
         // Until this bridge's hello says what it can do.
         features: null,
         errorCode: null,
@@ -407,7 +565,9 @@ export class LocalBridgeConnection extends BaseConnection {
     switch (msg.type) {
       case "hello":
         this.state = { ...this.state, bridgeName: msg.bridgeName, bridgeVersion: msg.version, features: msg.features ?? [] };
+        if (msg.relay !== undefined) this.updateRelay(msg.relay);
         this.emit({ type: "bridge", bridge: this.state });
+        this.helloSettled(true);
         break;
       case "history":
         this.handleHistory(msg);
@@ -428,6 +588,20 @@ export class LocalBridgeConnection extends BaseConnection {
       case "error":
         break;
     }
+  }
+
+  /** Keeps the relay the bridge announced, and tells the app to save it with the pairing. */
+  private updateRelay(relay: RelayInfo | null): void {
+    const before = this.credentials.relay ?? null;
+    if (before?.url === relay?.url && before?.relayId === relay?.relayId) return;
+    const { relay: _old, ...rest } = this.credentials;
+    this.credentials = relay ? { ...rest, relay } : rest;
+    this.emit({ type: "relay", relay });
+  }
+
+  /** The pairing as it stands now (the relay may have changed since connecting). */
+  get currentCredentials(): BridgeCredentials {
+    return this.credentials;
   }
 
   private handleLive(live: BridgeLive): void {

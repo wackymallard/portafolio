@@ -141,9 +141,10 @@ class FakePhone implements PlanSyncHost {
     readonly bridge: FakeBridge,
     floors: Floor[],
     scheduler = new ManualScheduler(),
+    readOnly = false,
   ) {
     this.floors = floors;
-    this.sync = new PlanSync({ bridgeId: "bridge-1", host: this, floors, scheduler });
+    this.sync = new PlanSync({ bridgeId: "bridge-1", host: this, floors, scheduler, readOnly });
     this.sync.subscribe((s) => this.statuses.push(s));
     bridge.attach(name, (m) => this.sync.handle(m));
   }
@@ -405,6 +406,26 @@ describe("PlanSync", () => {
     expect(sameSharedFloors(toSharedFloors(two.floors)!, bridge.plan!.floors)).toBe(true);
     expect(two.sync.status.kind).toBe("synced");
     expect(bridge.plan?.revision).toBe(1);
+  });
+
+  it("a wall screen always takes the bridge's plan and never sends its own", async () => {
+    const bridge = new FakeBridge();
+    // A browser that was once used to draw a different plan.
+    const screen = new FakePhone("Screen 1", bridge, withKitchen(withKitchen(emptyMain())), undefined, true);
+    screen.connect();
+    await settle();
+    expect(screen.sync.status).toEqual({ kind: "empty" });
+    expect(bridge.log).toEqual([]);
+    const one = new FakePhone("Phone 1", bridge, drawnHouse());
+    one.connect();
+    await settle();
+    expect(screen.sync.status.kind).toBe("synced");
+    expect(sameSharedFloors(toSharedFloors(screen.floors)!, bridge.plan!.floors)).toBe(true);
+    // Edits on the screen (there's no editor, but just in case) never go up.
+    screen.edit((floors) => floors.map((f) => room(f, "Office", 5000, 0, 9000, 3000)));
+    await settle();
+    expect(bridge.plan?.revision).toBe(1);
+    expect(bridge.log.filter((l) => l.startsWith("Screen 1"))).toEqual([]);
   });
 
   it("doesn't overwrite a save that landed while it was sending", async () => {

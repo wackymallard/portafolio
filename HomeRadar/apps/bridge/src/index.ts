@@ -1,3 +1,4 @@
+import { findDashboard } from "./dashboard";
 import { loadConfig } from "./config";
 import { HomeAssistantClient } from "./ha/client";
 import { HistoryStore } from "./history";
@@ -27,6 +28,8 @@ if (config.haWebSocketUrl && config.haToken) {
   log("Home Assistant isn't configured: set HA_URL and HA_TOKEN in .env (or run as an add-on).");
 }
 
+const webDir = findDashboard(process.env.BRIDGE_WEB_DIR || undefined);
+
 const server = await startBridgeServer({
   port: config.port,
   host: config.host,
@@ -38,6 +41,7 @@ const server = await startBridgeServer({
   publicHost: config.publicHost,
   insideHomeAssistant: config.insideHomeAssistant,
   haLabel: config.haLabel,
+  webDir,
   log,
 });
 
@@ -52,6 +56,8 @@ log(
 // The token is never printed, only whether there is one.
 log(`Home Assistant: ${config.haLabel}; token ${config.haToken ? "present" : "absent"}`);
 log(`Activity history: kept for ${config.historyDays} days`);
+log(webDir ? `Wall-screen dashboard: http://<this computer>:${server.port}/app/dashboard` : "Wall-screen dashboard: not built (pnpm --filter @homeradar/mobile build:dashboard)");
+log(store.remote?.enabled ? `Remote access: on (${store.remote.url})` : "Remote access: off");
 
 const shutdown = async () => {
   log("Shutting down");

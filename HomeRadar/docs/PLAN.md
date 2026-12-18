@@ -40,6 +40,14 @@ network.
 | M5: who is recorded | Household members only (your answer): people with a phone on the bridge. "Person or pet" dots aren't recorded. |
 | M5: going up or down a floor | The map stays on the floor you picked, and the floor tabs show how many people are on each (your answer). |
 | M5: where history is kept | One JSON-lines file per day on the bridge instead of SQLite: nothing to compile for the Pi, easy to read and to delete by day, and small (a busy day is tens of KB). Phones ask for a day at a time and don't store it. |
+| M6: relay | A Cloudflare Worker with a Durable Object, on your own free Cloudflare account (your answer), deployed from the Mac with `pnpm relay:deploy`, and off until you turn it on on the setup page. The bridge connects out, so no router changes. |
+| M6: what the relay can read | Nothing: it forwards the same encrypted frames as the Wi-Fi connection, and the keys stay on the phones, screens and bridge. It sees addresses, timing and sizes (see `PRIVACY.md`). |
+| M6: what works away from home | Everything (your answer): the map, Who's home, Activity, and editing the plan, from the phone app. |
+| M6: dashboard | All floors at once, Who's home and Today's activity (your answers), no plan editing. It's the Expo app's web build (`app/dashboard.tsx`), not a separate Next.js app, so the map is the same code as on the phone. The Next.js placeholder in `apps/web` was removed. |
+| M6: dashboard screens | iPad on the wall, Android or Fire tablet, a computer at home, a computer away (your answers). The bridge serves the dashboard at home (`:8099/app/dashboard`), the relay serves it anywhere (`https://…/app/dashboard`). |
+| M6: screens are read-only | A screen is paired from **Wall screens → Pair a screen**, gets a key of its own like a phone, and can't change the plan, upload pictures or delete history. The phone app refuses a screen's code. |
+| M6: keeping a screen on | Over https (the relay's address) the dashboard asks the browser to keep the screen on (Wake Lock). Over the bridge's http address browsers don't allow that, so the tablet's own setting does it. From 11 PM to 6 AM the screen dims; a tap brightens it for 2 minutes. |
+| M6: subscriptions | Remote access isn't gated: it runs on your own Cloudflare account. The draft tiers below put it in Plus; that only makes sense if a relay run for everyone is added later. |
 
 ## Repository layout
 
@@ -71,9 +79,10 @@ HomeRadar/
     src/transform/        radar -> plan coordinates (M3)
     src/fusion/           Bermuda + radar fusion          (milestone 4)
     src/smoothing/        deadband + EMA / Kalman         (milestone 4)
-  apps/mobile/            Expo SDK 58, Expo Router, TypeScript (main product)
-  apps/web/               Next.js 16 dashboard (placeholder for now)
+  apps/mobile/            Expo SDK 58, Expo Router, TypeScript (main product),
+                          and the wall-screen dashboard in its web build (M6)
   apps/bridge/            Node 22 service + Home Assistant add-on files
+  apps/relay/             Cloudflare Worker + Durable Object for remote access (M6)
 ```
 
 ## Core data model
@@ -203,8 +212,11 @@ interface HomeConnection {
 
 - `DemoConnection` (milestone 1): runs the simulator in the app, no network.
 - `LocalBridgeConnection` (milestone 2): WebSocket to the bridge on the LAN.
-- `RelayConnection` (paid tier, later): the same protocol through a relay.
-  Only this class changes, the UI does not.
+  Since milestone 6 it also reaches the bridge through the relay: it tries
+  the home addresses, then the relay, remembers which worked, and moves back
+  home when it can. The handshake and encryption are the same on both
+  routes, so there's no separate relay class, and the UI only shows
+  "Live · remote".
 
 ## Bridge, pairing and discovery (milestone 2)
 
@@ -269,9 +281,10 @@ RevenueCat (`react-native-purchases`) replaces the stub later. Draft tiers
 `docs/PRIVACY.md` lists every piece of data, where it lives, and whether it
 leaves the house. By default nothing leaves the local network. Apple's label
 counts data the developer or third parties can access; data that only travels
-between your phone and your own bridge is not "collected". That changes when
-RevenueCat (purchase history, an app user id) or the relay arrives, and the
-file will say so at that point.
+between your phone and your own bridge is not "collected". The milestone 6
+relay doesn't change that: it runs on your own Cloudflare account and only
+forwards encrypted frames (the reasoning is in `PRIVACY.md`). RevenueCat
+(purchase history, an app user id) or a relay run for everyone would.
 
 ## Milestones
 
@@ -310,7 +323,8 @@ file will say so at that point.
   in `app.config.ts`. People / Sensors show the fixture read-only, Activity
   is an empty state.
 - `apps/web`: Next.js stub page in the same theme that imports `core`, to
-  prove the workspace wiring.
+  prove the workspace wiring (removed in milestone 6: the dashboard is the
+  Expo app's web build).
 - `apps/bridge`: add-on skeleton (`config.yaml`, `Dockerfile`), `/health`, and
   a WebSocket that streams simulated snapshots, to try the protocol early.
 - The simulator: Juan walks between rooms on a door-to-door path, rests for
@@ -399,6 +413,46 @@ file will say so at that point.
 - Not done: checking it with your real phone moving between floors (needs
   your hardware).
 
+### 6. Remote access and the web dashboard (done)
+
+- Relay (`apps/relay`): a Cloudflare Worker that routes `/bridge/<id>` and
+  `/phone/<id>` to one Durable Object per relay id, using WebSocket
+  hibernation so an idle relay costs nothing. The first bridge claims a
+  relay id with a token (the relay keeps its hash). Each phone's frames are
+  wrapped in `{t, c, d}` envelopes over the bridge's single connection. It
+  also serves the dashboard at `/app/`. `src/node.ts` is the same rules on
+  Node's `ws`, for tests.
+- Bridge: **Remote access** on the setup page (paste the relay's address,
+  Turn on / Turn off), a client that stays connected with pings and backs off
+  when it can't, relayed phones handled like any other connection, and
+  `relay` / `role` in `hello`. **Wall screens**: pair a screen (two QR codes,
+  at home and anywhere), list and remove screens, and refuse their changes.
+  Serves the dashboard at `/app/`, from `apps/mobile/dist-web` or, in the
+  add-on, from `app/web`.
+- Core and app: pairing links carry the relay; the connection tries home,
+  then the relay, and returns home when it can; the status says
+  "Live · remote"; the start screen says whether away-from-home access is
+  on. History requests made just after connecting wait for the bridge's
+  hello.
+- Dashboard (`apps/mobile/app/dashboard.tsx`): pairs from the address, then
+  shows every floor at once sized to fit, a count per floor, Who's home,
+  Today (time per room and the latest moves), the clock, full screen, keeps
+  the screen on over https, and dims at night. Side by side on a landscape
+  screen, stacked in portrait.
+- Free plan budget (Cloudflare's numbers at the time of writing; check the
+  dashboard): 100,000 Durable Object requests a day, where 20 incoming
+  WebSocket messages count as one, and 13,000 GB-s of Durable Object time a
+  day. With nobody away, the bridge's pings are answered without waking the
+  Durable Object. Anything connected away from home keeps it awake, at most
+  about 10,800 GB-s for a whole day (128 MB × 86,400 s), however many
+  screens: there's one Durable Object per relay. Each one away from home
+  also adds up to about 22,000 requests a day (5 updates a second while
+  people move, far fewer when nobody does). So an all-day remote screen or
+  two, plus phones checking in, fit. When a free limit is reached the relay
+  stops until the next day; nothing is charged.
+- Not done: a real Cloudflare deploy, real iPads and Fire tablets, phones on
+  cellular data (needs your account and devices).
+
 ## What I'll ask before each later milestone
 
 - **2 (answered):** bridge on the Mac first, QR in Expo Go, Bermuda states
@@ -409,6 +463,9 @@ file will say so at that point.
   by phone room, and a still person stays where last seen.
 - **5 (answered):** keep 30 days, room visits only, household members
   only, and the map stays on your floor with a count on the others.
+- **6 (answered):** your own free Cloudflare relay, everything works
+  remotely, the dashboard shows all floors, Who's home and Today, on an
+  iPad, an Android or Fire tablet, and computers at home and away.
 - **When your hardware arrives:** whether left and right came out right;
   how many seconds Bermuda takes to change room; after how long an LD2450
   loses you sitting still; whether the dog shows; how often ESPHome sends
@@ -418,15 +475,19 @@ file will say so at that point.
 
 Can test: Vitest unit tests, TypeScript type checks, the Expo app through its
 web build in headless Chromium at 390 px (screenshots, including the upload
-flow with a generated floor plan image), the Next.js build, and the bridge
-end to end against the pretend Home Assistant: setup page, pairing, the
-encrypted stream to the app's web build, outages and recovery, drawing and
-placing radars with a mouse, and two browser "phones" sharing a plan.
+flow with a generated floor plan image), and the bridge end to end against
+the pretend Home Assistant: setup page, pairing, the encrypted stream to the
+app's web build, outages and recovery, drawing and placing radars with a
+mouse, and two browser "phones" sharing a plan. Since milestone 6, the relay
+too, in Cloudflare's own runtime on this machine (`wrangler dev`), with
+browsers at tablet and computer sizes as wall screens.
 
 Can't test: the app on an iPhone or the iOS Simulator (no macOS here), Expo
 Go, the camera scanner, the Keychain, the native photo picker, file storage
 on iOS, touch gestures (drawing with a finger, pinch zoom), the native iOS
 build and privacy prompts, the Home Assistant add-on
-inside Home Assistant OS, mDNS on a real network, and anything against your
-real Home Assistant, Bermuda or radars. Each milestone's commit message and
+inside Home Assistant OS, mDNS on a real network, a real Cloudflare deploy
+(no account here, and the network doesn't reach Cloudflare), https and
+Wake Lock on a real tablet, and anything against your real Home Assistant,
+Bermuda or radars. Each milestone's commit message and
 summary will list exactly what was and wasn't run.

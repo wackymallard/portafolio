@@ -2,6 +2,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { router } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, View } from "react-native";
+import { relayHost } from "@homeradar/core";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { Screen } from "@/components/Screen";
@@ -92,6 +93,11 @@ export default function Welcome() {
             </View>
             <Txt variant="caption" selectable>
               {paired.hosts.join(" or ")} · port {paired.port}
+            </Txt>
+            <Txt variant="caption" testID="remote-access">
+              {paired.relay
+                ? `Away from home: through your relay ${relayHost(paired.relay)}`
+                : "Away from home: off (turn on Remote access on the bridge's setup page, then connect once at home)"}
             </Txt>
             <View style={styles.buttonRow}>
               <Button

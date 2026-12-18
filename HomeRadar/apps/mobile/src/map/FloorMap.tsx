@@ -32,6 +32,11 @@ import { SRGB } from "@/map/svgFilters";
 import type { DisplayTrack } from "./useDisplayTracks";
 
 const PAD_MM = 250;
+
+/** How tall a floor's map is at a given width (the dashboard fits every floor on screen with it). */
+export function floorMapHeight(floor: Pick<Floor, "widthMm" | "heightMm">, width: number): number {
+  return Math.round((width * (floor.heightMm + PAD_MM * 2)) / (floor.widthMm + PAD_MM * 2));
+}
 const DOT_RADIUS_PX = 13;
 
 export interface FloorMapProps {
@@ -71,7 +76,7 @@ export const FloorMap = memo(function FloorMap({
 }: FloorMapProps) {
   const vbW = floor.widthMm + PAD_MM * 2;
   const vbH = floor.heightMm + PAD_MM * 2;
-  const height = Math.round((width * vbH) / vbW);
+  const height = floorMapHeight(floor, width);
   const k = vbW / Math.max(width, 1);
   const peopleById = useMemo(() => new Map(people.map((p) => [p.id, p])), [people]);
   const matrix = useMemo(() => darkPlanColorMatrix().join(" "), []);

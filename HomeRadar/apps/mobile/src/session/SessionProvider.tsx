@@ -19,6 +19,7 @@ import {
   type HomeConnection,
   type PlanSyncRecord,
   type PlanSyncStatus,
+  type RelayInfo,
   type Snapshot,
   type UnitSystem,
 } from "@homeradar/core";
@@ -91,8 +92,11 @@ export interface SessionValue {
   saveHomeFloor(floor: Floor): Promise<void>;
   /** Saves several floors at once (moving a radar between floors changes two). */
   saveHomeFloors(floors: Floor[]): Promise<void>;
-  /** Saves a pairing link from the bridge's setup page (scanned or pasted). */
-  pairBridge(link: string): Promise<PairResult>;
+  /**
+   * Saves a pairing link from the bridge's setup page (scanned or pasted).
+   * Phones refuse links made for wall screens; the dashboard takes either.
+   */
+  pairBridge(link: string, options?: { screen?: boolean }): Promise<PairResult>;
   forgetBridge(): Promise<void>;
   /**
    * Room visits overlapping [from, to) from the bridge (or the demo). Nothing
@@ -117,6 +121,13 @@ function withDefaultFloors(floors: Floor[]): Floor[] {
   const defaults = defaultFloors();
   const known = new Set(defaults.map((f) => f.id));
   return [...defaults.map((f) => byId.get(f.id) ?? f), ...floors.filter((f) => !known.has(f.id))];
+}
+
+/** The page's address in a browser; null in the phone app. */
+function pageLocation(): { protocol: string; hostname: string; port: string } | null {
+  const location = (globalThis as { location?: { protocol?: unknown; hostname?: unknown; port?: unknown } }).location;
+  if (!location || typeof location.protocol !== "string" || typeof location.hostname !== "string") return null;
+  return { protocol: location.protocol, hostname: location.hostname, port: typeof location.port === "string" ? location.port : "" };
 }
 
 function phoneLocale(): string | undefined {
@@ -241,6 +252,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [persist],
   );
 
+  /** Remote access changed on the bridge: keep (or drop) the relay with the pairing. */
+  const rememberRelay = useCallback(async (relay: RelayInfo | null) => {
+    const current = pairingRef.current;
+    if (!current) return;
+    const { relay: _old, ...rest } = current;
+    const next: BridgeCredentials = relay ? { ...rest, relay } : rest;
+    try {
+      await saveCredentials(next);
+    } catch (error) {
+      console.warn("HomeRadar: couldn't save the relay", error);
+      return;
+    }
+    if (pairingRef.current?.deviceId !== current.deviceId) return;
+    pairingRef.current = next;
+    setPairing(next);
+  }, []);
+
   const attach = useCallback(
     (nextMode: SessionMode, nextSource: DataSource, connection: HomeConnection, sync: PlanSync | null = null) => {
       disconnect();
@@ -273,6 +301,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           case "history_cleared":
             setHistoryVersion((v) => v + 1);
             break;
+          case "relay":
+            void rememberRelay(event.relay);
+            break;
         }
       });
       unsubscribeRef.current = () => {
@@ -287,7 +318,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       pendingRef.current = null;
       void connection.connect();
     },
-    [disconnect, rememberAreas],
+    [disconnect, rememberAreas, rememberRelay],
   );
 
   useEffect(() => disconnect, [disconnect]);
@@ -300,16 +331,23 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const startHomeWith = useCallback(
     (credentials: BridgeCredentials | null, floors: Floor[]) => {
       if (credentials) {
+        const page = pageLocation();
         const connection = new LocalBridgeConnection({
-          credentials,
+          // A page served by the bridge tries the address it was opened with first.
+          credentials: page && page.protocol === "http:" && page.port === String(credentials.port) && !credentials.hosts.includes(page.hostname)
+            ? { ...credentials, hosts: [page.hostname, ...credentials.hosts].slice(0, 4) }
+            : credentials,
           floors,
           houseName: "My house",
           // React Native and browsers both provide WebSocket.
           socketFactory: (url) => new WebSocket(url),
           random: randomBytes,
+          // An https page (the dashboard through the relay) may not open plain ws:// sockets.
+          allowLan: page?.protocol !== "https:",
         });
         const sync = new PlanSync({
           bridgeId: connection.bridgeId,
+          readOnly: credentials.screen === true,
           floors,
           record: storedRef.current.sync,
           host: {
@@ -442,12 +480,25 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const retryPlanSync = useCallback(() => planSyncRef.current?.retry(), []);
 
   const pairBridge = useCallback(
-    async (link: string): Promise<PairResult> => {
+    async (link: string, options: { screen?: boolean } = {}): Promise<PairResult> => {
       const credentials = parsePairingLink(link.trim());
       if (!credentials) {
         return {
           ok: false,
           error: "That isn't a HomeRadar pairing code. Open the bridge's setup page and choose “Pair a phone”.",
+        };
+      }
+      if (credentials.screen && !options.screen) {
+        return {
+          ok: false,
+          error: "That code is for a wall screen. On the bridge's setup page, choose “Pair a phone” instead.",
+        };
+      }
+      if (options.screen && !credentials.screen) {
+        // A phone's code would let the screen change the plan: screens get their own.
+        return {
+          ok: false,
+          error: "That code is for a phone. On the bridge's setup page, choose “Pair a screen” instead.",
         };
       }
       try {

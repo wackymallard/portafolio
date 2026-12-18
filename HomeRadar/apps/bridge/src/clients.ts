@@ -1,5 +1,4 @@
 import { randomBytes } from "node:crypto";
-import type { WebSocket } from "ws";
 import {
   IMAGE_CHUNK_BYTES,
   PROTOCOL_VERSION,
@@ -14,11 +13,13 @@ import {
   verifyProof,
   type AuthFailReason,
   type BridgeMessage,
+  type DeviceRole,
   type HandshakeContext,
   type HistoryPhoneMessage,
   type HandshakeServerMessage,
   type ImageMime,
   type PlanPhoneMessage,
+  type RelayInfo,
   type SharedPlan,
 } from "@homeradar/core";
 import type { HistoryStore } from "./history";
@@ -37,9 +38,28 @@ interface Upload {
   parts: Buffer[];
 }
 
+/**
+ * What the hub needs from a connection: a `ws` WebSocket for phones on the
+ * home network, or a phone's virtual socket inside the relay connection.
+ */
+export interface ClientSocket {
+  readonly OPEN: number;
+  readonly readyState: number;
+  /** Bytes queued but not sent yet. */
+  readonly bufferedAmount: number;
+  send(data: string): void;
+  close(code?: number, reason?: string): void;
+  terminate(): void;
+  on(event: "message", listener: (data: { toString(): string }, isBinary: boolean) => void): unknown;
+  on(event: "close", listener: () => void): unknown;
+  on(event: "error", listener: (error: Error) => void): unknown;
+}
+
 interface Session {
-  socket: WebSocket;
+  socket: ClientSocket;
+  /** An address on the home network, or "the relay". */
   remote: string;
+  role: DeviceRole;
   serverNonce: string;
   deviceId: string | null;
   channel: SecureChannel | null;
@@ -49,6 +69,9 @@ interface Session {
   outgoing: Promise<void>;
   queuedImages: number;
 }
+
+/** The `remote` of phones connected through the relay: the bridge never learns their address. */
+export const RELAY_REMOTE = "the relay";
 
 /** Pause sending a picture while this much is still waiting in the socket. */
 const SEND_BUFFER_LIMIT = 1024 * 1024;
@@ -60,6 +83,8 @@ export interface ClientHubOptions {
   log?: (message: string) => void;
   authTimeoutMs?: number;
   maxConnections?: number;
+  /** Remote access, as phones should use it: told to each phone in hello. */
+  relay?: () => RelayInfo | null;
 }
 
 /**
@@ -90,7 +115,7 @@ export class ClientHub {
     return [...this.sessions].filter((s) => s.channel).length;
   }
 
-  handle(socket: WebSocket, remote: string): void {
+  handle(socket: ClientSocket, remote: string): void {
     if (this.sessions.size >= (this.options.maxConnections ?? 32)) {
       socket.close(1013, "Too many connections");
       return;
@@ -98,6 +123,7 @@ export class ClientHub {
     const session: Session = {
       socket,
       remote,
+      role: "phone",
       serverNonce: randomToken(random),
       deviceId: null,
       channel: null,
@@ -158,19 +184,13 @@ export class ClientHub {
       if (session.authTimer) clearTimeout(session.authTimer);
       session.authTimer = null;
       session.deviceId = device.id;
+      session.role = device.role ?? "phone";
       this.sendPlain(session, { type: "auth_ok", proof: computeProof(key, "server", ctx) });
       session.channel = new SecureChannel(deriveSessionKey(key, ctx), "s2c", random);
       const firstTime = device.pairedAt === null;
       await this.store.markSeen(device.id);
       this.options.log?.(`${firstTime ? "Paired" : "Connected"}: ${device.label} from ${session.remote}`);
-      this.sendSealed(session, {
-        type: "hello",
-        bridgeId: this.store.bridgeId,
-        bridgeName: this.options.bridgeName,
-        version: this.options.version,
-        protocol: PROTOCOL_VERSION,
-        features: this.history ? ["history"] : [],
-      });
+      this.sendSealed(session, this.hello(session));
       this.sendSealed(session, { type: "home", home: this.model.home() });
       this.sendSealed(session, { type: "live", live: this.model.live() });
       this.sendSealed(session, { type: "plan", plan: this.plans.plan });
@@ -190,6 +210,15 @@ export class ClientHub {
     if (phoneMessage.type === "ping") {
       if (session.deviceId) void this.store.markSeen(session.deviceId);
       this.sendSealed(session, { type: "pong", ts: phoneMessage.ts });
+      return;
+    }
+    if (session.role === "screen" && (phoneMessage.type === "plan_put" || phoneMessage.type === "image_put" || phoneMessage.type === "history_clear")) {
+      // Wall screens only look: changing the plan or deleting history needs a phone.
+      if (phoneMessage.type === "plan_put") {
+        this.sendSealed(session, { type: "plan_result", requestId: phoneMessage.requestId, ok: false, code: "invalid", message: "A wall screen can't change the plan." });
+      } else {
+        this.sendSealed(session, { type: "error", code: "read_only", message: "A wall screen can only show HomeRadar." });
+      }
       return;
     }
     if (phoneMessage.type === "history_get" || phoneMessage.type === "history_clear") {
@@ -217,6 +246,29 @@ export class ClientHub {
     const label = (session.deviceId && this.store.findDevice(session.deviceId)?.label) || "A phone";
     this.options.log?.(`Activity history cleared by ${label}`);
     this.historyCleared();
+  }
+
+  private hello(session: Session): BridgeMessage {
+    return {
+      type: "hello",
+      bridgeId: this.store.bridgeId,
+      bridgeName: this.options.bridgeName,
+      version: this.options.version,
+      protocol: PROTOCOL_VERSION,
+      features: this.history ? ["history"] : [],
+      relay: this.options.relay?.() ?? null,
+      role: session.role,
+    };
+  }
+
+  /** Remote access was turned on or off: tell connected phones, so they save (or forget) the relay. */
+  remoteChanged(): void {
+    for (const session of this.sessions) if (session.channel) this.sendSealed(session, this.hello(session));
+  }
+
+  /** Phones connected through the relay (turning remote access off disconnects them). */
+  closeRemote(): void {
+    for (const session of this.sessions) if (session.remote === RELAY_REMOTE) this.drop(session);
   }
 
   /** Tells every phone the history was deleted, so screens showing it refresh. */

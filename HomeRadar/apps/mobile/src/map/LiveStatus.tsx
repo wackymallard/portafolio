@@ -43,7 +43,8 @@ export function describeStatus(
   if (!live) return { label: "Connected", color: colors.muted };
   switch (live.ha) {
     case "connected":
-      return { label: "Live", color: colors.ok };
+      // Through the relay when away from home (remote access).
+      return { label: bridge?.route === "relay" ? "Live · remote" : "Live", color: colors.ok };
     case "connecting":
       return { label: "Home Assistant connecting", color: colors.warn, message: live.haMessage };
     case "not_configured":

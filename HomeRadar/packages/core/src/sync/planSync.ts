@@ -87,6 +87,8 @@ export interface PlanSyncOptions {
   scheduler?: Scheduler;
   /** How long to wait for the bridge to answer. Default 20 s. */
   timeoutMs?: number;
+  /** A wall screen: always takes the bridge's plan and never sends one. */
+  readOnly?: boolean;
 }
 
 export function summarizePlan(floors: ReadonlyArray<Floor | SharedFloor>): PlanSummary {
@@ -237,7 +239,7 @@ export class PlanSync {
     const syncedBefore = this.record.bridgeId === bridgeId;
 
     if (!theirs) {
-      if (planHasContent(this.local)) return this.run((gen) => this.push(0, gen));
+      if (planHasContent(this.local) && !this.options.readOnly) return this.run((gen) => this.push(0, gen));
       return this.setStatus({ kind: "empty" });
     }
     if (sameSharedFloors(ours, theirs.floors)) {
@@ -247,6 +249,7 @@ export class PlanSync {
       }
       return this.setStatus({ kind: "synced", revision: theirs.revision, updatedAt: theirs.updatedAt, updatedBy: theirs.updatedBy });
     }
+    if (this.options.readOnly) return this.run((gen) => this.pull(theirs, gen));
     if (!syncedBefore) {
       if (!planHasContent(this.local)) return this.run((gen) => this.pull(theirs, gen));
       return this.showConflict(theirs, ours, false);

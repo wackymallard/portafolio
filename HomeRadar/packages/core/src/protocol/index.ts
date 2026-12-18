@@ -2,6 +2,7 @@ import { HISTORY_LIMITS, isVisit, type Visit } from "../history/index";
 import type { BridgeHome, BridgeLive, HaStatus } from "../home/types";
 import type { Track } from "../plan/presence";
 import { isSealedFrame, type SealedFrame } from "../secure/handshake";
+import { isValidRelay, type RelayInfo } from "../secure/pairing";
 import {
   IMAGE_CHUNK_BYTES,
   PLAN_LIMITS,
@@ -26,7 +27,9 @@ import {
  * Both sides ignore message types they don't know, so new messages (like the
  * shared floor plan in milestone 3) don't need a new protocol version. Since
  * milestone 5, hello lists the extra things a bridge can do in `features`, so
- * the app can tell an older bridge from one that doesn't answer.
+ * the app can tell an older bridge from one that doesn't answer. Since
+ * milestone 6, hello also says how to reach the bridge away from home
+ * (`relay`) and whether this device is a phone or a read-only wall screen.
  */
 
 export const PROTOCOL_VERSION = 2;
@@ -80,6 +83,9 @@ export type PlanBridgeMessage =
 /** Things a bridge can do beyond protocol 2's basics, listed in hello. */
 export type BridgeFeature = "history";
 
+/** A phone can change the plan and delete history; a wall screen only shows them. */
+export type DeviceRole = "phone" | "screen";
+
 /** The bridge's answer to history_get. Ongoing visits have `end: null`. */
 export type HistoryResult =
   | { type: "history"; requestId: string; ok: true; keepDays: number; now: number; visits: Visit[]; truncated: boolean }
@@ -87,7 +93,17 @@ export type HistoryResult =
 
 /** Messages from the bridge inside sealed frames. */
 export type BridgeMessage =
-  | { type: "hello"; bridgeId: string; bridgeName: string; version: string; protocol: number; features?: BridgeFeature[] }
+  | {
+      type: "hello";
+      bridgeId: string;
+      bridgeName: string;
+      version: string;
+      protocol: number;
+      features?: BridgeFeature[];
+      /** Remote access: the relay to use away from home, null when it's off. Older bridges leave it out. */
+      relay?: RelayInfo | null;
+      role?: DeviceRole;
+    }
   | { type: "home"; home: BridgeHome }
   | { type: "live"; live: BridgeLive }
   | { type: "pong"; ts: number }
@@ -325,6 +341,8 @@ export function toBridgeMessage(value: unknown): BridgeMessage | null {
         protocol: value.protocol,
         // Features this app doesn't know yet are left out.
         features: Array.isArray(value.features) ? value.features.filter((f): f is BridgeFeature => BRIDGE_FEATURES.has(f as BridgeFeature)) : [],
+        ...(value.relay === null ? { relay: null } : isValidRelay(value.relay) ? { relay: { url: value.relay.url, relayId: value.relay.relayId } } : {}),
+        ...(value.role === "screen" || value.role === "phone" ? { role: value.role } : {}),
       };
     case "history":
       return toHistoryResult(value);

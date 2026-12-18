@@ -8,6 +8,13 @@ in App Store Connect. Update it whenever a feature adds data.
 crash reporting, no ads, no tracking. The app talks only to your own bridge,
 and the bridge talks only to your Home Assistant and your own devices.
 
+**Remote access (milestone 6) is off until you turn it on.** When it's on,
+the bridge connects out to a relay you run on your own free Cloudflare
+account, and phones and wall screens away from home reach the bridge through
+it. Everything they exchange is encrypted between the phone (or screen) and
+the bridge before it reaches the relay, so the relay passes along messages it
+can't read. What it can see is listed [below](#what-the-relay-can-see).
+
 ## What the app and bridge handle
 
 | Data | Where it is stored | Leaves the home network? | Since |
@@ -27,10 +34,13 @@ and the bridge talks only to your Home Assistant and your own devices.
 | Radar names, entity ids and raw targets (x/y in mm) | Read live by the bridge; sent to paired phones; memory only | No | M2 |
 | Activity history: room visits of household members (people with a phone on the bridge). Each visit is the person's id, the room's or Home Assistant area's id and name, and when they walked in and out. No positions, no visitors or pets, nothing shorter than 30 s. | Bridge only: one file per day in `history/` next to `bridge.json` (`history/YYYY-MM-DD.jsonl`, folder mode 0700, files 0600), plus `history/ongoing.json` for visits still going on. Deleted after 30 days (`HISTORY_DAYS` / the add-on's `history_days`, 1–365). Sent to a paired phone only when it opens the Activity tab, one day at a time; the phone keeps it in memory while the tab shows it and never saves it. Deleted for everyone with **Delete activity history** (Activity tab or the setup page); removing a person deletes theirs. | No | M5 |
 | The demo's activity history | Made up on the phone for the past 30 days and recorded from the simulation for today; memory only, gone when you leave the demo | No | M5 |
+| Wall screens (tablets and computers showing the dashboard): the same pairing as a phone, marked as a screen, plus the bridge's addresses and relay | Browser storage on that tablet or computer (`localStorage` for the dashboard's address), because a browser has no Keychain. Anyone who can use that browser can see the map: remove the screen on the setup page if a tablet goes missing. Bridge: `bridge.json` as "Screen 1", "Screen 2". Screens can't change the plan, upload pictures or delete history. | No | M6 |
 | Pairing: bridge id and name, this phone's id and key | Phone: iOS Keychain / Android Keystore via expo-secure-store, marked "this device only" so a backup can't restore it onto another phone, and left out of Android backups (web build for testing: browser storage). Bridge: `bridge.json`, file mode 0600 (`/data` in the add-on). | No | M2 |
 | Paired phones on the bridge: label ("Phone 1"), created, paired and last-seen times | Bridge (`bridge.json`) | No | M2 |
 | Bridge address on your network (IP and `.local` name) | Phone, inside the pairing | No | M2 |
-| Phone's IP address | Printed in the bridge's log when a phone pairs; not stored | No | M2 |
+| Phone's IP address | Printed in the bridge's log when a phone pairs at home; not stored. A phone or screen pairing through the relay is logged as "from the relay", without an address. | No | M2 |
+| Remote access settings: the relay's address (e.g. `https://homeradar-relay.you.workers.dev`), a random relay id, and a random secret token the bridge uses to claim that id | Bridge: `bridge.json` (mode 0600). Phones and screens get the address and relay id (not the token) inside their pairing, and from the bridge when they connect at home. **Turn off** on the setup page stops using them but keeps them, so turning it back on works without pairing again. | The relay id is part of the address phones connect to. The relay keeps a SHA-256 hash of the token (not the token) in its storage on your Cloudflare account, so no one else can take over your relay id. | M6 |
+| Everything a phone or screen gets from the bridge while away from home: positions, people, the plan and its pictures, today's activity | Passes through the relay as encrypted frames, held in the relay's memory only while it's passed on. HomeRadar's relay code stores nothing else. | **Yes, encrypted** (only while remote access is on and a phone or screen is away from home), through your own Cloudflare Worker. The relay can't decrypt it: the keys are only on the phone or screen and the bridge. | M6 |
 | Home Assistant access | Inside the add-on only, from the Supervisor. On a computer: `HA_TOKEN` in `.env`. **Never on the phone, never sent to it.** | No | M2 |
 
 ### How it travels
@@ -53,6 +63,39 @@ and the bridge talks only to your Home Assistant and your own devices.
   on the same network. Turn it off with `BRIDGE_MDNS=false`.
 - The bridge's setup page only answers the computer it runs on (or Home
   Assistant's ingress for the add-on).
+- Wall screens at home load the dashboard from the bridge
+  (`http://<bridge>:8099/app/dashboard`) and talk to it like a phone.
+- **With remote access on**: the bridge keeps one outgoing `wss://`
+  connection to your relay (a Cloudflare Worker with a Durable Object, both on
+  your account). Phones and screens away from home connect to the same relay
+  over `wss://`. The relay pairs them up and forwards each message unchanged;
+  the messages are the same encrypted frames as at home, so TLS to Cloudflare
+  is a second layer, not the one that protects your data. Phones try the
+  bridge at home first and use the relay only when that fails, and switch
+  back once they're home.
+- The "Anywhere" dashboard address loads the dashboard's code from your relay
+  too. That code comes from your Cloudflare account, so protect the account
+  (use two-factor login): someone who took it over could change the code the
+  dashboard runs.
+- The pairing key in a screen's dashboard address sits after `#`, which
+  browsers never send to a server, and the dashboard removes it from the
+  address bar once it has read it.
+
+### What the relay can see
+
+Even though it can't read messages, the relay (and so Cloudflare) handles:
+
+- The IP addresses of the bridge and of phones and screens away from home,
+  when each one connects and for how long, and how many messages pass and how
+  big they are.
+- The bridge id and the phone's or screen's id, which are random and sent
+  unencrypted at the start of each connection (the same as on your Wi-Fi).
+- Your relay id, which is in the address.
+
+HomeRadar's relay code doesn't record any of this: it logs nothing, and
+Workers logs, Logpush and Wrangler's usage reports are switched off in
+`apps/relay/wrangler.jsonc`. Cloudflare's own handling of requests to your
+account is covered by Cloudflare's privacy policy, not by HomeRadar.
 
 ### Photos
 
@@ -86,6 +129,14 @@ It also stays true in milestone 4: fusion runs on the bridge, and the dots
 And in milestone 5: the activity history is kept on the bridge in the house
 and only goes to paired phones, which don't store it.
 
+Milestone 6 (remote access) should keep it "Data Not Collected", because:
+the relay runs on the user's own Cloudflare account, not the developer's;
+it only forwards messages that are encrypted between the user's phone and
+their bridge, which neither the developer nor Cloudflare can read; and it
+keeps nothing beyond passing them on. Check this against Apple's wording
+when you fill in the label. If HomeRadar ever offers a relay run by the
+developer for everyone, the label needs another look (see below).
+
 `app.config.ts` also ships an iOS privacy manifest that declares no tracking
 and no collected data types. The Expo libraries include their own manifests
 for the system APIs they use.
@@ -95,12 +146,19 @@ for the system APIs they use.
 | Future feature | Likely label entries | Notes |
 | --- | --- | --- |
 | Subscriptions through RevenueCat | Purchases (purchase history); Identifiers (user ID); possibly Usage data | Check RevenueCat's own guidance for the SDK version used. Linked to the user, not used for tracking. |
-| Remote access through a relay | To be assessed | Aim for end-to-end encryption between phone and bridge, so the relay cannot read positions or plans. |
+| A relay run by the developer for all users (instead of each user's own) | Possibly none for the encrypted content; check whether IP addresses and connection times kept in logs count as Identifiers or Usage data | Milestone 6's relay is the user's own. A shared one would be operated by the developer, so whatever it or its host logs would be the developer's collection. |
 | Crash reporting, if ever added | Diagnostics (crash data) | Off by default; opt-in only. |
 
 ## Developer tools (not the app)
 
-Turborepo, Expo CLI and Next.js send anonymous usage statistics from the
-developer's computer by default. That is about the tools, not the app or its
-users, and doesn't affect the privacy label. The README shows how to turn it
-off.
+Turborepo and Expo CLI send anonymous usage statistics from the developer's
+computer by default. That is about the tools, not the app or its users, and
+doesn't affect the privacy label. The repository's `pnpm build`, `test`,
+`typecheck` and `dev` scripts turn Turborepo's off, the dashboard build turns
+Expo's off, and Wrangler (which deploys the relay) has its usage reports
+turned off in `wrangler.jsonc`. The README shows how to turn them off for
+good. (The Next.js placeholder, the third tool that reported usage, was
+removed in milestone 6.)
+
+Deploying the relay (`pnpm relay:deploy`) talks to Cloudflare on purpose: it
+uploads the relay and the dashboard to your account.

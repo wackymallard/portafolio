@@ -6,13 +6,17 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "turbo run build",
-    "dev": "turbo run dev",
-    "test": "turbo run test",
-    "typecheck": "turbo run typecheck",
+    "build": "TURBO_TELEMETRY_DISABLED=1 turbo run build",
+    "dev": "TURBO_TELEMETRY_DISABLED=1 turbo run dev",
+    "test": "TURBO_TELEMETRY_DISABLED=1 turbo run test",
+    "typecheck": "TURBO_TELEMETRY_DISABLED=1 turbo run typecheck",
     "mobile": "pnpm --filter @homeradar/mobile start",
-    "web": "pnpm --filter @homeradar/web dev",
-    "bridge": "pnpm --filter @homeradar/bridge dev"
+    "web": "pnpm --filter @homeradar/mobile web",
+    "dashboard": "pnpm --filter @homeradar/mobile build:dashboard",
+    "addon": "pnpm --filter @homeradar/mobile build:dashboard && pnpm --filter @homeradar/bridge build",
+    "bridge": "pnpm --filter @homeradar/bridge dev",
+    "relay:dev": "pnpm --filter @homeradar/mobile build:dashboard && pnpm --filter @homeradar/relay run dev",
+    "relay:deploy": "pnpm --filter @homeradar/mobile build:dashboard && pnpm --filter @homeradar/relay run deploy"
   },
   "devDependencies": {
     "turbo": "^2.11.16",
@@ -23,7 +27,8 @@
       "@react-native/metro-config": "0.88.2"
     },
     "onlyBuiltDependencies": [
-      "esbuild"
+      "esbuild",
+      "workerd"
     ]
   }
 }

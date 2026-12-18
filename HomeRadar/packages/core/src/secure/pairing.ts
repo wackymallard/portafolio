@@ -4,14 +4,26 @@ import { fromBase64Url, toBase64Url, type RandomBytes } from "./encoding";
 /**
  * The pairing link the bridge shows as a QR code:
  *
- *   homeradar://pair?v=1&b=<bridge id>&n=<bridge name>&h=<host>,<host>&p=<port>&d=<device id>&k=<device key>
+ *   homeradar://pair?v=1&b=<bridge id>&n=<bridge name>&h=<host>,<host>&p=<port>&d=<device id>&k=<device key>[&r=<relay url>&ri=<relay id>]
  *
  * Hosts are tried in order: the bridge's IP address first, then its .local
  * name, which iPhones resolve over Bonjour if the IP address changes.
+ * `r` and `ri` (milestone 6) are there when remote access is on: the relay
+ * that passes encrypted messages between the phone and the bridge away from
+ * home. Older apps ignore them. `t=screen` marks a link made for a wall
+ * screen (the dashboard), which can only look.
  * Parsing is done by hand because React Native's URL support is partial.
  */
 
 export const PAIRING_PREFIX = "homeradar://pair";
+
+/** Where to reach the bridge away from home (milestone 6). */
+export interface RelayInfo {
+  /** The relay's address, e.g. https://homeradar-relay.you.workers.dev (no trailing slash). */
+  url: string;
+  /** Random id naming this bridge's room on the relay. */
+  relayId: string;
+}
 
 export interface PairingInfo {
   bridgeId: string;
@@ -21,6 +33,10 @@ export interface PairingInfo {
   deviceId: string;
   /** base64url, 32 bytes */
   key: string;
+  /** Present when the bridge has remote access turned on. */
+  relay?: RelayInfo;
+  /** Made for a wall screen (read-only) rather than a phone. */
+  screen?: true;
 }
 
 /** What a paired phone stores (in the Keychain on iOS). Same shape as the link. */
@@ -29,6 +45,39 @@ export type BridgeCredentials = PairingInfo;
 const ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/;
 const HOST_PATTERN = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}|[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)*)$/;
 const MAX_HOSTS = 4;
+
+/**
+ * A relay address: https only, except http on this computer (127.0.0.1 or
+ * localhost) for trying the relay out with `wrangler dev`.
+ */
+const RELAY_URL_PATTERN = /^(?:https:\/\/([A-Za-z0-9.-]{1,253})|http:\/\/(localhost|127\.0\.0\.1))(?::(\d{1,5}))?$/;
+
+/** Returns the relay address without a trailing slash, or null if it isn't one. */
+export function normalizeRelayUrl(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const url = value.trim().replace(/\/+$/, "");
+  const match = RELAY_URL_PATTERN.exec(url);
+  if (!match) return null;
+  if (match[1] !== undefined && !isValidHost(match[1])) return null;
+  if (match[3] !== undefined && (Number(match[3]) < 1 || Number(match[3]) > 65535)) return null;
+  return url.toLowerCase();
+}
+
+export function isValidRelay(value: unknown): value is RelayInfo {
+  if (typeof value !== "object" || value === null) return false;
+  const r = value as Partial<RelayInfo>;
+  return normalizeRelayUrl(r.url) === r.url && isValidId(r.relayId);
+}
+
+/** The relay's WebSocket address for phones and screens. */
+export function relaySocketUrl(relay: RelayInfo): string {
+  return `${relay.url.replace(/^http/, "ws")}/phone/${relay.relayId}`;
+}
+
+/** The relay's host name, for showing which way the app is connected. */
+export function relayHost(relay: RelayInfo): string {
+  return relay.url.replace(/^https?:\/\//, "").replace(/:\d+$/, "");
+}
 
 export function isValidId(value: unknown): value is string {
   return typeof value === "string" && ID_PATTERN.test(value);
@@ -62,6 +111,8 @@ export function encodePairingLink(info: PairingInfo): string {
     ["d", info.deviceId],
     ["k", info.key],
   ];
+  if (info.relay) params.push(["r", info.relay.url], ["ri", info.relay.relayId]);
+  if (info.screen) params.push(["t", "screen"]);
   return `${PAIRING_PREFIX}?${params.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join("&")}`;
 }
 
@@ -95,7 +146,14 @@ export function parsePairingLink(text: string): PairingInfo | null {
   } catch {
     return null;
   }
-  return { bridgeId, bridgeName, hosts, port, deviceId, key };
+  const info: PairingInfo = { bridgeId, bridgeName, hosts, port, deviceId, key };
+  if (params.has("r") || params.has("ri")) {
+    const relay = { url: normalizeRelayUrl(params.get("r")) ?? "", relayId: params.get("ri") ?? "" };
+    // A broken relay part doesn't spoil the pairing: the phone still works at home.
+    if (isValidRelay(relay)) info.relay = relay;
+  }
+  if (params.get("t") === "screen") info.screen = true;
+  return info;
 }
 
 /** Checks stored credentials, e.g. after reading them back from the Keychain. */
@@ -107,6 +165,8 @@ export function isValidCredentials(value: unknown): value is BridgeCredentials {
   }
   if (!Array.isArray(c.hosts) || c.hosts.length === 0 || !c.hosts.every(isValidHost)) return false;
   if (typeof c.port !== "number" || !Number.isInteger(c.port) || c.port < 1 || c.port > 65535) return false;
+  if (c.relay !== undefined && !isValidRelay(c.relay)) return false;
+  if (c.screen !== undefined && c.screen !== true) return false;
   try {
     decodeDeviceKey(c.key);
   } catch {

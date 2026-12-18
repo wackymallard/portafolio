@@ -11,6 +11,8 @@ import {
   generateDeviceKey,
   isValidCredentials,
   parsePairingLink,
+  normalizeRelayUrl,
+  relaySocketUrl,
   randomId,
   randomToken,
   toBase64Url,
@@ -179,5 +181,28 @@ describe("pairing links", () => {
     expect(isValidCredentials({ ...info, port: "8099" })).toBe(false);
     expect(isValidCredentials({ ...info, hosts: [] })).toBe(false);
     expect(isValidCredentials(null)).toBe(false);
+  });
+
+  it("carries the relay and the screen mark when there are any (milestone 6)", () => {
+    const relay = { url: "https://homeradar-relay.juan.workers.dev", relayId: randomId(random, 16) };
+    const remote: PairingInfo = { ...info, relay, screen: true };
+    const link = encodePairingLink(remote);
+    expect(parsePairingLink(link)).toEqual(remote);
+    expect(isValidCredentials(remote)).toBe(true);
+    // A broken relay part is dropped; the pairing still works at home.
+    expect(parsePairingLink(link.replace(/&r=[^&]+/, "&r=http%3A%2F%2Fevil.example.com"))).toEqual({ ...info, screen: true });
+    expect(isValidCredentials({ ...info, relay: { url: "ftp://x", relayId: relay.relayId } })).toBe(false);
+    expect(relaySocketUrl(relay)).toBe(`wss://homeradar-relay.juan.workers.dev/phone/${relay.relayId}`);
+  });
+
+  it("accepts https relays, and plain http only on this computer", () => {
+    expect(normalizeRelayUrl(" https://HomeRadar-Relay.juan.workers.dev/ ")).toBe("https://homeradar-relay.juan.workers.dev");
+    expect(normalizeRelayUrl("http://127.0.0.1:8787")).toBe("http://127.0.0.1:8787");
+    expect(normalizeRelayUrl("http://localhost:8787")).toBe("http://localhost:8787");
+    expect(normalizeRelayUrl("http://relay.example.com")).toBeNull();
+    expect(normalizeRelayUrl("https://relay.example.com/some/path")).toBeNull();
+    expect(normalizeRelayUrl("https://relay.example.com:99999")).toBeNull();
+    expect(normalizeRelayUrl("https://bad host")).toBeNull();
+    expect(relaySocketUrl({ url: "http://127.0.0.1:8787", relayId: "abcdefgh" })).toBe("ws://127.0.0.1:8787/phone/abcdefgh");
   });
 });

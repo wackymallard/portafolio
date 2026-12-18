@@ -1,0 +1,25 @@
+// HomeRadar relay on your own Cloudflare account (the free plan is enough).
+// Deploy from the HomeRadar folder with: pnpm relay:deploy
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "homeradar-relay",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // No request logs, traces or log push: the relay keeps no record of who connected.
+  "observability": { "enabled": false },
+  "logpush": false,
+  // Don't send Wrangler's usage statistics to Cloudflare.
+  "send_metrics": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "none"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "RELAY", "class_name": "Relay" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Relay"] }]
+}

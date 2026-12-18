@@ -1,12 +1,13 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import QRCode from "qrcode";
-import { colors, encodePairingLink, formatDuration, type HaStatus } from "@homeradar/core";
+import { colors, encodePairingLink, formatDuration, normalizeRelayUrl, relayHost, type HaStatus } from "@homeradar/core";
 import type { ClientHub } from "./clients";
 import type { HistoryStore } from "./history";
 import type { HomeModel } from "./home";
 import { pairingHosts } from "./network";
 import type { PlanStore } from "./plans";
-import { PAIRING_TTL_MS, type BridgeStore } from "./store";
+import type { RemoteAccess } from "./relay";
+import { PAIRING_TTL_MS, type BridgeStore, type StoredDevice } from "./store";
 
 /**
  * The bridge's setup page: who is who, and pairing phones. It shows pairing
@@ -29,6 +30,9 @@ export interface AdminContext {
   haLabel: string;
   /** Random per run; every form must send it back. */
   csrf: string;
+  remote: RemoteAccess;
+  /** The dashboard's files were found, so the bridge serves it at /app/dashboard. */
+  dashboardAvailable: boolean;
 }
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
@@ -56,7 +60,10 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
   const url = new URL(req.url ?? "/", "http://localhost");
   if (req.method === "GET") {
     const pairId = url.searchParams.get("pair");
-    if (pairId) return send(res, 200, page(ctx, "Pair a phone", await pairBody(ctx, pairId), pairPending(ctx, pairId)));
+    if (pairId) {
+      const screen = ctx.store.findDevice(pairId)?.role === "screen";
+      return send(res, 200, page(ctx, screen ? "Pair a wall screen" : "Pair a phone", await pairBody(ctx, pairId), pairPending(ctx, pairId)));
+    }
     return send(res, 200, page(ctx, ctx.bridgeName, mainBody(ctx)));
   }
   if (req.method !== "POST") return send(res, 405, "Method not allowed", "text/plain");
@@ -88,6 +95,25 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
         const device = await ctx.store.createDevice();
         return redirect(res, `./?pair=${encodeURIComponent(device.id)}`);
       }
+      case "pair-screen": {
+        const device = await ctx.store.createDevice(Date.now(), "screen");
+        return redirect(res, `./?pair=${encodeURIComponent(device.id)}`);
+      }
+      case "remote-on": {
+        const url = normalizeRelayUrl(form.get("url") ?? "");
+        if (!url) {
+          return send(
+            res,
+            400,
+            page(ctx, ctx.bridgeName, mainBody(ctx, "That isn't a relay address. It looks like https://homeradar-relay.your-name.workers.dev (Wrangler shows it after deploying).")),
+          );
+        }
+        await ctx.remote.enable(url);
+        return redirect(res, "./#remote");
+      }
+      case "remote-off":
+        await ctx.remote.disable();
+        return redirect(res, "./#remote");
       case "remove-device": {
         const id = form.get("id") ?? "";
         await ctx.store.removeDevice(id);
@@ -200,7 +226,10 @@ h1{margin:0;font-size:26px;font-weight:650} h2{margin:0 0 8px;font-size:17px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:middle}
 .ok{color:#5CCB8A} .warn{color:${colors.danger}}
 code{font:13px ui-monospace,Menlo,monospace;background:${colors.cardRaised};padding:2px 6px;border-radius:6px;word-break:break-all}
-input[type=text]{background:${colors.cardRaised};color:${colors.text};border:1px solid ${colors.wall};border-radius:10px;padding:8px 10px;font:inherit;width:140px}
+input[type=text],input[type=url]{background:${colors.cardRaised};color:${colors.text};border:1px solid ${colors.wall};border-radius:10px;padding:8px 10px;font:inherit;width:140px}
+input.wide{width:min(360px,100%)}
+.qrs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.qrs h3{margin:8px 0 0;font-size:15px}
 button{background:${colors.accent};color:${colors.onPerson};border:0;border-radius:10px;padding:8px 14px;font:inherit;font-weight:600;cursor:pointer}
 button.secondary{background:${colors.cardRaised};color:${colors.text}}
 button.danger{background:transparent;color:${colors.danger};border:1px solid ${colors.wall}}
@@ -283,18 +312,18 @@ function mainBody(ctx: AdminContext, error?: string): string {
     : `<p class="muted">No LD2450 radars found (sensors named like <code>sensor.kitchen_radar_target_1_x</code>).</p>`;
 
   const devices = store.devices(now);
-  const deviceRows = devices.length
-    ? devices
-        .map((d) => {
+  const deviceRow = (d: StoredDevice) => {
           const status =
             d.pairedAt === null
               ? `waiting to be scanned · expires in ${formatDuration(PAIRING_TTL_MS - (now - d.createdAt))} · <a href="./?pair=${encodeURIComponent(d.id)}">show code</a>`
               : `paired ${dateFormat.format(d.pairedAt)} · last seen ${d.lastSeenAt ? dateFormat.format(d.lastSeenAt) : "never"}`;
           return `<div class="row"><div><strong>${escapeHtml(d.label)}</strong><br><span class="muted small">${status}</span></div>
 <form method="post" action="./">${hidden(ctx, "remove-device", { id: d.id })}<button class="danger">Remove</button></form></div>`;
-        })
-        .join("")
-    : `<p class="muted">No phones paired yet.</p>`;
+  };
+  const phones = devices.filter((d) => d.role !== "screen");
+  const screens = devices.filter((d) => d.role === "screen");
+  const deviceRows = phones.length ? phones.map(deviceRow).join("") : `<p class="muted">No phones paired yet.</p>`;
+  const screenRows = screens.length ? screens.map(deviceRow).join("") : `<p class="muted">No wall screens yet.</p>`;
 
   return `<header><h1>${escapeHtml(ctx.bridgeName)}</h1><div class="muted small">HomeRadar Bridge ${escapeHtml(ctx.version)} · ${ctx.hub.liveCount} phone${ctx.hub.liveCount === 1 ? "" : "s"} connected · <a href="./">Refresh</a></div></header>
 ${error ? `<div class="error">${escapeHtml(error)}</div>` : ""}
@@ -304,9 +333,32 @@ ${discovery.areas.length ? `<p class="muted small">Areas: ${discovery.areas.map(
 <section class="card"><h2>Phone sensors found</h2>${phoneRows}</section>
 <section class="card"><h2>Paired phones</h2>${deviceRows}
 <div class="row"><span class="muted small">Make one code per phone. Each code works for 15 minutes.</span><form method="post" action="./">${hidden(ctx, "pair")}<button>Pair a phone</button></form></div></section>
+<section class="card" id="remote"><h2>Remote access</h2>${remoteBody(ctx)}</section>
+<section class="card" id="screens"><h2>Wall screens</h2>${screenRows}
+<div class="row"><span class="muted small">A browser on a tablet or computer showing every floor, who's home and today's activity. Screens can look but not change anything.${ctx.dashboardAvailable ? "" : ' <span class="warn">The dashboard isn\'t built yet: run <code>pnpm --filter @homeradar/mobile build:dashboard</code>, then restart the bridge.</span>'}</span><form method="post" action="./">${hidden(ctx, "pair-screen")}<button>Pair a screen</button></form></div></section>
 <section class="card"><h2>Floor plan</h2>${planBody(ctx)}</section>
 <section class="card"><h2>Activity history</h2>${historyBody(ctx)}</section>
 <section class="card"><h2>Radars found</h2>${radarRows}<p class="muted small">Place each radar on your plan in the app: Plan → choose a floor → Radars.</p></section>`;
+}
+
+function remoteBody(ctx: AdminContext): string {
+  const remote = ctx.store.remote;
+  const status = ctx.remote.status;
+  const explain = `<p class="muted small">See the map away from home. The bridge connects out to a relay on your own free Cloudflare account (README → Remote access): nothing on your network is opened up. Everything stays encrypted between your phones and this bridge, so the relay passes messages along without being able to read them.</p>`;
+  if (!remote?.enabled) {
+    return `<p>Off.</p>${explain}
+<form method="post" action="./" class="row">${hidden(ctx, "remote-on")}<input type="url" class="wide" name="url" placeholder="https://homeradar-relay.your-name.workers.dev" value="${escapeHtml(remote?.url ?? "")}" aria-label="Relay address" required><button>Turn on</button></form>`;
+  }
+  const host = relayHost({ url: remote.url, relayId: remote.relayId });
+  const line =
+    status.state === "connected"
+      ? `<span class="ok">On: connected to <strong>${escapeHtml(host)}</strong></span> · ${ctx.remote.phoneCount} connected through it`
+      : status.state === "connecting"
+        ? `<span class="warn">On, but not connected to ${escapeHtml(host)} yet${status.error ? `: ${escapeHtml(status.error)}` : "…"}</span> It keeps trying.`
+        : `<span class="warn">On, but stopped.</span>`;
+  return `<p>${line}</p>${explain}
+<p class="muted small">Phones learn the relay the next time they connect at home (or pair again). Turning this off disconnects anyone connected through the relay.</p>
+<form method="post" action="./" class="row">${hidden(ctx, "remote-off")}<span class="muted small">Relay ID <code>${escapeHtml(remote.relayId)}</code></span><button class="danger">Turn off</button></form>`;
 }
 
 function planBody(ctx: AdminContext): string {
@@ -343,12 +395,14 @@ async function pairBody(ctx: AdminContext, deviceId: string): Promise<string> {
   const device = ctx.store.findDevice(deviceId);
   const back = `<p><a href="./">← Back</a></p>`;
   if (!device) {
-    return `${back}<div class="card"><h2>This code has expired</h2><p class="muted">Go back and choose <strong>Pair a phone</strong> again.</p></div>`;
+    return `${back}<div class="card"><h2>This code has expired</h2><p class="muted">Go back and choose <strong>Pair a phone</strong> or <strong>Pair a screen</strong> again.</p></div>`;
   }
   if (device.pairedAt !== null) {
     return `${back}<div class="card"><h2 class="ok">Paired</h2><p>${escapeHtml(device.label)} is connected. You can close this page.</p></div>`;
   }
   const hosts = pairingHosts(ctx.publicHost);
+  const relay = ctx.remote.info();
+  const screen = device.role === "screen";
   const link = encodePairingLink({
     bridgeId: ctx.store.bridgeId,
     bridgeName: ctx.bridgeName,
@@ -356,16 +410,33 @@ async function pairBody(ctx: AdminContext, deviceId: string): Promise<string> {
     port: ctx.port,
     deviceId: device.id,
     key: device.key,
+    ...(relay ? { relay } : {}),
+    ...(screen ? { screen: true as const } : {}),
   });
-  const svg = await QRCode.toString(link, {
-    type: "svg",
-    margin: 1,
-    errorCorrectionLevel: "M",
-    color: { dark: "#0F1419", light: "#FFFFFF" },
-  });
+  const qr = (text: string) =>
+    QRCode.toString(text, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#0F1419", light: "#FFFFFF" } });
+  const expires = `Expires in ${formatDuration(PAIRING_TTL_MS - (Date.now() - device.createdAt))}.`;
+  if (screen) {
+    // The pairing travels after the #, which browsers never send to a server (not even the relay).
+    const fragment = `#pair=${encodeURIComponent(link)}`;
+    const home = `http://${hosts[0]}:${ctx.port}/app/dashboard${fragment}`;
+    const away = relay ? `${relay.url}/app/dashboard${fragment}` : null;
+    const block = async (title: string, url: string, note: string) =>
+      `<div><h3>${title}</h3><div class="qr">${await qr(url)}</div><p class="muted small">${note}</p><details><summary class="small">Copy the address</summary><p><code>${escapeHtml(url)}</code></p></details></div>`;
+    return `${back}<div class="card"><h2>Open this on the wall screen</h2>
+<p class="muted">Scan with the tablet's camera, or type the address into its browser. It pairs by itself and this page updates when it's done.</p>
+<div class="qrs">${await block("At home", home, "For a tablet or computer on your Wi-Fi.")}${
+      away
+        ? await block("Anywhere", away, `Through your relay (https). Works at home too, and lets the screen stay on.`)
+        : `<div><h3>Anywhere</h3><p class="muted small">Turn on <a href="./#remote">remote access</a> first to get an address that works away from home.</p></div>`
+    }</div>
+${ctx.dashboardAvailable ? "" : `<p class="warn small">The dashboard isn't built yet: run <code>pnpm --filter @homeradar/mobile build:dashboard</code>, then restart the bridge.</p>`}
+<p class="muted small">${expires} Treat these addresses like a password: anyone with one can see who's home. Remove the screen below Wall screens if a tablet goes missing.</p></div>`;
+  }
+  const svg = await qr(link);
   return `${back}<div class="card"><h2>Scan with HomeRadar</h2>
 <p class="muted">On your phone, open HomeRadar, tap <strong>Pair with bridge</strong> and point the camera here. This page updates when it's done.</p>
 <div class="qr">${svg}</div>
-<p class="muted small">The phone will look for this bridge at ${hosts.map((h) => `<code>${escapeHtml(h)}:${ctx.port}</code>`).join(", ")}. Expires in ${formatDuration(PAIRING_TTL_MS - (Date.now() - device.createdAt))}.</p>
+<p class="muted small">The phone will look for this bridge at ${hosts.map((h) => `<code>${escapeHtml(h)}:${ctx.port}</code>`).join(", ")}${relay ? `, and through your relay <code>${escapeHtml(relayHost(relay))}</code> away from home` : ""}. ${expires}</p>
 <details><summary class="small">Can't scan? Copy the pairing link</summary><p><code id="link">${escapeHtml(link)}</code></p><p class="muted small">Paste it in HomeRadar under Pair with bridge → Paste link. Treat it like a password: anyone with it can see who's home.</p></details></div>`;
 }

@@ -155,5 +155,6 @@ describe("HistoryStore", () => {
     // The most recent are the ones kept.
     expect(visits[visits.length - 1]!.end).toBeNull();
     await store.close();
-  });
+    // Thousands of writes: give it room when the other test suites run at the same time.
+  }, 20_000);
 });

@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { generateDeviceKey, isValidId, personPalette, randomId, slugify, uniqueId } from "@homeradar/core";
+import { generateDeviceKey, isValidId, personPalette, randomId, slugify, uniqueId, type DeviceRole } from "@homeradar/core";
 
 /**
  * Everything the bridge remembers, in one JSON file in its data folder
@@ -25,6 +25,19 @@ export interface StoredDevice {
   /** When the phone first connected; null while the QR code is waiting to be scanned. */
   pairedAt: number | null;
   lastSeenAt: number | null;
+  /** "screen": a wall screen (dashboard) that can only look. Missing means a phone. */
+  role?: DeviceRole;
+}
+
+/** Remote access through the relay (milestone 6). Off unless turned on in the setup page. */
+export interface StoredRemote {
+  /** Your relay, e.g. https://homeradar-relay.you.workers.dev */
+  url: string;
+  /** Random; names this bridge's room on the relay. Phones get it with their pairing. */
+  relayId: string;
+  /** Random; proves to the relay that this bridge owns the room. Secret, never sent to phones. */
+  token: string;
+  enabled: boolean;
 }
 
 interface StoreData {
@@ -32,6 +45,7 @@ interface StoreData {
   bridgeId: string;
   people: StoredPerson[];
   devices: StoredDevice[];
+  remote?: StoredRemote;
 }
 
 /** An unscanned pairing code stops working after this long. */
@@ -105,16 +119,18 @@ export class BridgeStore {
     await this.save();
   }
 
-  /** A new pairing code: one per phone. */
-  async createDevice(now = Date.now()): Promise<StoredDevice> {
+  /** A new pairing code: one per phone or wall screen. */
+  async createDevice(now = Date.now(), role: DeviceRole = "phone"): Promise<StoredDevice> {
     this.data.devices = this.devices(now);
+    const sameRole = this.data.devices.filter((d) => d.pairedAt !== null && (d.role ?? "phone") === role).length;
     const device: StoredDevice = {
       id: randomId(nodeRandom),
       key: generateDeviceKey(nodeRandom),
-      label: `Phone ${this.data.devices.filter((d) => d.pairedAt !== null).length + 1}`,
+      label: `${role === "screen" ? "Screen" : "Phone"} ${sameRole + 1}`,
       createdAt: now,
       pairedAt: null,
       lastSeenAt: null,
+      ...(role === "screen" ? { role } : {}),
     };
     this.data.devices.push(device);
     await this.save();
@@ -133,6 +149,30 @@ export class BridgeStore {
 
   async removeDevice(id: string): Promise<void> {
     this.data.devices = this.data.devices.filter((d) => d.id !== id);
+    await this.save();
+  }
+
+  get remote(): StoredRemote | null {
+    return this.data.remote ?? null;
+  }
+
+  /** Turns remote access on with this relay (an address already checked with normalizeRelayUrl). */
+  async enableRemote(url: string): Promise<StoredRemote> {
+    const before = this.data.remote;
+    this.data.remote = {
+      url,
+      // The same room and token as before, so paired phones keep working.
+      relayId: before?.relayId ?? randomId(nodeRandom, 16),
+      token: before?.token ?? randomId(nodeRandom, 32),
+      enabled: true,
+    };
+    await this.save();
+    return this.data.remote;
+  }
+
+  async disableRemote(): Promise<void> {
+    if (!this.data.remote?.enabled) return;
+    this.data.remote = { ...this.data.remote, enabled: false };
     await this.save();
   }
 

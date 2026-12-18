@@ -1,8 +1,9 @@
 # Phone ↔ bridge protocol (version 2)
 
-How a paired app talks to the HomeRadar Bridge. The code is in
-`packages/core/src/secure` (pairing, handshake, encryption) and
-`packages/core/src/protocol` (messages); both sides use the same code.
+How a paired app or wall screen talks to the HomeRadar Bridge, at home or
+through the relay. The code is in `packages/core/src/secure` (pairing,
+handshake, encryption) and `packages/core/src/protocol` (messages); both
+sides use the same code. The relay is `apps/relay`.
 
 ## Pairing link
 
@@ -21,14 +22,27 @@ homeradar://pair?v=1&b=<bridgeId>&n=<bridge name>&h=<host>,<host>&p=<port>&d=<de
 | `p` | Port, normally 8099 |
 | `d` | This phone's id, random |
 | `k` | This phone's key: 32 random bytes, base64url |
+| `r` | Optional (milestone 6): the relay's address, `https://<host>` (or `http://` for `localhost` / `127.0.0.1` only, for testing), no path |
+| `ri` | Optional (milestone 6), with `r`: the relay id, 16–64 characters of `A-Z a-z 0-9 _ -`, random, made once per bridge |
+| `t` | Optional (milestone 6): `screen` for a wall screen's pairing. The phone app refuses these, and the bridge treats the device as read-only (section 7). |
 
-The phone stores these as its credentials (Keychain on iOS). The bridge
-stores the same id and key in `bridge.json`. A link that is never used
-expires after 15 minutes.
+The phone stores these as its credentials (Keychain on iOS; browser storage
+for a wall screen). The bridge stores the same id and key in `bridge.json`. A
+link that is never used expires after 15 minutes. An invalid `r` or `ri` is
+dropped and the rest of the link still pairs.
+
+A wall screen gets the link inside the dashboard's address, after `#pair=`
+(URL-encoded): `http://<bridge>:8099/app/dashboard#pair=<link>` at home, or
+`https://<relay>/app/dashboard#pair=<link>` anywhere. Browsers don't send
+the part after `#` to the server, and the dashboard removes it from the
+address bar after reading it.
 
 ## Connection
 
-WebSocket to `ws://<host>:<port>/ws`. Every message is one JSON text frame.
+WebSocket to `ws://<host>:<port>/ws` at home, or `wss://<relay host>/phone/<relay id>`
+through the relay (section 6). Every message is one JSON text frame, and
+everything below is the same on both routes: the relay only passes frames
+along.
 
 ### 1. Handshake (plain JSON; nothing secret in it)
 
@@ -77,7 +91,7 @@ Bridge → phone:
 
 | Message | When |
 | --- | --- |
-| `{"type":"hello","bridgeId","bridgeName","version","protocol","features"?}` | Right after the handshake. `features` (milestone 5) lists what the bridge can do: `["history"]` when it keeps activity history. Missing means none. |
+| `{"type":"hello","bridgeId","bridgeName","version","protocol","features"?,"relay"?,"role"?}` | Right after the handshake, and again when remote access is turned on or off. `features` (milestone 5) lists what the bridge can do: `["history"]` when it keeps activity history. Missing means none. `relay` (milestone 6) is `{url, relayId}` while remote access is on, or `null` while it's off; the phone saves it with its pairing, so it can use the relay away from home. Missing (an older bridge) leaves the phone's saved relay alone. `role` (milestone 6) is `phone` or `screen`, what the bridge thinks this device is. |
 | `{"type":"home","home":{people, areas, radars}}` | After hello, and whenever people, areas or radars change |
 | `{"type":"live","live":{ts, ha, haMessage?, people, radars, tracks?}}` | On every change (at most 5 per second), at least every 5 seconds, and when a dot expires (a lost body, a name's grace period, an unknown dot to hide) |
 | `{"type":"pong","ts"}` | Answer to a ping |
@@ -218,8 +232,86 @@ room for under 30 s, or going unseen for under 2 minutes, doesn't end a
 visit.
 
 A phone asks only if `hello` listed `history`. Otherwise it says the bridge
-needs updating. A request the bridge doesn't answer within 10 s counts as
-failed.
+needs updating. A request made between the handshake and `hello` waits for
+`hello` (up to 10 s) before deciding. A request the bridge doesn't answer
+within 10 s counts as failed.
+
+### 6. Remote access through the relay (milestone 6)
+
+The relay is a Cloudflare Worker with one Durable Object per relay id
+(`apps/relay/src/worker.ts`, rules in `apps/relay/src/room.ts`). It runs on
+the user's own Cloudflare account. It never sees a key: it forwards the
+frames above without opening them.
+
+The bridge connects out (no port forwarding):
+
+```
+wss://<relay host>/bridge/<relay id>      header x-homeradar-token: <token>
+```
+
+- The token is 32–128 characters of `A-Z a-z 0-9 _ -`, random, made by the
+  bridge when remote access is first turned on, and kept in `bridge.json`.
+- The first bridge to connect to a relay id claims it: the relay stores the
+  SHA-256 of its token. Later connections must bring the same token. Missing:
+  `401`. Different: `403`.
+- A second connection from the bridge replaces the first (closed with 4000),
+  and phones on the old one are closed with 4004 so they reconnect.
+- The bridge sends the text `ping` every 25 s; the relay answers `pong`
+  without waking the Durable Object. The bridge reconnects if it hears
+  nothing for 70 s, with a growing delay (1 s, 2 s, 4 s … up to a minute)
+  if connecting fails.
+
+Phones and screens away from home connect to:
+
+```
+wss://<relay host>/phone/<relay id>
+```
+
+and then do exactly what they do at home (sections 1–5). Between relay and
+bridge, each phone's frames are wrapped in a small envelope, so one bridge
+connection carries every phone:
+
+| Envelope | Meaning |
+| --- | --- |
+| relay → bridge `{"t":"open","c":"<id>"}` | A phone connected; `c` is 12 random hex characters, new for each connection |
+| relay → bridge `{"t":"msg","c","d":"<frame>"}` | A frame from that phone, unchanged |
+| relay → bridge `{"t":"close","c"}` | That phone went away |
+| bridge → relay `{"t":"msg","c","d":"<frame>"}` | A frame for that phone, unchanged |
+| bridge → relay `{"t":"close","c"}` | Close that phone's connection |
+
+For the bridge, each relayed phone is an ordinary connection whose address
+is "the relay". Turning remote access off closes them.
+
+Close codes the relay sends to phones:
+
+| Code | Meaning |
+| --- | --- |
+| 4004 | The bridge isn't connected to the relay (or just went away). The app says so and keeps trying. |
+| 4008 | Too many phones on this relay id (16) |
+| 1009 | A frame over 2,000,000 characters |
+
+Choosing a route, in the app: it tries the bridge's home addresses first (3 s
+each when a relay is known), then the relay (10 s), starting next time with
+whichever worked last. While connected through the relay it checks the home
+addresses every 60 s and moves back when the bridge answers there. On an
+`https://` page (the dashboard loaded from the relay) only the relay is
+tried, because a secure page can't open `ws://` connections.
+
+The relay also serves the dashboard (the app's web build) at `/app/`, and
+redirects `/` to `/app/dashboard`. Anything else is `404`.
+
+### 7. Wall screens (milestone 6)
+
+A screen is paired like a phone (`t=screen` in its link) and uses the same
+handshake and messages, with these differences on the bridge:
+
+- `plan_put` gets `{"type":"plan_result","requestId","ok":false,"code":"invalid","message":"A wall screen can't change the plan."}`.
+- `image_put` and `history_clear` get `{"type":"error","code":"read_only","message":"A wall screen can only show HomeRadar."}`.
+- `hello` says `"role":"screen"`.
+
+The dashboard never sends those anyway: it always takes the bridge's plan
+(and never offers its own), and asks for today's history every 30 seconds
+while it shows it.
 
 ## Versioning
 
@@ -232,4 +324,8 @@ the same way: older phones ignore the field, and newer phones work without
 it (an older bridge, or no shared plan). Milestone 5 added the history
 messages and `features` in `hello`, again without a new version: an older
 bridge ignores `history_get`, and a phone only sends it when `features`
-says the bridge can answer.
+says the bridge can answer. Milestone 6 added `relay` and `role` to `hello`
+and the optional `r`, `ri` and `t` link fields, again without a new version:
+older phones ignore them, an older bridge's `hello` has no `relay` (so a
+phone keeps whatever it had saved), and older phones' links simply have no
+relay.

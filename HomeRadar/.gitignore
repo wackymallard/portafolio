@@ -14,3 +14,7 @@ expo-env.d.ts
 /apps/bridge/data/
 coverage/
 next-env.d.ts
+
+# Built dashboard (milestone 6) and Wrangler state
+dist-web/
+.wrangler/

@@ -1,3 +1,4 @@
+import type { RelayInfo } from "../secure/pairing";
 import type { Visit } from "../history/index";
 import type { Snapshot } from "../plan/presence";
 import type { HomeConfig } from "../plan/types";
@@ -25,7 +26,12 @@ export type ConnectionEvent =
   /** A shared-plan message from the bridge, for PlanSync. */
   | { type: "plan"; message: PlanBridgeMessage }
   /** Someone deleted the activity history: anything showing it is out of date. */
-  | { type: "history_cleared" };
+  | { type: "history_cleared" }
+  /**
+   * The bridge's remote access changed (turned on, off, or a new relay):
+   * save it with the pairing so the app can reach the bridge away from home.
+   */
+  | { type: "relay"; relay: RelayInfo | null };
 
 /**
  * An answer to `history()`.
