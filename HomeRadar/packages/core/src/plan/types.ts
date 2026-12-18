@@ -10,12 +10,19 @@ export interface FloorImage {
   mmPerPx: number;
   /** False until the user has set the scale; mmPerPx is a guess until then. */
   calibrated: boolean;
+  /**
+   * SHA-256 of the image file (base64url), so the bridge and other phones can
+   * tell which picture this is without comparing the bytes. Set on import.
+   */
+  hash?: string;
+  /** File size in bytes. */
+  bytes?: number;
 }
 
 export interface Room {
   id: string;
   name: string;
-  /** Home Assistant area id (linked in the editor, milestone 3). */
+  /** Home Assistant area id (linked in the room editor). */
   haAreaId?: string;
   /** Outline in floor millimetres. A rectangle is four points. */
   polygon: Point[];
@@ -34,11 +41,15 @@ export interface SensorPose {
 
 export interface RadarSensor {
   id: string;
+  /** The room the radar sits in (where it was placed). */
   roomId: string;
   /** Entity id prefix, e.g. "sensor.kitchen_radar" for sensor.kitchen_radar_target_1_x. */
   entityPrefix: string;
   pose: SensorPose;
-  /** Mirror the radar's x axis (for sensors mounted upside down). */
+  /**
+   * Mirror the radar's x axis: for a sensor mounted upside down, or one whose
+   * left and right come out swapped when you walk in front of it.
+   */
   flipX: boolean;
   /** Useful detection range, millimetres. The LD2450 reaches about 6 m. */
   rangeMm: number;
@@ -54,6 +65,8 @@ export interface Floor {
   widthMm: number;
   heightMm: number;
   image?: FloorImage;
+  /** True for a plan drawn on a measured grid, without a picture. */
+  drawn?: boolean;
   rooms: Room[];
   sensors: RadarSensor[];
 }

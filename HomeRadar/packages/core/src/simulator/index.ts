@@ -1,9 +1,13 @@
 import {
   distance,
+  distanceToPolygonEdge,
   insetRect,
   lerpPoint,
   pointInPolygon,
   polygonBounds,
+  polygonIsConvex,
+  segmentInsidePolygon,
+  visualCentre,
   type Point,
 } from "../geometry/index";
 import { updateMotion, type MotionTrackerState } from "../motion/index";
@@ -264,7 +268,7 @@ export function createSimulator(options: SimulatorOptions): Simulator {
     agent.targetRoomId = room.id;
     agent.activity = {
       kind: "walking",
-      path: [...doorways, randomPointInRoom(room, random)],
+      path: keepInsideRooms(floor, agent.position, [...doorways, randomPointInRoom(room, random)]),
       speed: random.range(...WALK_SPEED_MM_PER_MS),
     };
   };
@@ -332,6 +336,33 @@ function dwell(
     restStart: now,
     nextFidgetAt: now + random.range(2_000, 5_000),
   };
+}
+
+/** Rooms' outlines may be this far off a doorway that sits between two walls. */
+const DOORWAY_SLACK_MM = 400;
+
+function nearRoom(p: Point, room: Room): boolean {
+  return pointInPolygon(p, room.polygon) || distanceToPolygonEdge(p, room.polygon) <= DOORWAY_SLACK_MM;
+}
+
+/**
+ * Walking straight across an L-shaped room can cut through its inner corner.
+ * Where a leg of the path would leave the room it crosses, detour through the
+ * room's middle. Rectangles (and any convex room) are left alone.
+ */
+export function keepInsideRooms(floor: Floor, from: Point, path: readonly Point[]): Point[] {
+  const out: Point[] = [];
+  let previous = from;
+  for (const next of path) {
+    const fits = floor.rooms.some((r) => segmentInsidePolygon(previous, next, r.polygon, DOORWAY_SLACK_MM));
+    if (!fits) {
+      const room = floor.rooms.find((r) => !polygonIsConvex(r.polygon) && nearRoom(previous, r) && nearRoom(next, r));
+      if (room) out.push(visualCentre(room.polygon));
+    }
+    out.push(next);
+    previous = next;
+  }
+  return out;
 }
 
 /** A random spot inside a room, kept away from the walls. */

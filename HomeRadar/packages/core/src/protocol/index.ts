@@ -1,5 +1,16 @@
 import type { BridgeHome, BridgeLive, HaStatus } from "../home/types";
 import { isSealedFrame, type SealedFrame } from "../secure/handshake";
+import {
+  IMAGE_CHUNK_BYTES,
+  PLAN_LIMITS,
+  isImageHash,
+  isImageMime,
+  parseSharedFloors,
+  parseSharedPlan,
+  type ImageMime,
+  type SharedFloor,
+  type SharedPlan,
+} from "../sync/plan";
 
 /**
  * Messages between the bridge and paired apps, as JSON over WebSocket.
@@ -9,6 +20,9 @@ import { isSealedFrame, type SealedFrame } from "../secure/handshake";
  * 2. Everything after that travels inside sealed (encrypted) frames.
  *
  * Protocol 1 was milestone 1's unauthenticated demo stream; it is gone.
+ *
+ * Both sides ignore message types they don't know, so new messages (like the
+ * shared floor plan in milestone 3) don't need a new protocol version.
  */
 
 export const PROTOCOL_VERSION = 2;
@@ -38,16 +52,57 @@ export interface AuthMessage {
   proof: string;
 }
 
+export type PlanRejectCode = "conflict" | "missing_image" | "invalid";
+
+/** The bridge's answer to plan_put. */
+export type PlanResult =
+  | { type: "plan_result"; requestId: string; ok: true; revision: number; updatedAt: number; updatedBy: string }
+  | { type: "plan_result"; requestId: string; ok: false; code: "conflict"; message: string; plan: SharedPlan | null }
+  | { type: "plan_result"; requestId: string; ok: false; code: "missing_image"; message: string; missing: string[] }
+  | { type: "plan_result"; requestId: string; ok: false; code: "invalid"; message: string };
+
+/** Messages about the shared floor plan, from the bridge. */
+export type PlanBridgeMessage =
+  /** The current plan: sent after hello, and to everyone whenever it changes. Null until a phone saves one. */
+  | { type: "plan"; plan: SharedPlan | null }
+  | PlanResult
+  /** A picture upload arrived whole and matched its hash. */
+  | { type: "image_stored"; hash: string }
+  | { type: "image_failed"; hash: string; message: string }
+  /** One piece of a picture the phone asked for. */
+  | { type: "image_data"; hash: string; mime: ImageMime; index: number; total: number; data: string }
+  | { type: "image_missing"; hash: string };
+
 /** Messages from the bridge inside sealed frames. */
 export type BridgeMessage =
   | { type: "hello"; bridgeId: string; bridgeName: string; version: string; protocol: number }
   | { type: "home"; home: BridgeHome }
   | { type: "live"; live: BridgeLive }
   | { type: "pong"; ts: number }
-  | { type: "error"; code: string; message: string };
+  | { type: "error"; code: string; message: string }
+  | PlanBridgeMessage;
+
+/** Messages about the shared floor plan, from a phone. */
+export type PlanPhoneMessage =
+  /** Save the plan. baseRevision is the revision it was edited from (0 if the bridge had none). */
+  | { type: "plan_put"; requestId: string; baseRevision: number; floors: SharedFloor[] }
+  /** One piece of a picture. `bytes` is the whole file's size; `data` is this piece, base64url. */
+  | { type: "image_put"; hash: string; mime: ImageMime; bytes: number; index: number; total: number; data: string }
+  | { type: "image_get"; hash: string };
 
 /** Messages from a phone inside sealed frames. */
-export type PhoneMessage = { type: "ping"; ts: number };
+export type PhoneMessage = { type: "ping"; ts: number } | PlanPhoneMessage;
+
+const PLAN_TYPES = new Set(["plan", "plan_result", "image_stored", "image_failed", "image_data", "image_missing"]);
+
+/** True for the bridge messages the plan sync handles. */
+export function isPlanBridgeMessage(message: BridgeMessage): message is PlanBridgeMessage {
+  return PLAN_TYPES.has(message.type);
+}
+
+/** Longest base64url text for one picture piece. */
+const MAX_CHUNK_TEXT = Math.ceil((IMAGE_CHUNK_BYTES * 4) / 3);
+const MAX_CHUNKS = Math.ceil(PLAN_LIMITS.imageBytes / IMAGE_CHUNK_BYTES);
 
 const AUTH_FAIL_REASONS = new Set<AuthFailReason>(["unknown_device", "bad_proof", "protocol", "timeout"]);
 const HA_STATUSES = new Set<HaStatus>(["connecting", "connected", "not_configured", "auth_failed", "error"]);
@@ -130,9 +185,70 @@ function isBridgeLive(v: unknown): v is BridgeLive {
   );
 }
 
+const isRequestId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(v);
+const isChunkText = (v: unknown): v is string => typeof v === "string" && v.length <= MAX_CHUNK_TEXT && /^[A-Za-z0-9_-]*$/.test(v);
+
+function isChunkPosition(index: unknown, total: unknown): boolean {
+  return Number.isInteger(index) && Number.isInteger(total) && (total as number) >= 1 && (total as number) <= MAX_CHUNKS && (index as number) >= 0 && (index as number) < (total as number);
+}
+
+function toPlanResult(value: Record<string, unknown>): PlanResult | null {
+  if (!isRequestId(value.requestId)) return null;
+  const requestId = value.requestId;
+  if (value.ok === true) {
+    return Number.isInteger(value.revision) && (value.revision as number) >= 1 && isNumber(value.updatedAt) && isString(value.updatedBy)
+      ? { type: "plan_result", requestId, ok: true, revision: value.revision as number, updatedAt: value.updatedAt, updatedBy: value.updatedBy.slice(0, 80) }
+      : null;
+  }
+  if (value.ok !== false || !isString(value.message)) return null;
+  const message = value.message.slice(0, 300);
+  switch (value.code) {
+    case "conflict": {
+      const plan = value.plan === null ? null : parseSharedPlan(value.plan);
+      if (value.plan !== null && !plan) return null;
+      return { type: "plan_result", requestId, ok: false, code: "conflict", message, plan };
+    }
+    case "missing_image":
+      return Array.isArray(value.missing) && value.missing.length <= PLAN_LIMITS.floors && value.missing.every(isImageHash)
+        ? { type: "plan_result", requestId, ok: false, code: "missing_image", message, missing: value.missing as string[] }
+        : null;
+    case "invalid":
+      return { type: "plan_result", requestId, ok: false, code: "invalid", message };
+    default:
+      return null;
+  }
+}
+
+function toPlanBridgeMessage(value: Record<string, unknown>): PlanBridgeMessage | null {
+  switch (value.type) {
+    case "plan": {
+      if (value.plan === null) return { type: "plan", plan: null };
+      const plan = parseSharedPlan(value.plan);
+      return plan ? { type: "plan", plan } : null;
+    }
+    case "plan_result":
+      return toPlanResult(value);
+    case "image_stored":
+      return isImageHash(value.hash) ? { type: "image_stored", hash: value.hash } : null;
+    case "image_failed":
+      return isImageHash(value.hash) && isString(value.message)
+        ? { type: "image_failed", hash: value.hash, message: value.message.slice(0, 300) }
+        : null;
+    case "image_data":
+      return isImageHash(value.hash) && isImageMime(value.mime) && isChunkPosition(value.index, value.total) && isChunkText(value.data)
+        ? { type: "image_data", hash: value.hash, mime: value.mime, index: value.index as number, total: value.total as number, data: value.data }
+        : null;
+    case "image_missing":
+      return isImageHash(value.hash) ? { type: "image_missing", hash: value.hash } : null;
+    default:
+      return null;
+  }
+}
+
 /** Validates a decrypted message from the bridge. */
 export function toBridgeMessage(value: unknown): BridgeMessage | null {
   if (!isObject(value)) return null;
+  if (typeof value.type === "string" && PLAN_TYPES.has(value.type)) return toPlanBridgeMessage(value);
   switch (value.type) {
     case "hello":
       return isString(value.bridgeId) && isString(value.bridgeName) && isString(value.version) && isNumber(value.protocol)
@@ -153,6 +269,33 @@ export function toBridgeMessage(value: unknown): BridgeMessage | null {
 
 /** Validates a decrypted message from a phone. */
 export function toPhoneMessage(value: unknown): PhoneMessage | null {
-  if (isObject(value) && value.type === "ping" && isNumber(value.ts)) return { type: "ping", ts: value.ts };
-  return null;
+  if (!isObject(value)) return null;
+  switch (value.type) {
+    case "ping":
+      return isNumber(value.ts) ? { type: "ping", ts: value.ts } : null;
+    case "plan_put": {
+      if (!isRequestId(value.requestId) || !Number.isInteger(value.baseRevision) || (value.baseRevision as number) < 0) return null;
+      const floors = parseSharedFloors(value.floors);
+      return floors ? { type: "plan_put", requestId: value.requestId, baseRevision: value.baseRevision as number, floors } : null;
+    }
+    case "image_put": {
+      const bytes = value.bytes;
+      if (!isImageHash(value.hash) || !isImageMime(value.mime) || !isChunkPosition(value.index, value.total) || !isChunkText(value.data)) return null;
+      if (!Number.isInteger(bytes) || (bytes as number) < 1 || (bytes as number) > PLAN_LIMITS.imageBytes) return null;
+      if (value.total !== Math.ceil((bytes as number) / IMAGE_CHUNK_BYTES)) return null;
+      return {
+        type: "image_put",
+        hash: value.hash,
+        mime: value.mime,
+        bytes: bytes as number,
+        index: value.index as number,
+        total: value.total as number,
+        data: value.data,
+      };
+    }
+    case "image_get":
+      return isImageHash(value.hash) ? { type: "image_get", hash: value.hash } : null;
+    default:
+      return null;
+  }
 }

@@ -1,5 +1,6 @@
 import type { Snapshot } from "../plan/presence";
 import type { HomeConfig } from "../plan/types";
+import type { PlanBridgeMessage } from "../protocol/index";
 import type { BridgeState } from "./local";
 
 /**
@@ -19,7 +20,9 @@ export type ConnectionEvent =
   | { type: "config"; config: HomeConfig }
   | { type: "snapshot"; snapshot: Snapshot }
   | { type: "status"; status: ConnectionStatus; error?: string; code?: string }
-  | { type: "bridge"; bridge: BridgeState };
+  | { type: "bridge"; bridge: BridgeState }
+  /** A shared-plan message from the bridge, for PlanSync. */
+  | { type: "plan"; message: PlanBridgeMessage };
 
 export type ConnectionListener = (event: ConnectionEvent) => void;
 

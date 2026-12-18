@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { WebSocket } from "ws";
 import {
+  IMAGE_CHUNK_BYTES,
   PROTOCOL_VERSION,
   SecureChannel,
   SecureChannelError,
@@ -15,11 +16,24 @@ import {
   type BridgeMessage,
   type HandshakeContext,
   type HandshakeServerMessage,
+  type ImageMime,
+  type PlanPhoneMessage,
+  type SharedPlan,
 } from "@homeradar/core";
 import type { HomeModel } from "./home";
+import type { PlanStore } from "./plans";
 import type { BridgeStore } from "./store";
 
 const random = (n: number) => new Uint8Array(randomBytes(n));
+
+/** A picture arriving in pieces. */
+interface Upload {
+  hash: string;
+  mime: ImageMime;
+  bytes: number;
+  total: number;
+  parts: Buffer[];
+}
 
 interface Session {
   socket: WebSocket;
@@ -28,7 +42,15 @@ interface Session {
   deviceId: string | null;
   channel: SecureChannel | null;
   authTimer: NodeJS.Timeout | null;
+  upload: Upload | null;
+  /** Pictures being sent to this phone, one after another. */
+  outgoing: Promise<void>;
+  queuedImages: number;
 }
+
+/** Pause sending a picture while this much is still waiting in the socket. */
+const SEND_BUFFER_LIMIT = 1024 * 1024;
+const MAX_QUEUED_IMAGES = 8;
 
 export interface ClientHubOptions {
   bridgeName: string;
@@ -48,10 +70,16 @@ export class ClientHub {
   constructor(
     private readonly store: BridgeStore,
     private readonly model: HomeModel,
+    private readonly plans: PlanStore,
     private readonly options: ClientHubOptions,
   ) {
     model.on("home", (home) => this.broadcast({ type: "home", home }));
     model.on("live", (live) => this.broadcast({ type: "live", live }));
+  }
+
+  /** Tells every phone about a new plan (or that it was cleared). */
+  planChanged(plan: SharedPlan | null): void {
+    this.broadcast({ type: "plan", plan });
   }
 
   /** Authenticated connections. */
@@ -71,6 +99,9 @@ export class ClientHub {
       deviceId: null,
       channel: null,
       authTimer: null,
+      upload: null,
+      outgoing: Promise.resolve(),
+      queuedImages: 0,
     };
     this.sessions.add(session);
     session.authTimer = setTimeout(() => this.reject(session, "timeout", "No authentication in time."), this.options.authTimeoutMs ?? 10_000);
@@ -138,6 +169,7 @@ export class ClientHub {
       });
       this.sendSealed(session, { type: "home", home: this.model.home() });
       this.sendSealed(session, { type: "live", live: this.model.live() });
+      this.sendSealed(session, { type: "plan", plan: this.plans.plan });
       return;
     }
 
@@ -150,9 +182,120 @@ export class ClientHub {
       throw error;
     }
     const phoneMessage = toPhoneMessage(body);
-    if (phoneMessage?.type === "ping") {
+    if (!phoneMessage) return;
+    if (phoneMessage.type === "ping") {
       if (session.deviceId) void this.store.markSeen(session.deviceId);
       this.sendSealed(session, { type: "pong", ts: phoneMessage.ts });
+      return;
+    }
+    await this.onPlanMessage(session, phoneMessage);
+  }
+
+  // --- the shared floor plan -------------------------------------------------
+
+  private async onPlanMessage(session: Session, message: PlanPhoneMessage): Promise<void> {
+    switch (message.type) {
+      case "plan_put": {
+        const label = (session.deviceId && this.store.findDevice(session.deviceId)?.label) || "A phone";
+        const result = await this.plans.save(message.baseRevision, message.floors, label);
+        const requestId = message.requestId;
+        if (result.ok) {
+          const { plan } = result;
+          this.sendSealed(session, { type: "plan_result", requestId, ok: true, revision: plan.revision, updatedAt: plan.updatedAt, updatedBy: plan.updatedBy });
+          this.options.log?.(`Floor plan saved by ${label} (revision ${plan.revision})`);
+          this.broadcast({ type: "plan", plan });
+        } else if (result.code === "conflict") {
+          this.sendSealed(session, {
+            type: "plan_result",
+            requestId,
+            ok: false,
+            code: "conflict",
+            message: "Someone else saved the plan first.",
+            plan: result.plan,
+          });
+        } else {
+          this.sendSealed(session, {
+            type: "plan_result",
+            requestId,
+            ok: false,
+            code: "missing_image",
+            message: "Send the pictures first.",
+            missing: result.missing,
+          });
+        }
+        return;
+      }
+      case "image_put":
+        return this.receiveImagePiece(session, message);
+      case "image_get":
+        if (session.queuedImages >= MAX_QUEUED_IMAGES) return;
+        session.queuedImages += 1;
+        session.outgoing = session.outgoing
+          .then(() => this.sendImage(session, message.hash))
+          .catch((error: Error) => this.options.log?.(`Couldn't send a picture: ${error.message}`))
+          .finally(() => {
+            session.queuedImages -= 1;
+          });
+        return;
+    }
+  }
+
+  private async receiveImagePiece(session: Session, message: Extract<PlanPhoneMessage, { type: "image_put" }>): Promise<void> {
+    const fail = (text: string) => {
+      session.upload = null;
+      this.sendSealed(session, { type: "image_failed", hash: message.hash, message: text });
+    };
+    if (message.index === 0) {
+      session.upload = { hash: message.hash, mime: message.mime, bytes: message.bytes, total: message.total, parts: [] };
+    }
+    const upload = session.upload;
+    if (
+      !upload ||
+      upload.hash !== message.hash ||
+      upload.mime !== message.mime ||
+      upload.bytes !== message.bytes ||
+      upload.total !== message.total ||
+      upload.parts.length !== message.index
+    ) {
+      return fail("The picture arrived out of order. Try again.");
+    }
+    const piece = Buffer.from(message.data, "base64url");
+    const last = message.index === message.total - 1;
+    const expected = last ? message.bytes - IMAGE_CHUNK_BYTES * (message.total - 1) : IMAGE_CHUNK_BYTES;
+    if (piece.length !== expected) return fail("The picture arrived damaged. Try again.");
+    upload.parts.push(piece);
+    if (!last) return;
+    session.upload = null;
+    try {
+      await this.plans.writeImage(message.hash, message.mime, new Uint8Array(Buffer.concat(upload.parts)));
+    } catch (error) {
+      return fail((error as Error).message);
+    }
+    this.sendSealed(session, { type: "image_stored", hash: message.hash });
+  }
+
+  private async sendImage(session: Session, hash: string): Promise<void> {
+    const file = await this.plans.readImage(hash);
+    if (!file) {
+      this.sendSealed(session, { type: "image_missing", hash });
+      return;
+    }
+    const total = Math.max(1, Math.ceil(file.bytes.length / IMAGE_CHUNK_BYTES));
+    for (let index = 0; index < total; index += 1) {
+      if (!this.sessions.has(session)) return;
+      while (session.socket.bufferedAmount > SEND_BUFFER_LIMIT) {
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        if (!this.sessions.has(session)) return;
+      }
+      const piece = file.bytes.subarray(index * IMAGE_CHUNK_BYTES, (index + 1) * IMAGE_CHUNK_BYTES);
+      this.sendSealed(session, {
+        type: "image_data",
+        hash,
+        mime: file.mime,
+        index,
+        total,
+        data: Buffer.from(piece.buffer, piece.byteOffset, piece.byteLength).toString("base64url"),
+      });
     }
   }
 
@@ -187,6 +330,7 @@ export class ClientHub {
     if (session.authTimer) clearTimeout(session.authTimer);
     session.authTimer = null;
     session.channel = null;
+    session.upload = null;
     this.sessions.delete(session);
   }
 }

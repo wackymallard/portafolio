@@ -1,7 +1,15 @@
 import { buildLiveSnapshot, type PersonPlacement } from "../home/presence";
 import type { BridgeHome, BridgeLive } from "../home/types";
 import type { Floor, HomeConfig, Person } from "../plan/types";
-import { BRIDGE_WS_PATH, PROTOCOL_VERSION, parseFromBridge, toBridgeMessage, type AuthMessage } from "../protocol/index";
+import {
+  BRIDGE_WS_PATH,
+  PROTOCOL_VERSION,
+  isPlanBridgeMessage,
+  parseFromBridge,
+  toBridgeMessage,
+  type AuthMessage,
+  type PhoneMessage,
+} from "../protocol/index";
 import type { RandomBytes } from "../secure/encoding";
 import {
   SecureChannel,
@@ -129,6 +137,24 @@ export class LocalBridgeConnection extends BaseConnection {
     this.clearTimer("retryTimer");
     this.dropSocket();
     this.setStatus("idle");
+  }
+
+  /** The bridge this connection is paired with. */
+  get bridgeId(): string {
+    return this.options.credentials.bridgeId;
+  }
+
+  /** Sends an encrypted message to the bridge; false when not connected. */
+  send(message: PhoneMessage): boolean {
+    const socket = this.socket;
+    if (!socket || !this.channel || this.phase !== "live") return false;
+    try {
+      socket.send(this.channel.seal(message));
+      return true;
+    } catch {
+      this.socketEnded(socket);
+      return false;
+    }
   }
 
   /** The plan changed in the editor: redraw without reconnecting. */
@@ -312,6 +338,10 @@ export class LocalBridgeConnection extends BaseConnection {
     }
     const msg = toBridgeMessage(body);
     if (!msg) return;
+    if (isPlanBridgeMessage(msg)) {
+      this.emit({ type: "plan", message: msg });
+      return;
+    }
     switch (msg.type) {
       case "hello":
         this.state = { ...this.state, bridgeName: msg.bridgeName, bridgeVersion: msg.version };

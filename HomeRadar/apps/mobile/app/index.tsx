@@ -65,7 +65,7 @@ export default function Welcome() {
             ? paired
               ? "Your floor plans are saved on this phone. Positions come live from your bridge."
               : "Your floor plans are saved on this phone. Movement is simulated until you pair the bridge."
-            : "Upload a picture of your floor plan, set its scale and mark the rooms. It stays on this phone."}
+            : "Draw your floors on a measured grid, or trace a picture of your plan, then add the rooms and radars."}
         </Txt>
         <Button
           label={session.hasHomePlan || paired ? "Open my house" : "Set up my house"}

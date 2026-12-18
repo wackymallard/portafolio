@@ -1,60 +1,85 @@
-import { startFakeHomeAssistant } from "./fakeHomeAssistant";
+import type { HaDeviceEntry, HaEntityEntry } from "@homeradar/core";
+import { startFakeHomeAssistant, type FakeState } from "./fakeHomeAssistant";
+import { SAMPLE_RADARS, SAMPLE_ROOMS, juanAt, radarPrefix, radarReading, roomAt } from "./sampleHome";
 
 /**
- * A pretend Home Assistant for trying the bridge without your real one:
+ * A pretend Home Assistant for trying HomeRadar without your real one:
  *
  *   pnpm --filter @homeradar/bridge fake-ha
  *
  * then start the bridge with HA_URL=http://127.0.0.1:8124 and HA_TOKEN=fake-token.
- * "Juan" moves between four areas every 12 seconds and the kitchen radar sees
- * one moving target.
+ *
+ * It plays the sample house in docs/sample-plan.png: four rooms with an
+ * LD2450 radar each, and "Juan" walking between them. His phone's Bermuda
+ * room follows a few seconds late, like the real thing; the radars see him
+ * straight away, in millimetres.
  */
 
 const token = process.env.FAKE_HA_TOKEN ?? "fake-token";
 const port = Number(process.env.FAKE_HA_PORT ?? 8124);
-const areas = [
-  { area_id: "kitchen", name: "Kitchen" },
-  { area_id: "living_room", name: "Living Room" },
-  { area_id: "bedroom", name: "Bedroom" },
-  { area_id: "office", name: "Office" },
-];
+/** Bermuda takes a few seconds to notice a new room. */
+const BERMUDA_LAG_MS = 4_000;
 
-const ha = await startFakeHomeAssistant({
-  token,
-  port,
-  states: {
-    "sensor.juan_phone_area": { state: "Kitchen", attributes: { friendly_name: "Juan Phone Area" } },
-    "sensor.kitchen_radar_target_1_x": { state: "0", attributes: { friendly_name: "kitchen-radar Target 1 X", unit_of_measurement: "mm" } },
-    "sensor.kitchen_radar_target_1_y": { state: "0", attributes: { unit_of_measurement: "mm" } },
-    "sensor.kitchen_radar_target_2_x": { state: "0" },
-    "sensor.kitchen_radar_target_2_y": { state: "0" },
-    "sensor.kitchen_radar_target_3_x": { state: "0" },
-    "sensor.kitchen_radar_target_3_y": { state: "0" },
-  },
-  areas,
-  entities: [
-    { entity_id: "sensor.juan_phone_area", platform: "bermuda" },
-    { entity_id: "sensor.kitchen_radar_target_1_x", platform: "esphome", device_id: "radar1" },
-  ],
-  devices: [{ id: "radar1", name: "kitchen-radar", area_id: "kitchen" }],
-});
+const areas = SAMPLE_ROOMS.filter((r) => r.areaId).map((r) => ({ area_id: r.areaId!, name: r.name }));
+const areaName = new Map(areas.map((a) => [a.area_id, a.name]));
+
+const states: Record<string, FakeState> = {
+  "sensor.juan_phone_area": { state: "Kitchen", attributes: { friendly_name: "Juan Phone Area" } },
+};
+const entities: HaEntityEntry[] = [{ entity_id: "sensor.juan_phone_area", platform: "bermuda" }];
+const devices: HaDeviceEntry[] = [];
+for (const radar of SAMPLE_RADARS) {
+  const prefix = radarPrefix(radar);
+  for (let n = 1; n <= 3; n += 1) {
+    states[`${prefix}_target_${n}_x`] = { state: "0", attributes: { friendly_name: `${radar.device} Target ${n} X`, unit_of_measurement: "mm" } };
+    states[`${prefix}_target_${n}_y`] = { state: "0", attributes: { friendly_name: `${radar.device} Target ${n} Y`, unit_of_measurement: "mm" } };
+  }
+  entities.push({ entity_id: `${prefix}_target_1_x`, platform: "esphome", device_id: radar.device });
+  devices.push({ id: radar.device, name: radar.device, area_id: radar.areaId });
+}
+
+const ha = await startFakeHomeAssistant({ token, port, states, areas, entities, devices });
 
 console.log(`Fake Home Assistant on http://127.0.0.1:${ha.port} (token "${token}")`);
+console.log(`Rooms: ${areas.map((a) => a.name).join(", ")}. Radars: ${SAMPLE_RADARS.map((r) => radarPrefix(r)).join(", ")}`);
 
-let step = 0;
-setInterval(() => {
-  step = (step + 1) % areas.length;
-  ha.setState("sensor.juan_phone_area", areas[step]!.name);
-  console.log(`Juan → ${areas[step]!.name}`);
-}, 12_000);
+const start = Date.now();
+const noise = () => Math.random() * 2 - 1;
+let reportedArea = "kitchen";
+let seenArea = "kitchen";
+let seenSince = start;
+const lastReading = new Map<string, string>();
 
-let t = 0;
-setInterval(() => {
-  t += 1;
-  const inKitchen = step === 0;
-  ha.setState("sensor.kitchen_radar_target_1_x", inKitchen ? String(Math.round(600 * Math.sin(t / 5))) : "0");
-  ha.setState("sensor.kitchen_radar_target_1_y", inKitchen ? String(Math.round(1800 + 500 * Math.cos(t / 7))) : "0");
-}, 500);
+function tick(): void {
+  const now = Date.now();
+  const juan = juanAt((now - start) / 1000);
+
+  // Bermuda: the room he's been in for a few seconds (a doorway gap keeps the last one).
+  const area = roomAt(juan)?.areaId;
+  if (area && area !== seenArea) {
+    seenArea = area;
+    seenSince = now;
+  }
+  if (seenArea !== reportedArea && now - seenSince >= BERMUDA_LAG_MS) {
+    reportedArea = seenArea;
+    ha.setState("sensor.juan_phone_area", areaName.get(reportedArea) ?? "unknown");
+    console.log(`Juan's phone → ${areaName.get(reportedArea)}`);
+  }
+
+  // Radars: target 1 is Juan when the radar can see him, otherwise 0, 0 (nobody).
+  for (const radar of SAMPLE_RADARS) {
+    const reading = radarReading(radar, juan, noise) ?? { x: 0, y: 0 };
+    const key = `${reading.x},${reading.y}`;
+    if (lastReading.get(radar.device) === key) continue;
+    lastReading.set(radar.device, key);
+    const prefix = radarPrefix(radar);
+    ha.setState(`${prefix}_target_1_x`, String(reading.x));
+    ha.setState(`${prefix}_target_1_y`, String(reading.y));
+  }
+}
+
+tick();
+setInterval(tick, 250);
 
 process.on("SIGINT", () => void ha.close().then(() => process.exit(0)));
 process.on("SIGTERM", () => void ha.close().then(() => process.exit(0)));

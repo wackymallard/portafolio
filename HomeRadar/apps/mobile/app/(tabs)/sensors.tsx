@@ -1,4 +1,14 @@
-import { floorsTopDown, formatDuration, formatMetres, type BridgeRadar, type HaArea, type RadarFrame } from "@homeradar/core";
+import {
+  findPlacedRadar,
+  floorsTopDown,
+  formatDuration,
+  formatLength,
+  type BridgeRadar,
+  type Floor,
+  type HaArea,
+  type RadarFrame,
+  type UnitSystem,
+} from "@homeradar/core";
 import { router } from "expo-router";
 import { StyleSheet, View } from "react-native";
 import { Button } from "@/components/Button";
@@ -6,14 +16,9 @@ import { Card } from "@/components/Card";
 import { EmptyState } from "@/components/EmptyState";
 import { Screen } from "@/components/Screen";
 import { Txt } from "@/components/Txt";
+import { facingText } from "@/editor/RadarsStep";
 import { useSession } from "@/session/SessionProvider";
 import { colors } from "@/theme";
-
-function facing(deg: number): string {
-  const names = ["right", "down-right", "down", "down-left", "left", "up-left", "up", "up-right"];
-  const index = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
-  return `${Math.round(deg)}° (${names[index]} on the plan)`;
-}
 
 function ago(ms: number): string {
   if (ms < 1_000) return "just now";
@@ -23,17 +28,31 @@ function ago(ms: number): string {
 
 const mm = (value: number) => `${Math.round(value).toLocaleString("en-US")} mm`;
 
-/** One radar as the bridge reads it from Home Assistant: raw LD2450 targets, before any placement on the plan. */
+/** The floor to open for placing a radar: one with a room named like its area, else the main floor. */
+function floorForRadar(radar: BridgeRadar, floors: Floor[], areas: HaArea[]): Floor | undefined {
+  const withRooms = floors.filter((f) => f.rooms.length > 0);
+  const area = areas.find((a) => a.id === radar.areaId);
+  const byArea = area
+    ? withRooms.find((f) => f.rooms.some((r) => r.haAreaId === area.id || r.name.trim().toLowerCase() === area.name.trim().toLowerCase()))
+    : undefined;
+  return byArea ?? withRooms.find((f) => f.level === 0) ?? withRooms[0];
+}
+
+/** One radar as the bridge reads it from Home Assistant, and where it is on the plan. */
 function RadarRow({
   radar,
   frame,
   areas,
+  floors,
+  units,
   now,
   first,
 }: {
   radar: BridgeRadar;
   frame: RadarFrame | undefined;
   areas: HaArea[];
+  floors: Floor[];
+  units: UnitSystem;
   now: number;
   first: boolean;
 }) {
@@ -43,6 +62,14 @@ function RadarRow({
   else if (!frame.available) reading = "Offline (Home Assistant says unavailable)";
   else if (frame.targets.length === 0) reading = "No one detected";
   else reading = frame.targets.map((t) => `Target ${t.index}: x ${mm(t.x)}, y ${mm(t.y)}`).join("\n");
+
+  const placed = findPlacedRadar(floors, radar.id);
+  const target = placed?.floor ?? floorForRadar(radar, floors, areas);
+  const room = placed ? placed.floor.rooms.find((r) => r.id === placed.sensor.roomId) : undefined;
+  const open = () => {
+    if (!target) return router.push("/plan");
+    router.push({ pathname: "/plan/[floorId]", params: { floorId: target.id, step: "radars", radar: radar.id } });
+  };
 
   return (
     <View style={[styles.row, !first && styles.divider]} testID={`radar-${radar.id}`}>
@@ -59,14 +86,31 @@ function RadarRow({
         {reading}
       </Txt>
       {frame?.updatedAt ? <Txt variant="caption">Updated {ago(Math.max(0, now - frame.updatedAt))}</Txt> : null}
+      <Txt variant="caption" color={placed ? colors.text : colors.muted} testID={`radar-placed-${radar.id}`}>
+        {placed
+          ? `On the plan: ${placed.floor.name} floor, ${room?.name ?? "a room"}, ${formatLength(placed.sensor.pose.x, units, { compact: true })} from the left and ${formatLength(placed.sensor.pose.y, units, { compact: true })} from the top, facing ${facingText(placed.sensor.pose.rotationDeg)}.`
+          : target
+            ? "Not on the plan yet."
+            : "Not on the plan yet. Draw your rooms first."}
+      </Txt>
+      <View style={styles.actions}>
+        <Button
+          label={placed ? "Move on plan" : target ? "Place on plan" : "Draw rooms"}
+          icon={placed ? "move-outline" : "locate-outline"}
+          kind="secondary"
+          compact
+          onPress={open}
+          testID={`place-${radar.id}`}
+        />
+      </View>
     </View>
   );
 }
 
 export default function SensorsScreen() {
-  const { config, mode, source, bridge } = useSession();
+  const { config, mode, source, bridge, homeFloors, units } = useSession();
   if (!config) return null;
-  const floors = floorsTopDown(config).filter((f) => f.sensors.length > 0);
+  const placedFloors = floorsTopDown(config).filter((f) => f.sensors.length > 0);
   const radars = bridge?.home?.radars ?? [];
   const frames = new Map((bridge?.live?.radars ?? []).map((f) => [f.id, f]));
   const areas = bridge?.home?.areas ?? [];
@@ -92,6 +136,8 @@ export default function SensorsScreen() {
                 radar={radar}
                 frame={frames.get(radar.id)}
                 areas={areas}
+                floors={homeFloors}
+                units={units}
                 now={now}
                 first={index === 0}
               />
@@ -99,27 +145,25 @@ export default function SensorsScreen() {
           )}
           {radars.length > 0 ? (
             <Txt variant="caption">
-              Positions are in millimetres from the sensor, as the radar reports them. They go on the map once you place
-              each radar on your plan (next update).
+              Readings are millimetres from the sensor, as the radar reports them. Once a radar is on your plan, what it
+              sees shows on the map as amber dots.
             </Txt>
           ) : null}
         </Card>
       ) : null}
 
-      {floors.length === 0 ? (
-        source === "bridge" ? null : (
-          <EmptyState
-            icon="radio-outline"
-            title="No radars placed yet"
-            body="Soon you'll place each LD2450 radar on your plan, with where it sits and which way it faces. HomeRadar uses that to turn its readings into positions on the map."
-          >
-            {mode === "home" ? (
-              <Button label="Edit floor plans" kind="secondary" icon="create-outline" onPress={() => router.push("/plan")} />
-            ) : null}
-          </EmptyState>
-        )
+      {source === "bridge" ? null : placedFloors.length === 0 ? (
+        <EmptyState
+          icon="radio-outline"
+          title="No radars yet"
+          body="Pair the HomeRadar Bridge to see the LD2450 radars from Home Assistant, then place each one on your plan: where it sits and which way it faces."
+        >
+          {mode === "home" ? (
+            <Button label="Pair with bridge" kind="secondary" icon="qr-code-outline" onPress={() => router.push("/pair")} />
+          ) : null}
+        </EmptyState>
       ) : (
-        floors.map((floor) => (
+        placedFloors.map((floor) => (
           <Card key={floor.id}>
             <Txt variant="heading">{floor.name}</Txt>
             {floor.sensors.map((sensor, index) => {
@@ -131,8 +175,7 @@ export default function SensorsScreen() {
                     {sensor.entityPrefix}_target_1_x / _y
                   </Txt>
                   <Txt variant="caption">
-                    At {formatMetres(sensor.pose.x)}, {formatMetres(sensor.pose.y)} · facing {facing(sensor.pose.rotationDeg)} ·
-                    range {formatMetres(sensor.rangeMm, 0)}
+                    Facing {facingText(sensor.pose.rotationDeg)} · range {formatLength(sensor.rangeMm, units, { round: "foot" })}
                   </Txt>
                 </View>
               );
@@ -150,4 +193,5 @@ export default function SensorsScreen() {
 const styles = StyleSheet.create({
   row: { gap: 2 },
   divider: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.wall, paddingTop: 12 },
+  actions: { flexDirection: "row", marginTop: 6 },
 });

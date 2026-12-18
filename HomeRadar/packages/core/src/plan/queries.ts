@@ -1,4 +1,4 @@
-import { distance, pointInPolygon, polygonCentroid, type Point } from "../geometry/index";
+import { distance, pointInPolygon, polygonCentroid, polygonIsConvex, visualCentre, type Point } from "../geometry/index";
 import type { Floor, HomeConfig, Room } from "./types";
 
 export function findFloor(config: HomeConfig, floorId: string): Floor | undefined {
@@ -10,8 +10,13 @@ export function findRoom(floor: Floor, roomId: string | null | undefined): Room 
   return floor.rooms.find((r) => r.id === roomId);
 }
 
+/**
+ * Where a "phone only" marker goes. For a rectangle (or any convex room) the
+ * centroid; for an L-shaped room the point farthest from its walls, because
+ * the centroid can fall outside it.
+ */
 export function roomCentre(room: Room): Point {
-  return polygonCentroid(room.polygon);
+  return polygonIsConvex(room.polygon) ? polygonCentroid(room.polygon) : visualCentre(room.polygon);
 }
 
 /** The room containing a point, or undefined when the point is outside every room. */
@@ -40,7 +45,7 @@ export function floorsTopDown(config: HomeConfig): Floor[] {
   return [...config.floors].sort((a, b) => b.level - a.level);
 }
 
-/** A floor is drawable once it has an image or at least one room. */
+/** A floor is drawable once it has a picture, a drawn outline or at least one room. */
 export function floorHasPlan(floor: Floor): boolean {
-  return Boolean(floor.image) || floor.rooms.length > 0;
+  return Boolean(floor.image) || floor.drawn === true || floor.rooms.length > 0;
 }

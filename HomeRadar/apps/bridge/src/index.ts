@@ -2,6 +2,7 @@ import { loadConfig } from "./config";
 import { HomeAssistantClient } from "./ha/client";
 import { UnconfiguredSource, type HomeSource } from "./home";
 import { advertise } from "./mdns";
+import { PlanStore } from "./plans";
 import { BRIDGE_VERSION, startBridgeServer } from "./server";
 import { BridgeStore } from "./store";
 
@@ -11,6 +12,7 @@ const config = loadConfig();
 for (const warning of config.warnings) log(`Warning: ${warning}`);
 
 const store = await BridgeStore.open(config.dataDir);
+const plans = await PlanStore.open(config.dataDir);
 
 let source: HomeSource;
 if (config.haWebSocketUrl && config.haToken) {
@@ -28,6 +30,7 @@ const server = await startBridgeServer({
   host: config.host,
   bridgeName: config.bridgeName,
   store,
+  plans,
   source,
   publicHost: config.publicHost,
   insideHomeAssistant: config.insideHomeAssistant,

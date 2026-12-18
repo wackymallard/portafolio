@@ -1,4 +1,4 @@
-import type { Floor } from "@homeradar/core";
+import type { Floor, HaArea, ImageMime, PlanSyncRecord, UnitSystem } from "@homeradar/core";
 
 /** What the phone keeps about your house between launches. */
 export interface StoredPlan {
@@ -6,10 +6,31 @@ export interface StoredPlan {
   floors: Floor[];
   /** Draw uploaded plans dark-adapted (true) or in their own colours. */
   darkPlan?: boolean;
+  /** Feet and inches or metres; unset means "from the phone's region". */
+  units?: UnitSystem;
+  /** Which bridge revision this plan matches (see PlanSync). */
+  sync?: PlanSyncRecord;
+  /**
+   * Home Assistant's areas (id and name) from the last time the bridge was
+   * reached, so rooms keep their area when the plan is edited away from home.
+   */
+  areas?: HaArea[];
 }
 
 export interface PickedImage {
   uri: string;
   width: number;
   height: number;
+}
+
+/** A floor plan picture saved on the phone, named by its fingerprint. */
+export interface StoredImage {
+  uri: string;
+  hash: string;
+  bytes: number;
+}
+
+export interface ImageFile {
+  bytes: Uint8Array;
+  mime: ImageMime;
 }

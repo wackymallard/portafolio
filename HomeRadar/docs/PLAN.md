@@ -24,6 +24,12 @@ network.
 | M2: rooms ↔ areas | Pulled forward from milestone 3: a room matches the area with the same name, or the area you pick in the room editor. |
 | M2: radars | Listed with raw targets on the Sensors tab. They join the map in milestone 3, once placed. |
 | M2: setup page access | Only from the computer running the bridge (checked by address and Host header), or through Home Assistant's ingress for the add-on. |
+| M3: units | Feet and inches (your answer). The app starts with the unit of the phone's region and has a switch; everything is stored in millimetres. |
+| M3: floor plans | You'll draw them yourself, so drawing on a measured grid is the main way (1 ft squares, 5 ft lines, corners snap every 6 in). Tracing a picture still works. |
+| M3: room shapes | Any shape: rooms are polygons (up to 48 corners). Rectangles stay a one-drag shortcut, with width and depth you can type. |
+| M3: radar mounting | On a wall, facing into the room (your answer). Tapping places a radar on the nearest wall and turns it to face in; any angle is still possible. |
+| M3: radar left/right | The LD2450's x sign as ESPHome reports it is assumed, not checked on real hardware. Each radar has a **Left and right** switch for when it's mirrored. |
+| M3: shared plan | The bridge keeps the plan and its pictures; every paired phone gets them. A phone that edits offline shares its changes on reconnect. If two phones changed it, the second one asks which to keep: no silent merging. |
 
 ## Repository layout
 
@@ -50,7 +56,9 @@ HomeRadar/
     src/connection/       HomeConnection, DemoConnection, LocalBridgeConnection
     src/entitlements/     free / Plus / Family feature flags
     src/theme/            design tokens shared by every app
-    src/transform/        sensor -> plan coordinates      (milestone 3)
+    src/units/            feet and inches / metres: reading and showing lengths (M3)
+    src/sync/             the shared plan, pictures by SHA-256, PlanSync (M3)
+    src/transform/        radar -> plan coordinates (M3)
     src/fusion/           Bermuda + radar fusion          (milestone 4)
     src/smoothing/        deadband + EMA / Kalman         (milestone 4)
   apps/mobile/            Expo SDK 58, Expo Router, TypeScript (main product)
@@ -66,11 +74,12 @@ with an SVG `viewBox`, so the stored numbers stay real-world and the radar's
 mm readings need no unit conversion.
 
 ```ts
-Floor        { id, name, level, widthMm, heightMm, image?, rooms, sensors }
-FloorImage   { uri, widthPx, heightPx, mmPerPx }          // scale set by calibration
+Floor        { id, name, level, widthMm, heightMm, image?, drawn?, rooms, sensors }
+FloorImage   { uri, widthPx, heightPx, mmPerPx, calibrated, hash?, bytes? }
 Room         { id, name, haAreaId?, polygon: Point[] }   // a rectangle is 4 points
 RadarSensor  { id, roomId, entityPrefix, pose: { x, y, rotationDeg },
                flipX, rangeMm, fovDeg }                   // e.g. "sensor.kitchen_radar"
+                                                          // rotation 0 = +x, clockwise on screen
 Person       { id, name, initial, color, phoneAreaEntity } // e.g. "sensor.juan_phone_area"
 Track        { id, personId | null, floorId, roomId, position,
                source: "phone+radar" | "radar" | "phone",
@@ -261,13 +270,30 @@ file will say so at that point.
 - Moved out: the web dashboard (later), Bonjour browsing in the app
   (development build), testing the add-on on the Pi.
 
-### 3. Floor plan editor, sensor placement, coordinate transform
+### 3. Floor plan editor, sensor placement, coordinate transform (done)
 
-Builds on the milestone 1 upload: polygon rooms, drawing rooms with no image,
-sending the plan to the bridge so every device shares it, placing radars with
-position and rotation, and a live preview of the radar cone and raw targets
-so you can check the placement. (Linking rooms to Home Assistant areas came
-early, in milestone 2.)
+- Core: feet and inches (parsing `12' 4"`, showing `12 ft 4 in`), polygon
+  rooms (add, move and delete corners, move a room, resize a rectangle,
+  crossing walls refused), snapping (grid, walls, corners, lining up),
+  drawn floors with a size you can change, the radar transform (an LD2450
+  reading to a point on the plan, with rotation and mirroring), wall
+  placement for radars, and `PlanSync`, which decides whether to share,
+  take or ask.
+- Bridge: keeps the plan (`plan.json`, with a revision number) and its
+  pictures (`plans/`, named by SHA-256), refuses saves based on an old
+  revision, sends the plan to every phone, and shows it on the setup page
+  with a **Clear shared plan** button. The pretend Home Assistant plays a
+  32 × 24 ft sample house with four radars, drawn in
+  `docs/sample-plan.png`.
+- App: a new editor with zoom and pan. New floors start on a grid or from a
+  picture; steps are Scale or Size → Rooms → Radars. Rectangle, Any shape and
+  Select and edit tools; typed sizes in feet and inches. Radars are placed by
+  tapping, then dragged and turned, with their cone and live readings. Raw
+  readings on the map; placement on the Sensors tab; sharing status and
+  conflict choice in the plan list. Area names are remembered for editing
+  away from home, and renaming a room keeps its area.
+- Moved out: turning radar readings into people (milestone 4), checking the
+  left/right sign on a real LD2450 (needs your radars).
 
 ### 4. Fusion, smoothing, unknown-person handling
 
@@ -285,11 +311,11 @@ moves a phone to a room on another floor.
 
 - **2 (answered):** bridge on the Mac first, QR in Expo Go, Bermuda states
   to be checked together on the People tab, web dashboard later.
-- **3:** what the People tab shows for your Bermuda state and whether every
-  room matched; how each radar is mounted
-  (height, which way it faces, upside down or not); one radar per room, or
-  more in some rooms.
-- **4:** rooms where two radars overlap; how jumpy the raw readings look.
+- **3 (answered):** feet and inches, radars on a wall facing in, some rooms
+  aren't rectangles, plans drawn from scratch (pictures traced too).
+- **4:** whether left and right came out right on your radars; rooms where
+  two radars overlap; how jumpy the raw readings look; what the People tab
+  shows for your Bermuda state and whether every room matched.
 - **5:** how long to keep history; which rooms have stairs.
 
 ## Testing in this cloud container
@@ -298,11 +324,13 @@ Can test: Vitest unit tests, TypeScript type checks, the Expo app through its
 web build in headless Chromium at 390 px (screenshots, including the upload
 flow with a generated floor plan image), the Next.js build, and the bridge
 end to end against the pretend Home Assistant: setup page, pairing, the
-encrypted stream to the app's web build, outages and recovery.
+encrypted stream to the app's web build, outages and recovery, drawing and
+placing radars with a mouse, and two browser "phones" sharing a plan.
 
 Can't test: the app on an iPhone or the iOS Simulator (no macOS here), Expo
 Go, the camera scanner, the Keychain, the native photo picker, file storage
-on iOS, the native iOS build and privacy prompts, the Home Assistant add-on
+on iOS, touch gestures (drawing with a finger, pinch zoom), the native iOS
+build and privacy prompts, the Home Assistant add-on
 inside Home Assistant OS, mDNS on a real network, and anything against your
 real Home Assistant, Bermuda or radars. Each milestone's commit message and
 summary will list exactly what was and wasn't run.

@@ -4,6 +4,7 @@ import { colors, encodePairingLink, formatDuration, type HaStatus } from "@homer
 import type { ClientHub } from "./clients";
 import type { HomeModel } from "./home";
 import { pairingHosts } from "./network";
+import type { PlanStore } from "./plans";
 import { PAIRING_TTL_MS, type BridgeStore } from "./store";
 
 /**
@@ -14,6 +15,7 @@ import { PAIRING_TTL_MS, type BridgeStore } from "./store";
 
 export interface AdminContext {
   store: BridgeStore;
+  plans: PlanStore;
   model: HomeModel;
   hub: ClientHub;
   bridgeName: string;
@@ -86,6 +88,10 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
         ctx.hub.closeDevice(id);
         return redirect(res, "./");
       }
+      case "clear-plan":
+        await ctx.plans.clear();
+        ctx.hub.planChanged(null);
+        return redirect(res, "./");
       default:
         return send(res, 400, page(ctx, ctx.bridgeName, mainBody(ctx, "Unknown action.")));
     }
@@ -243,6 +249,8 @@ function mainBody(ctx: AdminContext, error?: string): string {
           : "Connect to Home Assistant to find phone sensors."
       }</p>`;
 
+  const placed = new Map<string, string>();
+  for (const floor of ctx.plans.plan?.floors ?? []) for (const sensor of floor.sensors) placed.set(sensor.entityPrefix, floor.name);
   const frames = new Map(live.radars.map((r) => [r.id, r]));
   const areaNames = new Map(discovery.areas.map((a) => [a.id, a.name]));
   const radarRows = discovery.radars.length
@@ -254,7 +262,9 @@ function mainBody(ctx: AdminContext, error?: string): string {
             : frame.targets.length
               ? frame.targets.map((t) => `T${t.index} (${t.x}, ${t.y}) mm`).join(" · ")
               : `<span class="muted">no one in view</span>`;
-          return `<div class="row"><div><strong>${escapeHtml(radar.name)}</strong>${radar.areaId ? ` <span class="muted">· ${escapeHtml(areaNames.get(radar.areaId) ?? radar.areaId)}</span>` : ""}<br><code>${escapeHtml(radar.id)}_target_1_x</code></div><div class="small">${targets}</div></div>`;
+          const floorName = placed.get(radar.id);
+          const where = floorName ? `placed on ${escapeHtml(floorName)}` : `<span class="warn">not on the plan yet</span>`;
+          return `<div class="row"><div><strong>${escapeHtml(radar.name)}</strong>${radar.areaId ? ` <span class="muted">· ${escapeHtml(areaNames.get(radar.areaId) ?? radar.areaId)}</span>` : ""} <span class="small">· ${where}</span><br><code>${escapeHtml(radar.id)}_target_1_x</code></div><div class="small">${targets}</div></div>`;
         })
         .join("")
     : `<p class="muted">No LD2450 radars found (sensors named like <code>sensor.kitchen_radar_target_1_x</code>).</p>`;
@@ -281,7 +291,19 @@ ${discovery.areas.length ? `<p class="muted small">Areas: ${discovery.areas.map(
 <section class="card"><h2>Phone sensors found</h2>${phoneRows}</section>
 <section class="card"><h2>Paired phones</h2>${deviceRows}
 <div class="row"><span class="muted small">Make one code per phone. Each code works for 15 minutes.</span><form method="post" action="./">${hidden(ctx, "pair")}<button>Pair a phone</button></form></div></section>
-<section class="card"><h2>Radars found</h2>${radarRows}<p class="muted small">Radar dots appear on the map once each radar is placed on your plan (next version).</p></section>`;
+<section class="card"><h2>Floor plan</h2>${planBody(ctx)}</section>
+<section class="card"><h2>Radars found</h2>${radarRows}<p class="muted small">Place each radar on your plan in the app: Plan → choose a floor → Radars.</p></section>`;
+}
+
+function planBody(ctx: AdminContext): string {
+  const plan = ctx.plans.overview();
+  if (!plan) {
+    return `<p class="muted">No plan yet. Draw your floors in the app; the first paired phone that has a plan shares it here, and every other phone gets a copy.</p>`;
+  }
+  const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+  return `<p>${escapeHtml(plan.floorNames.join(", ") || "No floors")} · ${count(plan.rooms, "room")} · ${count(plan.radars, "radar")} placed${plan.pictures ? ` · ${count(plan.pictures, "picture")}` : ""}</p>
+<p class="muted small">Saved by ${escapeHtml(plan.updatedBy)} on ${dateFormat.format(plan.updatedAt)} (version ${plan.revision}). Every paired phone keeps a copy and gets changes as they're saved.</p>
+<div class="row"><span class="muted small">Starting over? This removes the bridge's copy only: phones keep theirs, and the next one to connect shares its plan again.</span><form method="post" action="./">${hidden(ctx, "clear-plan")}<button class="danger">Clear shared plan</button></form></div>`;
 }
 
 function pairPending(ctx: AdminContext, deviceId: string): number | undefined {

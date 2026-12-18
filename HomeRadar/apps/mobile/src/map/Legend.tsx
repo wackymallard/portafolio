@@ -4,7 +4,14 @@ import Svg, { Circle, Text as SvgText } from "react-native-svg";
 import { Txt } from "@/components/Txt";
 import { fontFamily } from "@/theme";
 
-function Swatch({ kind, color, initial }: { kind: "person" | "unknown" | "phone"; color: string; initial?: string }) {
+function Swatch({ kind, color, initial }: { kind: "person" | "unknown" | "phone" | "radar"; color: string; initial?: string }) {
+  if (kind === "radar") {
+    return (
+      <Svg width={26} height={26} viewBox="-13 -13 26 26" accessibilityElementsHidden importantForAccessibility="no">
+        <Circle r={5} fill={withAlpha(colors.warn, 0.35)} stroke={colors.warn} strokeWidth={1.5} />
+      </Svg>
+    );
+  }
   return (
     <Svg width={26} height={26} viewBox="-13 -13 26 26" accessibilityElementsHidden importantForAccessibility="no">
       {kind === "phone" ? (
@@ -32,7 +39,7 @@ function Swatch({ kind, color, initial }: { kind: "person" | "unknown" | "phone"
   );
 }
 
-export function Legend({ people }: { people: Person[] }) {
+export function Legend({ people, radarReadings = false }: { people: Person[]; radarReadings?: boolean }) {
   return (
     <View style={styles.wrap} accessibilityRole="summary" accessibilityLabel="Map legend">
       {people.map((person) => (
@@ -51,6 +58,12 @@ export function Legend({ people }: { people: Person[] }) {
         <Swatch kind="phone" color={people[0]?.color ?? colors.accent} />
         <Txt variant="caption">Phone only (room centre)</Txt>
       </View>
+      {radarReadings ? (
+        <View style={styles.item}>
+          <Swatch kind="radar" color={colors.warn} />
+          <Txt variant="caption">Radar reading (raw)</Txt>
+        </View>
+      ) : null}
     </View>
   );
 }

@@ -2,23 +2,38 @@ import {
   createEmptyFloor,
   createHomeConfig,
   DEFAULT_FLOOR_NAMES,
+  defaultUnitsForLocale,
   DemoConnection,
+  EMPTY_SYNC_RECORD,
   LocalBridgeConnection,
   parsePairingLink,
+  PlanSync,
   sampleHouse,
   type BridgeCredentials,
   type BridgeState,
   type ConnectionStatus,
   type Floor,
+  type HaArea,
   type HomeConfig,
   type HomeConnection,
+  type PlanSyncRecord,
+  type PlanSyncStatus,
   type Snapshot,
+  type UnitSystem,
 } from "@homeradar/core";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clearCredentials, loadCredentials, saveCredentials } from "@/bridge/credentials";
 import { randomBytes } from "@/bridge/random";
 import { HOUSEHOLD } from "@/household";
-import { loadPlan, savePlan } from "@/storage/planStore";
+import {
+  deleteUnusedImages,
+  fingerprintImages,
+  imageUriByHash,
+  loadPlan,
+  readImageByHash,
+  savePlan,
+  writeImageByHash,
+} from "@/storage/planStore";
 
 /**
  * "demo": the fictional sample house, simulated.
@@ -40,6 +55,11 @@ export interface SessionValue {
   status: ConnectionStatus;
   /** What the bridge connection knows (null unless showing live data). */
   bridge: BridgeState | null;
+  /**
+   * Home Assistant's areas: live from the bridge, or the ones it sent last
+   * time, so the plan can be edited away from home. Empty if never paired.
+   */
+  areas: HaArea[];
   paused: boolean;
   /** Floors of your own house, saved on this phone. */
   homeFloors: Floor[];
@@ -51,11 +71,21 @@ export interface SessionValue {
   /** Draw uploaded plans dark-adapted to the theme, or in their own colours. */
   darkPlan: boolean;
   setDarkPlan(dark: boolean): void;
+  /** Feet and inches, or metres. */
+  units: UnitSystem;
+  setUnits(units: UnitSystem): void;
+  /** Sharing the plan with the bridge; null when not connected to one. */
+  planSync: PlanSyncStatus | null;
+  /** Settles a plan conflict: keep the bridge's plan or this phone's. */
+  resolvePlanConflict(keep: "bridge" | "phone"): void;
+  retryPlanSync(): void;
   startDemo(): void;
   startHome(): void;
   stop(): void;
   setPaused(paused: boolean): void;
   saveHomeFloor(floor: Floor): Promise<void>;
+  /** Saves several floors at once (moving a radar between floors changes two). */
+  saveHomeFloors(floors: Floor[]): Promise<void>;
   /** Saves a pairing link from the bridge's setup page (scanned or pasted). */
   pairBridge(link: string): Promise<PairResult>;
   forgetBridge(): Promise<void>;
@@ -67,6 +97,22 @@ function defaultFloors(): Floor[] {
   return DEFAULT_FLOOR_NAMES.map((f) => createEmptyFloor(f.id, f.name, f.level));
 }
 
+/** Keeps the three default floors even if a plan had fewer. */
+function withDefaultFloors(floors: Floor[]): Floor[] {
+  const byId = new Map(floors.map((f) => [f.id, f]));
+  const defaults = defaultFloors();
+  const known = new Set(defaults.map((f) => f.id));
+  return [...defaults.map((f) => byId.get(f.id) ?? f), ...floors.filter((f) => !known.has(f.id))];
+}
+
+function phoneLocale(): string | undefined {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().locale;
+  } catch {
+    return undefined;
+  }
+}
+
 export function SessionProvider({ children }: { children: ReactNode }) {
   const [mode, setMode] = useState<SessionMode | null>(null);
   const [source, setSource] = useState<DataSource | null>(null);
@@ -74,36 +120,75 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [snapshot, setSnapshot] = useState<Snapshot | null>(null);
   const [status, setStatus] = useState<ConnectionStatus>("idle");
   const [bridge, setBridge] = useState<BridgeState | null>(null);
+  const [savedAreas, setSavedAreas] = useState<HaArea[]>([]);
   const [paused, setPausedState] = useState(false);
   const [homeFloors, setHomeFloors] = useState<Floor[]>(defaultFloors);
   const [planLoaded, setPlanLoaded] = useState(false);
   const [darkPlan, setDarkPlanState] = useState(true);
+  const [unitsSetting, setUnitsSetting] = useState<UnitSystem | undefined>(undefined);
   const [pairing, setPairing] = useState<BridgeCredentials | null>(null);
   const [pairingLoaded, setPairingLoaded] = useState(false);
-  const darkPlanRef = useRef(true);
+  const [planSync, setPlanSync] = useState<PlanSyncStatus | null>(null);
 
   const connectionRef = useRef<HomeConnection | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
+  const planSyncRef = useRef<PlanSync | null>(null);
   const pausedRef = useRef(false);
   const pendingRef = useRef<Snapshot | null>(null);
   const homeFloorsRef = useRef(homeFloors);
-  homeFloorsRef.current = homeFloors;
   const pairingRef = useRef(pairing);
   pairingRef.current = pairing;
   const modeRef = useRef(mode);
   modeRef.current = mode;
+  /** Everything saved in plan.json, kept here so each save writes all of it. */
+  const storedRef = useRef<{ darkPlan: boolean; units?: UnitSystem; sync: PlanSyncRecord; areas?: HaArea[] }>({
+    darkPlan: true,
+    sync: EMPTY_SYNC_RECORD,
+  });
+  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
+
+  const units = useMemo<UnitSystem>(() => unitsSetting ?? defaultUnitsForLocale(phoneLocale()), [unitsSetting]);
+
+  /** Writes plan.json; saves run one after another so an older one never lands last. */
+  const persist = useCallback((): Promise<void> => {
+    const stored = storedRef.current;
+    const plan = {
+      version: 1 as const,
+      floors: homeFloorsRef.current,
+      darkPlan: stored.darkPlan,
+      units: stored.units,
+      sync: stored.sync,
+      areas: stored.areas,
+    };
+    const next = saveChainRef.current.then(() => savePlan(plan));
+    saveChainRef.current = next.catch((error: unknown) => console.warn("HomeRadar: couldn't save the plan", error));
+    return next;
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
-    loadPlan()
-      .then((plan) => {
-        if (cancelled || !plan) return;
-        // Keep the three default floors even if an older save had fewer.
-        const byId = new Map(plan.floors.map((f) => [f.id, f]));
-        setHomeFloors(defaultFloors().map((f) => byId.get(f.id) ?? f));
-        darkPlanRef.current = plan.darkPlan ?? true;
-        setDarkPlanState(darkPlanRef.current);
-      })
+    (async () => {
+      const plan = await loadPlan();
+      if (cancelled || !plan) return;
+      let floors = withDefaultFloors(plan.floors);
+      storedRef.current = {
+        darkPlan: plan.darkPlan ?? true,
+        units: plan.units,
+        sync: plan.sync ?? EMPTY_SYNC_RECORD,
+        areas: plan.areas,
+      };
+      // Pictures from before milestone 3 get their fingerprint, so they can be shared.
+      const fingerprinted = await fingerprintImages(floors);
+      if (cancelled) return;
+      if (fingerprinted) floors = fingerprinted;
+      homeFloorsRef.current = floors;
+      setHomeFloors(floors);
+      setDarkPlanState(storedRef.current.darkPlan);
+      setUnitsSetting(plan.units);
+      setSavedAreas(plan.areas ?? []);
+      if (fingerprinted) await persist();
+    })()
+      .catch((error: unknown) => console.warn("HomeRadar: couldn't load the plan", error))
       .finally(() => !cancelled && setPlanLoaded(true));
     loadCredentials()
       .then((saved) => !cancelled && setPairing(saved))
@@ -111,29 +196,56 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [persist]);
 
   const disconnect = useCallback(() => {
     unsubscribeRef.current?.();
     unsubscribeRef.current = null;
+    planSyncRef.current?.setOnline(false);
+    planSyncRef.current = null;
+    setPlanSync(null);
     connectionRef.current?.disconnect();
     connectionRef.current = null;
   }, []);
 
+  /** Keeps Home Assistant's area list for when the bridge can't be reached. */
+  const rememberAreas = useCallback(
+    (areas: HaArea[] | undefined) => {
+      if (!areas) return;
+      const slim = areas.map((a) => ({ id: a.id, name: a.name }));
+      const before = storedRef.current.areas;
+      if (before && JSON.stringify(before) === JSON.stringify(slim)) return;
+      storedRef.current = { ...storedRef.current, areas: slim };
+      setSavedAreas(slim);
+      void persist();
+    },
+    [persist],
+  );
+
   const attach = useCallback(
-    (nextMode: SessionMode, nextSource: DataSource, connection: HomeConnection) => {
+    (nextMode: SessionMode, nextSource: DataSource, connection: HomeConnection, sync: PlanSync | null = null) => {
       disconnect();
       connectionRef.current = connection;
-      unsubscribeRef.current = connection.subscribe((event) => {
+      planSyncRef.current = sync;
+      const unsubscribeSync = sync?.subscribe((next) => {
+        if (planSyncRef.current === sync) setPlanSync(next);
+      });
+      setPlanSync(sync?.status ?? null);
+      const unsubscribeConnection = connection.subscribe((event) => {
         switch (event.type) {
           case "config":
             setConfig(event.config);
             break;
           case "status":
             setStatus(event.status);
+            sync?.setOnline(event.status === "live");
             break;
           case "bridge":
             setBridge(event.bridge);
+            rememberAreas(event.bridge.home?.areas);
+            break;
+          case "plan":
+            sync?.handle(event.message);
             break;
           case "snapshot":
             if (pausedRef.current) pendingRef.current = event.snapshot;
@@ -141,6 +253,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             break;
         }
       });
+      unsubscribeRef.current = () => {
+        unsubscribeConnection();
+        unsubscribeSync?.();
+      };
       setMode(nextMode);
       setSource(nextSource);
       setSnapshot(null);
@@ -148,7 +264,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       pendingRef.current = null;
       void connection.connect();
     },
-    [disconnect],
+    [disconnect, rememberAreas],
   );
 
   useEffect(() => disconnect, [disconnect]);
@@ -169,21 +285,62 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           socketFactory: (url) => new WebSocket(url),
           random: randomBytes,
         });
-        attach("home", "bridge", connection);
+        const sync = new PlanSync({
+          bridgeId: connection.bridgeId,
+          floors,
+          record: storedRef.current.sync,
+          host: {
+            send: (message) => connection.send(message),
+            readImage: readImageByHash,
+            imageUri: imageUriByHash,
+            writeImage: writeImageByHash,
+            applyPlan: async (shared) => {
+              // The bridge's plan replaces this phone's (the person chose it, or hadn't edited here).
+              const next = withDefaultFloors(shared);
+              homeFloorsRef.current = next;
+              setHomeFloors(next);
+              await persist();
+              connection.setFloors(next);
+              void deleteUnusedImages(next);
+            },
+            saveRecord: async (record) => {
+              storedRef.current = { ...storedRef.current, sync: record };
+              await persist();
+            },
+          },
+        });
+        attach("home", "bridge", connection, sync);
       } else {
         const simulated = createHomeConfig("My house", HOUSEHOLD, floors);
         attach("home", "simulated", new DemoConnection({ config: simulated, seed: 21 }));
       }
     },
-    [attach],
+    [attach, persist],
   );
 
-  const startHome = useCallback(
-    () => startHomeWith(pairingRef.current, homeFloorsRef.current),
-    [startHomeWith],
-  );
+  // Starting before the saved plan and pairing have loaded would sync an empty
+  // plan with the bridge (and could replace edits not shared yet): wait for both.
+  const pendingStartRef = useRef(false);
+  const loadedRef = useRef(false);
+  loadedRef.current = planLoaded && pairingLoaded;
+
+  const startHome = useCallback(() => {
+    if (!loadedRef.current) {
+      pendingStartRef.current = true;
+      return;
+    }
+    startHomeWith(pairingRef.current, homeFloorsRef.current);
+  }, [startHomeWith]);
+
+  useEffect(() => {
+    if (planLoaded && pairingLoaded && pendingStartRef.current) {
+      pendingStartRef.current = false;
+      startHomeWith(pairingRef.current, homeFloorsRef.current);
+    }
+  }, [planLoaded, pairingLoaded, startHomeWith]);
 
   const stop = useCallback(() => {
+    pendingStartRef.current = false;
     disconnect();
     setMode(null);
     setSource(null);
@@ -202,12 +359,20 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const saveHomeFloor = useCallback(
-    async (floor: Floor) => {
-      const floors = homeFloorsRef.current.map((f) => (f.id === floor.id ? floor : f));
+  const saveHomeFloors = useCallback(
+    async (changed: Floor[]) => {
+      const byId = new Map(changed.map((f) => [f.id, f]));
+      const floors = homeFloorsRef.current.map((f) => byId.get(f.id) ?? f);
       homeFloorsRef.current = floors;
       setHomeFloors(floors);
-      await savePlan({ version: 1, floors, darkPlan: darkPlanRef.current });
+      // Remember the edit even with no bridge around, so a later sync asks
+      // before replacing it. Tell PlanSync straight away (before saving) so a
+      // download that finishes meanwhile can't overwrite the edit.
+      if (!storedRef.current.sync.dirty) {
+        storedRef.current = { ...storedRef.current, sync: { ...storedRef.current.sync, dirty: true } };
+      }
+      planSyncRef.current?.localChanged(floors);
+      await persist();
       if (modeRef.current !== "home") return;
       const connection = connectionRef.current;
       if (connection instanceof LocalBridgeConnection) {
@@ -218,14 +383,31 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         startHomeWith(null, floors);
       }
     },
-    [startHomeWith],
+    [persist, startHomeWith],
   );
 
-  const setDarkPlan = useCallback((dark: boolean) => {
-    darkPlanRef.current = dark;
-    setDarkPlanState(dark);
-    void savePlan({ version: 1, floors: homeFloorsRef.current, darkPlan: dark });
-  }, []);
+  const saveHomeFloor = useCallback((floor: Floor) => saveHomeFloors([floor]), [saveHomeFloors]);
+
+  const setDarkPlan = useCallback(
+    (dark: boolean) => {
+      storedRef.current = { ...storedRef.current, darkPlan: dark };
+      setDarkPlanState(dark);
+      void persist();
+    },
+    [persist],
+  );
+
+  const setUnits = useCallback(
+    (next: UnitSystem) => {
+      storedRef.current = { ...storedRef.current, units: next };
+      setUnitsSetting(next);
+      void persist();
+    },
+    [persist],
+  );
+
+  const resolvePlanConflict = useCallback((keep: "bridge" | "phone") => planSyncRef.current?.choose(keep), []);
+  const retryPlanSync = useCallback(() => planSyncRef.current?.retry(), []);
 
   const pairBridge = useCallback(
     async (link: string): Promise<PairResult> => {
@@ -254,8 +436,16 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     await clearCredentials();
     setPairing(null);
     pairingRef.current = null;
+    // The area list came from that bridge's Home Assistant: don't keep it.
+    storedRef.current = { ...storedRef.current, areas: undefined };
+    setSavedAreas([]);
+    void persist();
     if (modeRef.current === "home") startHomeWith(null, homeFloorsRef.current);
-  }, [startHomeWith]);
+  }, [persist, startHomeWith]);
+
+  const hasHomePlan = homeFloors.some((f) => Boolean(f.image) || f.drawn === true || f.rooms.length > 0);
+
+  const areas = bridge?.home?.areas ?? savedAreas;
 
   const value = useMemo<SessionValue>(
     () => ({
@@ -265,19 +455,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       snapshot,
       status,
       bridge,
+      areas,
       paused,
       homeFloors,
       planLoaded,
-      hasHomePlan: homeFloors.some((f) => Boolean(f.image) || f.rooms.length > 0),
+      hasHomePlan,
       pairing,
       pairingLoaded,
       darkPlan,
       setDarkPlan,
+      units,
+      setUnits,
+      planSync,
+      resolvePlanConflict,
+      retryPlanSync,
       startDemo,
       startHome,
       stop,
       setPaused,
       saveHomeFloor,
+      saveHomeFloors,
       pairBridge,
       forgetBridge,
     }),
@@ -288,18 +485,26 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       snapshot,
       status,
       bridge,
+      areas,
       paused,
       homeFloors,
       planLoaded,
+      hasHomePlan,
       pairing,
       pairingLoaded,
       darkPlan,
       setDarkPlan,
+      units,
+      setUnits,
+      planSync,
+      resolvePlanConflict,
+      retryPlanSync,
       startDemo,
       startHome,
       stop,
       setPaused,
       saveHomeFloor,
+      saveHomeFloors,
       pairBridge,
       forgetBridge,
     ],

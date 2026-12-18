@@ -83,8 +83,9 @@ Bridge → phone:
 | `{"type":"pong","ts"}` | Answer to a ping |
 | `{"type":"error","code","message"}` | Reserved |
 
-Phone → bridge: only `{"type":"ping","ts"}`, every 10 seconds. The phone
-reconnects if nothing arrives for 30 seconds.
+Phone → bridge: `{"type":"ping","ts"}` every 10 seconds, plus the plan
+messages in section 4. The phone reconnects if nothing arrives for 30
+seconds.
 
 The shapes of `home` and `live` are the `BridgeHome` and `BridgeLive` types
 in `packages/core/src/home/types.ts`. In short: `people` are `{personId,
@@ -95,8 +96,73 @@ LD2450 reports them (targets at 0, 0 are left out).
 `ha` is the bridge's link to Home Assistant: `connected`, `connecting`,
 `not_configured` (no token), `auth_failed` (token rejected) or `error`.
 
+### 4. The shared floor plan (milestone 3)
+
+The bridge keeps one floor plan for the house and sends it to every paired
+phone. These messages travel inside sealed frames too.
+
+Bridge → phone:
+
+| Message | When |
+| --- | --- |
+| `{"type":"plan","plan":<SharedPlan or null>}` | After `home`, and to every phone whenever the plan changes. `null` until a phone saves one. |
+| `{"type":"plan_result","requestId","ok":true,"revision","updatedAt","updatedBy"}` | The bridge saved a `plan_put` |
+| `{"type":"plan_result","requestId","ok":false,"code":"conflict","message","plan"}` | The `plan_put` was based on an older revision; `plan` is the bridge's current one |
+| `{"type":"plan_result","requestId","ok":false,"code":"missing_image","message","missing":[hash…]}` | The plan uses pictures the bridge doesn't have yet |
+| `{"type":"plan_result","requestId","ok":false,"code":"invalid","message"}` | The plan breaks the limits below |
+| `{"type":"image_stored","hash"}` / `{"type":"image_failed","hash","message"}` | A picture upload arrived whole and matched its hash, or didn't |
+| `{"type":"image_data","hash","mime","index","total","data"}` | One piece of a picture a phone asked for |
+| `{"type":"image_missing","hash"}` | The bridge doesn't have that picture |
+
+Phone → bridge:
+
+| Message | When |
+| --- | --- |
+| `{"type":"plan_put","requestId","baseRevision","floors":[SharedFloor…]}` | Saving the plan. `baseRevision` is the revision the phone's copy started from (0 for none). |
+| `{"type":"image_put","hash","mime","bytes","index","total","data"}` | One piece of a picture, before the `plan_put` that uses it |
+| `{"type":"image_get","hash"}` | Asking for a picture the phone doesn't have |
+
+`SharedPlan` is `{revision, updatedAt, updatedBy, floors}`, defined in
+`packages/core/src/sync/plan.ts`. `updatedBy` is the saving phone's label
+from the setup page ("Phone 1"); the bridge fills it in, not the phone. A
+`SharedFloor` is the app's floor (rooms, radars, size) with the picture's
+file path replaced by `{hash, bytes, widthPx, heightPx, mmPerPx, calibrated}`.
+
+Pictures:
+- Named by the SHA-256 of the file, base64url (43 characters). The same
+  picture is stored and sent once, whichever floor uses it.
+- Sent in pieces of 64 KB, base64url in `data`, numbered `index` from 0 to
+  `total − 1`. The receiver checks the whole file against its hash and its
+  type (JPEG, PNG or WebP by its first bytes) before keeping it.
+- The bridge stores them as `plans/<hash>.<jpg|png|webp>` and deletes the
+  ones no floor uses any more.
+
+Limits, checked on both sides: 6 floors, 40 rooms and 24 radars a floor, 48
+corners a room, names up to 60 characters, pictures up to 15 MB and 4096 px
+on a side.
+
+How a phone decides what to do when it connects or the plan changes
+(`PlanSync` in `packages/core/src/sync/planSync.ts`). The phone remembers
+which bridge and revision its copy matches, and whether it has changes not
+yet shared:
+
+| Situation | What happens |
+| --- | --- |
+| The bridge has no plan | The phone shares its own, if it has one |
+| Both have the same plan | Nothing: "Shared" |
+| The phone has never shared with this bridge | Empty phone: it takes the bridge's plan. Otherwise it asks which to keep. |
+| No changes on the phone | It takes the bridge's plan |
+| Changes on the phone, bridge still at the revision they started from | It shares them |
+| Changes on the phone, and the bridge moved on | It asks which to keep |
+
+Keeping the bridge's plan replaces the phone's copy. Keeping the phone's sends
+it with the bridge's current revision as `baseRevision`, so it replaces the
+plan on the bridge and, through the `plan` broadcast, on every other phone.
+
 ## Versioning
 
 `protocol` in the challenge must equal the app's. If not, the app shows
 "Update needed" and stops. Version 1 was milestone 1's unauthenticated demo
-stream and is no longer accepted.
+stream and is no longer accepted. Milestone 3 added the plan messages without
+changing the version: a milestone 2 phone ignores them, and a milestone 3
+bridge never needs an answer to them.

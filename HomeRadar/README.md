@@ -5,12 +5,44 @@ phone presence from [Bermuda BLE](https://github.com/agittins/bermuda) with
 mmWave radar targets (HLK-LD2450 on ESPHome) from Home Assistant. It runs
 locally: no cloud, no accounts, no analytics.
 
-> **Status: milestone 2 of 5.** The bridge reads your real Home Assistant and
-> the app shows each person in the room their phone is in, live, on your own
-> floor plan. Radars are listed with their raw readings; putting them on the
-> map is milestone 3. See [`docs/PLAN.md`](docs/PLAN.md) for the full plan.
+> **Status: milestone 3 of 5.** You draw your floors to scale (or trace a
+> picture), put each radar on the plan, and the map shows the radar's raw
+> readings where they really are. The plan is kept on the bridge, so every
+> paired phone shows the same one. Combining radar and phone into one dot per
+> person is milestone 4. See [`docs/PLAN.md`](docs/PLAN.md) for the full plan.
 
-## What's new in milestone 2
+## What's new in milestone 3
+
+- **Draw a floor on a measured grid**, no picture needed. Pick the floor's
+  outside size (40 × 30 ft to start, change it any time) and draw on a grid
+  of 1 ft squares with a heavier line every 5 ft. Corners snap to the grid,
+  to walls and to other rooms' corners, so rooms come out exact (11 ft ×
+  12 ft, not 10 ft 11 in).
+- **Or trace a picture** of your plan, as before: set the scale from one wall
+  you know, then draw the rooms on top.
+- **Feet and inches**, or metres, chosen at the top of the plan list.
+  Lengths go in separate ft and in boxes.
+- **Rooms of any shape.** Rectangles by dragging, or "Any shape" by tapping
+  each corner (for L-shaped rooms). Then drag corners, tap **+** on a wall to
+  add a corner, drag a room to move it, or type a rectangle's width and depth.
+  Pinch and drag with two fingers to zoom and move the plan.
+- **Radars on the plan.** Tap where the radar is: it sticks to the nearest
+  wall and turns to face into the room. Drag it along the wall, drag the
+  round handle (or tap ±15°) to turn it. The editor draws what it covers
+  (6 m, 120°) and its live readings, so you can walk in front of it and check
+  the dot lands where you're standing.
+- **Raw radar readings on the map** as yellow circles. Milestone 4 turns
+  these into people.
+- **One plan for every phone.** The plan and its pictures are kept on the
+  bridge and sent to every paired phone. Changes made away from home are
+  shared when the phone reconnects. If two phones changed the plan at the
+  same time, the second one asks which plan to keep.
+- **Sensors tab**: each radar says where it is on the plan, with a button to
+  place or move it.
+- **The pretend Home Assistant has radars now**, and a sample house in feet
+  ([`docs/sample-plan.png`](docs/sample-plan.png)) to draw or trace.
+
+## From milestone 2
 
 - **The bridge talks to Home Assistant.** It logs in with a long-lived token
   (or the Supervisor's, as an add-on), finds your Bermuda area sensors, your
@@ -34,13 +66,12 @@ locally: no cloud, no accounts, no analytics.
 - **A pretend Home Assistant** for trying all this without yours:
   `pnpm --filter @homeradar/bridge fake-ha`.
 
-## Also in the app (from milestone 1)
+## From milestone 1
 
 - **Try demo**: a fictional two-floor sample house with two simulated people
   and a visitor that only the radar sees.
-- **My house**: upload a picture of your floor plan, set the scale from one
-  wall you know, then drag rectangles to mark rooms. Until you pair the
-  bridge, "Juan" walks around it on simulated data.
+- **My house**: until you pair the bridge, "Juan" walks around your plan on
+  simulated data.
 - **Live map**: dots with initials that move smoothly, fading trails, tinted
   occupied rooms, a dashed grey "?" for radar-only targets, and "phone only"
   dots at the room centre.
@@ -69,7 +100,8 @@ HomeRadar/
     ├── PLAN.md      Architecture and milestones
     ├── PROTOCOL.md  How the app and bridge pair and talk (encryption included)
     ├── PRIVACY.md   Every piece of data the app handles (for Apple's privacy label)
-    └── sample-plan.png  A test floor plan whose rooms match the pretend Home Assistant
+    ├── sample-plan.png  The sample house (32 × 24 ft) the pretend Home Assistant plays
+    └── sample-plan.svg  The same, as a drawing (pnpm --filter @homeradar/bridge sample-plan)
 ```
 
 ## Requirements
@@ -135,6 +167,7 @@ and add `export EXPO_NO_TELEMETRY=1` to your `~/.zshrc`.
 | Web dashboard stub (http://localhost:3000) | `pnpm web` |
 | Bridge on your computer (setup page: http://localhost:8099) | `pnpm bridge` |
 | Pretend Home Assistant, to try the bridge without yours | `pnpm --filter @homeradar/bridge fake-ha` |
+| Redraw `docs/sample-plan.svg` | `pnpm --filter @homeradar/bridge sample-plan` |
 | All tests | `pnpm test` |
 | Type-check everything | `pnpm typecheck` |
 
@@ -200,10 +233,15 @@ called "Living room" matches the area "Living Room". When you draw rooms
 with the bridge connected, the app suggests your area names.
 
 For a room with a different name, tap it in the plan editor and pick its
-**Home Assistant area**. Someone in an area with no room shows in Who's home
-as "Office · not on your plan".
+**Home Assistant area**. Renaming a room keeps the area it was matched to.
+Someone in an area with no room shows in Who's home as "Office · not on your
+plan".
 
-### 6. Check the raw values
+### 6. Put your radars on the plan
+
+See [Placing radars](#placing-radars) below.
+
+### 7. Check the raw values
 
 - **People** tab: the exact Bermuda state (e.g. `"Kitchen"`), the area it
   matched, the room it landed in, and when it last changed.
@@ -233,22 +271,34 @@ In another:
 HA_URL=http://127.0.0.1:8124 HA_TOKEN=fake-token pnpm bridge
 ```
 
-The pretend Home Assistant has the areas Kitchen, Living Room, Bedroom and
-Office, moves Juan between them every 12 seconds, and has a kitchen radar
-that sees him while he's in the kitchen. Values typed before `pnpm bridge`
-override the ones in `.env`.
+The pretend Home Assistant plays the sample house in
+[`docs/sample-plan.png`](docs/sample-plan.png): a 32 × 24 ft floor with the
+areas Kitchen, Living Room, Bedroom and Office (the bath has no area), an
+LD2450 radar in each of those four rooms, and Juan walking between them. His
+phone's Bermuda area follows a few seconds late; the radars see him straight
+away. Values typed before `pnpm bridge` override the ones in `.env`.
 
-To see him on a map, use the sample floor plan in
-[`docs/sample-plan.png`](docs/sample-plan.png). Its rooms have the same names
-as those areas. To get it onto your iPhone, open the file on your Mac (Finder,
-`HomeRadar/docs`), right-click it, choose **Share → AirDrop** and pick your
-phone; it saves to Photos. Then in the app:
+To see him on a map, make the sample house's plan. Drawing it is the quickest:
 
-1. Map → **Main** → **Upload plan for Main** → **Choose from Photos**.
-2. **Set the scale**: drag one pin onto the top-left outside corner and the
-   other onto the top-right outside corner, type `10` and tap **Set scale**.
-3. Drag across each room to draw it and name it **Kitchen**, **Living Room**,
-   **Bedroom** or **Office**, then tap **Done, show the map**.
+1. On the first screen tap **Open my house**, then **Make a plan for Main**
+   (later: **Edit floor plans** → **Main**). Choose **Draw it on a grid**. Type **32 ft** wide and **24 ft** deep and tap **Start drawing**.
+2. **Rectangle**: drag from corner to corner for each room, using the
+   picture's sizes. Kitchen 0–11 ft across and 0–12 ft down; Living Room
+   11–32 ft by 0–12 ft; Bedroom 0–15 ft by 12–24 ft; Bath 26–32 ft by
+   17–24 ft. Name each one (your area names are offered).
+3. **Any shape** for the L-shaped Office: tap (15, 12), (32, 12), (32, 17),
+   (26, 17), (26, 24), (15, 24) ft, then the first corner again.
+4. **Next: place the radars.** Put each radar where the blue bar is in the
+   picture: Kitchen top wall at 5½ ft, Living Room top wall at 21½ ft,
+   Bedroom bottom wall at 7½ ft, Office left wall 6 ft down from its top.
+   Each one turns to face into its room.
+5. **Done, show the map.** Yellow circles follow Juan.
+
+To trace the picture instead, get it onto your iPhone: open the file on your
+Mac (Finder, `HomeRadar/docs`), right-click it, choose **Share → AirDrop** and
+pick your phone; it saves to Photos. Then **Main** → **Trace a picture** →
+**Photos**, put the scale pins on the two ends of the top wall (outside
+corners), type **32** ft and tap **Set scale**. Draw the rooms on top.
 
 ## Try it on your phone
 
@@ -275,8 +325,32 @@ texts only appear in a development or App Store build.
 
 ### What to check
 
-These are the things that could only be tested on a real phone. Milestone 2
+These are the things that could only be tested on a real phone. Milestone 3
 first:
+
+- [ ] **Drawing**: one finger draws, two fingers pinch to zoom and move the
+      plan, and the page doesn't scroll while you draw. The zoom buttons work.
+- [ ] Corners snap to the grid and to walls where you expect, and not when
+      you don't want them to. Tell me if snapping feels too strong or weak.
+- [ ] **Any shape**: tapping corners and tapping the first one again closes
+      the room. Dragging a corner or a whole room in **Select and edit**
+      follows your finger.
+- [ ] The ft and in boxes bring up a number keyboard and the keyboard
+      doesn't hide them.
+- [ ] **Trace a picture**: a photo from Photos and a file from Files both
+      load, including a large one (over 4 MB).
+- [ ] **Radars**: tapping places one on the nearest wall facing in; dragging
+      it and its handle works with a finger.
+- [ ] **Left and right**: stand to one side of a radar (not straight in front
+      of it) and check the yellow dot is on the same side as you. If it's
+      mirrored, tap **Left and right: normal** to swap it, and tell me,
+      because then the default is wrong for your radars.
+- [ ] A second phone (or after reinstalling Expo Go and pairing again) gets
+      the same plan, pictures included.
+- [ ] Close Expo Go completely and reopen: the plan, the units and the radars
+      are still there.
+
+Milestone 2:
 
 - [ ] **Pair with bridge**: the camera permission prompt appears, the camera
       shows, and the QR code on the setup page is read within a second or two.
@@ -292,20 +366,15 @@ first:
 - [ ] Close Expo Go completely and reopen: still paired.
 - [ ] Remove the phone on the setup page: the app says **Not paired**.
 
-From milestone 1:
+Milestone 1:
 
 - [ ] **Try demo**: dots glide, trails fade, **Pause** freezes them, the
       floor switcher shows Upstairs. Scrolling is smooth.
 - [ ] **Reduce motion** on (iPhone: Settings → Accessibility → Motion):
       dots jump instead of gliding and there are no trails.
-- [ ] **Set up my house → Main → Choose from Photos**: the picker opens and a
-      photo or screenshot of your plan (HEIC is fine) loads.
-- [ ] **Choose a file**: a PNG or JPEG from Files loads.
 - [ ] **Scale**: you can drag both pins with a finger, and tapping moves the
-      nearer pin. The page doesn't scroll while you drag.
-- [ ] **Rooms**: dragging draws a rectangle, tapping a room selects it, and
-      the keyboard doesn't hide the name box.
-- [ ] **Map**: your plan shows up dark. If it looks wrong (white, black or
+      nearer pin.
+- [ ] **Map**: a traced plan shows up dark. If it looks wrong (white, black or
       missing), tap **Plan: original** and note what you saw.
 - [ ] Close Expo Go completely, reopen the app, and tap **Open my house**:
       your plan and rooms are still there.
@@ -315,28 +384,80 @@ From milestone 1:
 If something fails, a screenshot and the red error screen's text (if any)
 are the most useful things to send back.
 
-## Using your own floor plan
+## Making your floor plan
 
-1. On the first screen tap **Set up my house**, then pick a floor (Upper, Main
-   or Basement).
-2. **Choose from Photos** or **Choose a file**: PNG, JPEG, HEIC or WebP.
-   Large images are shrunk to 3000 px on the long side. For a PDF, take a
-   screenshot of the page and use that.
-3. **Scale**: drag the two pins to the ends of a wall you know, type its
-   length (e.g. `4.2` or `4,2 m`), and tap **Set scale**. The app shows the
-   floor's total size so you can sanity-check it.
-4. **Rooms**: drag a rectangle over each room, give it a name (suggestions
-   are offered), and tap **Add room**. Tap a room to rename or delete it.
-   Rooms are rectangles for now. For an L-shaped room, use two rectangles.
-5. Tap **Done, show the map**.
+On the first screen tap **Set up my house** (or **Edit floor plans** once you
+have one), pick a floor (Upper, Main or Basement) and choose how to start.
+**Feet and inches** or **Metres** is at the top of that list; the app starts
+with the one your phone's region uses.
 
-Tips:
-- Rooms whose walls touch (within 30 cm) count as connected. The simulator
-  walks people through those gaps, so leave no big holes between rooms.
-- If your plan is white with black lines, the map shows it in dark colours.
-  If it looks wrong on your phone, tap **Plan: dark** to switch to the
-  original colours.
-- Everything you upload stays on the phone. See [`docs/PRIVACY.md`](docs/PRIVACY.md).
+### Draw it on a grid (no picture needed)
+
+1. Type the floor's outside width and depth and tap **Start drawing**. A
+   rough size is fine: you can change it on the **Size** step any time, and
+   the rooms stay where they are.
+2. Measure each room with a tape measure as you go. Wall-to-wall inside
+   sizes are fine; HomeRadar doesn't draw wall thickness.
+
+### Trace a picture
+
+1. **Photos** or **Files**: PNG, JPEG, HEIC or WebP. Large images are
+   shrunk to 3000 px on the long side. For a PDF, take a screenshot of the
+   page and use that. A photo of a paper plan works if it's taken straight
+   on.
+2. **Set the scale**: drag the two pins to the ends of a wall you know, type
+   its length, and tap **Set scale**. The app shows the floor's total size so
+   you can sanity-check it. The longest wall you know gives the best result.
+
+### Rooms
+
+- **Rectangle**: drag from one corner of the room to the opposite one.
+- **Any shape**: tap each corner in turn, then tap the first corner again
+  (or **Finish shape**). **Undo corner** takes back the last one.
+- **Select and edit**: tap a room, then drag its corners, tap **+** in the
+  middle of a wall to add a corner, drag inside the room to move it, or type
+  its width and depth. You can also rename it, link it to a Home Assistant
+  area, or delete it here.
+- Corners stick to the grid (every 6 in, or 10 cm), to walls and to other
+  rooms' corners, and line up with corners nearby. Zoom in for fine work:
+  pinch, or use the **+** and **−** buttons.
+- Give each room the name of its Home Assistant area and people show up in
+  it automatically. Rooms whose walls touch count as connected; the
+  simulator walks people through those gaps.
+
+### Placing radars
+
+Once the floor has rooms, tap **Next: place the radars**, or **Place on
+plan** next to a radar on the Sensors tab. This needs the bridge, because the
+list of radars comes from it.
+
+1. Pick a radar from the list, then tap where it is on the plan. It sticks to
+   the nearest wall and turns to face into the room.
+2. Drag it along the wall to move it. To turn it, drag the round handle in
+   front of it, or tap **−15°** / **+15°**. **Face into the room** straightens
+   it again.
+3. The light cone is what an LD2450 covers: 6 m (about 20 ft) and 120°.
+   Its live readings appear as yellow circles.
+4. **Check left and right.** Stand a few feet to one side of the radar's
+   centre line. Your yellow circle should be on the same side on the plan.
+   If it's mirrored, tap **Left and right: normal** to swap it.
+5. **Done, show the map**: the map shows the same yellow circles.
+
+The plan is kept on your phones and on the bridge, nowhere else. See
+[`docs/PRIVACY.md`](docs/PRIVACY.md).
+
+### Sharing between phones
+
+Every paired phone shows the same plan. Changes go to the bridge as you make
+them, and the plan list says **Shared with (your bridge). Saved by Phone 1…**
+once the bridge has them. Away from home the plan list says **Not
+connected**: keep editing, and the changes are shared when the phone is back
+on your Wi-Fi. If another phone changed the plan in the meantime, the app
+asks which one everyone should use, and the other is replaced on every phone.
+
+To start over, the bridge's setup page has **Clear shared plan**. It removes
+only the bridge's copy: phones keep theirs, and the next phone to connect
+shares its plan again.
 
 ## Finding your Home Assistant entity names
 
@@ -405,8 +526,9 @@ gets a token; it only gets what the bridge sends it.
 - **On your computer** (`pnpm bridge`): the setup page is
   http://localhost:8099, and http://localhost:8099/health returns JSON. Phones
   connect to `ws://<your Mac's address>:8099/ws`. The bridge keeps its people
-  and paired phones in `apps/bridge/data/bridge.json` (git-ignored, readable
-  only by you).
+  and paired phones in `apps/bridge/data/bridge.json`, the shared floor plan
+  in `apps/bridge/data/plan.json` and its pictures in `apps/bridge/data/plans/`
+  (all git-ignored, readable only by you).
 - **As an add-on** (not tested yet, see below): build the bundle with
   `pnpm --filter @homeradar/bridge build`, which writes
   `apps/bridge/addon/app/index.mjs`. Then copy the `apps/bridge/addon` folder
@@ -438,51 +560,54 @@ bridge's address instead (its IP and its `.local` name, tried in turn).
   not.
 - **My house once paired**: people's rooms are real, from Bermuda. Each
   person is drawn at the centre of their room because Bermuda only knows the
-  room, not where in it. Radar targets are shown raw on the Sensors tab but
-  not on the map yet (milestone 3 places them), so there are no "unknown
-  person" dots from real radars yet.
+  room, not where in it. Radar readings are real and shown raw, as yellow
+  circles, where the radar says they are. They aren't matched to people yet
+  (milestone 4), so there are no "unknown person" dots from real radars yet.
 
 ## What was tested, and what wasn't
 
 Tested here (Linux, headless Chromium at phone size, 390 × 844):
-- 121 automated tests, 103 for the core and 18 for the bridge
-  (`pnpm test`): the encryption and handshake, Home Assistant parsing, the
-  bridge talking to a pretend Home Assistant over a real WebSocket, pairing,
-  removal, and wrong keys being refused.
+- 193 automated tests, 162 for the core and 31 for the bridge
+  (`pnpm test`). New in milestone 3: feet and inches (reading and showing
+  them), room shapes (corners, crossing walls, moving, resizing), snapping,
+  the radar maths (readings in front of, left of and right of a radar turned
+  every way, mirrored or not), deciding which plan wins between phones and
+  the bridge, and the bridge storing plans and pictures.
 - Type checks for all four packages (`pnpm typecheck`).
-- End to end with the pretend Home Assistant: setup page → add Juan → pair
-  a phone → paste the link in the app (web build) → **Live** → People and
-  Sensors tabs show the raw values → upload a plan, link a room to an area →
-  Juan moves through Kitchen, Lounge (linked to Living Room), Bedroom and
-  "Office · not on your plan" → remove the phone → **Not paired**.
-- Outages: Home Assistant stopped and restarted, the bridge stopped and
-  restarted: the app shows the right chip and goes back to **Live** by itself.
-  The pairing survives a reload.
-- The iOS and Android JavaScript bundles build (`expo export`), and every
-  native library matches the versions Expo SDK 58 expects.
-- The app's native settings (camera permission text, no microphone, local
-  network access, Android plain-WebSocket permission, pairing key kept out of
-  backups) come out as intended in `expo config`.
+- End to end with the pretend Home Assistant: 31 checks, using the web build
+  as two "phones".
+  - Drawing: the 32 × 24 ft sample house in feet with exact room sizes, the
+    L-shaped office as one room, typing a room's size, and dragging a corner
+    out and back.
+  - Radars: placing the four radars by tapping (each faces into its room),
+    turning one, and the live reading in the editor.
+  - The map: the yellow circle lands within 6 cm of where the pretend Juan
+    really is, including well to the left and right of each radar.
+  - The Sensors tab, metres after a reload, and the bridge's setup page.
+  - Sharing: the plan reaches a second phone, an edit on that phone reaches
+    the first, and a traced picture floor reaches the second phone with its
+    picture.
+  - Offline: with the bridge stopped, both phones edit the plan. When it
+    comes back, the second phone asks which plan to keep, and renamed rooms
+    keep their area.
+- The demo still runs.
 
-**Not tested** (no Mac, phone or Home Assistant here):
-- Your real Home Assistant, Bermuda sensors and radars. The parsing follows
-  Home Assistant's WebSocket API and ESPHome's LD2450 entity names, but the
-  exact values your Bermuda sensor reports are unknown until you check the
-  People tab.
-- Scanning the QR code with the camera (the test pasted the link instead),
-  and the camera permission prompt.
-- The app on a real phone or in Expo Go at all for milestone 2, including the
-  encryption running on the phone's JavaScript engine (Hermes) and storing
-  the pairing in the iOS Keychain.
-- The phone reaching the bridge over your Wi-Fi, macOS firewall prompts, and
-  the `.local` fallback address.
-- Bonjour announcements on a real network.
-- Building or running the Home Assistant add-on (Docker image, Supervisor
-  token, ingress panel, host network). The Docker build couldn't download its
-  base image here.
-- From milestone 1: the native photo and file pickers, saving plans to phone
-  storage, the dark-plan colour filter on iOS and Android, and a native App
-  Store build.
+**Not tested** (no Mac, phone, radar or Home Assistant here):
+- Anything with a real finger: drawing, dragging corners and radars, pinch
+  zoom, two-finger panning, and whether snapping feels right. The tests use a
+  mouse in a browser, which can't pinch.
+- The number keyboard for the ft and in boxes.
+- The photo and file pickers, saving plans and pictures in the phone's
+  storage (iOS and Android), and shrinking large pictures on the phone.
+- **Real LD2450 radars.** Left and right follow the LD2450's documented
+  convention as ESPHome reports it, but they've only been checked against the
+  pretend Home Assistant, which uses the same assumption. That's why there's a
+  **Left and right** switch; please check it (see
+  [Placing radars](#placing-radars)).
+- Your real Home Assistant, Bermuda sensors and radars, scanning the QR code
+  with the camera, the phone reaching the bridge over your Wi-Fi, Bonjour,
+  and the Home Assistant add-on (as in milestone 2).
+- A native App Store build.
 
 ## Shipping to the App Store (later)
 
@@ -502,10 +627,19 @@ Tested here (Linux, headless Chromium at phone size, 390 × 844):
 - **The phone can't reach the dev server**: make sure both are on the same
   Wi-Fi, or try `pnpm --filter @homeradar/mobile start --tunnel` (Expo may
   ask to install its tunnel helper the first time).
-- **"Rooms" step is greyed out**: set the scale first.
-- **"That's smaller than 0.5 m on a side"**: rooms must be at least 0.5 m
-  on each side. If normal-sized rooms are refused, the scale is probably
-  wrong. Set it again from a longer wall.
+- **"Rooms" step is greyed out**: set the scale (traced picture) or the size
+  (drawn floor) first. **"Radars"** is greyed out until the floor has a room.
+- **"That room is too small"**: rooms must be at least 1 ft 8 in (50 cm) on
+  each side. If normal-sized rooms are refused on a traced picture, the scale
+  is probably wrong. Set it again from a longer wall.
+- **"The room's walls cross each other"**: move the corner back, or delete
+  it (select the room, tap the corner, **Delete the selected corner**).
+- **The yellow circle is on the wrong side of the room**: tap **Left and
+  right** for that radar. If the circles appear behind the wall, the radar is
+  facing the wrong way: tap **Face into the room**.
+- **The plan list asks which plan to keep**: two phones changed the plan
+  while one was away. Pick the one you want; the other is replaced
+  everywhere.
 
 Bridge and pairing:
 - **Bridge offline** in the app: is `pnpm bridge` still running and the Mac

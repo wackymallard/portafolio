@@ -12,16 +12,18 @@ and the bridge talks only to your Home Assistant and your own devices.
 
 | Data | Where it is stored | Leaves the home network? | Since |
 | --- | --- | --- | --- |
-| Floor plan images you upload | On the phone, in the app's documents folder. From milestone 3, also on your bridge so every device shares it. | No | M1 |
-| Room outlines, names, plan scale, and which Home Assistant area each room is linked to | Same as above (`plan.json`) | No | M1 (links: M2) |
-| Plan colour setting (dark / original) | Phone | No | M1 |
+| Floor plan pictures you upload (re-encoded, see Photos below) | Phone: the app's documents folder (`homeradar/images`, named by fingerprint). Bridge: `plans/` next to `plan.json`, sent to each paired phone that doesn't have it yet. | No | M1 (bridge: M3) |
+| The floor plan: floor sizes, room outlines and names, plan scale, which Home Assistant area each room is linked to, and where each radar is | Phone (`plan.json`) and bridge (`plan.json`, file mode 0600), sent to every paired phone | No | M1 (links: M2, bridge and radars: M3) |
+| Who saved the plan last and when: the phone's label ("Phone 1") and a time, plus a version number | Bridge (`plan.json`), shown on paired phones and the setup page | No | M3 |
+| Which bridge version of the plan this phone has, and whether it has unshared changes | Phone (`plan.json`) | No | M3 |
+| Home Assistant area names and ids, from the last time the bridge was reached | Phone (`plan.json`), so rooms keep their area when the plan is edited away from home. Deleted when you tap **Forget bridge**. | No | M3 |
+| Plan colour setting (dark / original) and units (feet and inches / metres) | Phone (`plan.json`). The units default comes from the phone's region setting, read on the phone. | No | M1 (units: M3) |
 | People: name, colour, and their phone's Bermuda entity id (e.g. `sensor.juan_phone_area`) | Bridge (`bridge.json`, entered on its setup page). Sent to paired phones, kept in memory there. Before pairing, the simulated house uses a built-in "Juan". | No | M2 |
-| Home Assistant area names and ids | Read live from Home Assistant by the bridge; sent to paired phones; memory only | No | M2 |
+| Home Assistant area names and ids | Read live from Home Assistant by the bridge; sent to paired phones (kept there, see above) | No | M2 |
 | Each person's raw Bermuda state (the area name it reports) and when it changed | Read live by the bridge; sent to paired phones; memory only | No | M2 |
 | Live positions: room, x/y on the plan, walking or still | Worked out on the phone from what the bridge sends (on the bridge from milestone 4); memory only | No | M1 (simulated), M2 (real) |
 | Radar names, entity ids and raw targets (x/y in mm) | Read live by the bridge; sent to paired phones; memory only | No | M2 |
 | Activity history (room visits over time) | Bridge only, SQLite in the add-on's `/data` folder | No | M5 |
-| Radar sensor placement (position, rotation) | Bridge, phone | No | M3 |
 | Pairing: bridge id and name, this phone's id and key | Phone: iOS Keychain / Android Keystore via expo-secure-store, marked "this device only" so a backup can't restore it onto another phone, and left out of Android backups (web build for testing: browser storage). Bridge: `bridge.json`, file mode 0600 (`/data` in the add-on). | No | M2 |
 | Paired phones on the bridge: label ("Phone 1"), created, paired and last-seen times | Bridge (`bridge.json`) | No | M2 |
 | Bridge address on your network (IP and `.local` name) | Phone, inside the pairing | No | M2 |
@@ -37,6 +39,10 @@ and the bridge talks only to your Home Assistant and your own devices.
   a fresh session key. The connection is plain `ws://` underneath, which is
   why the app allows local-network cleartext (iOS `NSAllowsLocalNetworking`,
   Android `usesCleartextTraffic`).
+- The floor plan and its pictures go the same way, inside the encrypted
+  connection: a phone sends its changes to the bridge, and the bridge sends
+  them to the other paired phones. Pictures travel in 64 KB pieces and are
+  checked against their SHA-256 fingerprint on arrival.
 - Bridge ↔ Home Assistant: Home Assistant's WebSocket API with the token,
   over your network (or inside the Supervisor for the add-on).
 - The bridge announces itself on the local network with Bonjour
@@ -49,7 +55,9 @@ and the bridge talks only to your Home Assistant and your own devices.
 
 The photo picker only gives the app the single image you choose (on iOS it
 uses the system picker, which needs no library-wide permission). On import the
-image is re-encoded as PNG, which removes photo metadata such as GPS location.
+image is re-encoded as PNG (or JPEG, if the PNG would be over 4 MB), which
+removes photo metadata such as GPS location. Only the re-encoded copy is kept
+and shared with the bridge.
 
 ### Permissions the app asks for
 
@@ -68,7 +76,8 @@ Face ID is not used: the pairing key is protected by the Keychain without it.
 device in a way that you (the developer) or a third party can access. Floor
 plans, people, positions and sensor readings only travel between the phone
 and the user's own bridge on their own network, encrypted, so none of it is
-collected. This stays true in milestone 2.
+collected. This stays true in milestone 3: the plan and its pictures are
+shared with the bridge and other paired phones, which are all the user's own.
 
 `app.config.ts` also ships an iOS privacy manifest that declares no tracking
 and no collected data types. The Expo libraries include their own manifests

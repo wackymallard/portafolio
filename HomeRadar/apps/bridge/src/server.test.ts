@@ -1,20 +1,28 @@
-import { mkdtemp, rm, stat } from "node:fs/promises";
+import { mkdtemp, readdir, rm, stat } from "node:fs/promises";
 import { request } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { WebSocket } from "ws";
 import {
+  IMAGE_CHUNK_BYTES,
   LocalBridgeConnection,
+  PlanSync,
   addRectRoom,
   createEmptyFloor,
+  imageHash,
   parsePairingLink,
+  setFloorImage,
+  toSharedFloors,
   type ConnectionEvent,
   type Floor,
+  type ImageMime,
+  type PlanSyncRecord,
   type Snapshot,
 } from "@homeradar/core";
 import { adminAllowed } from "./admin";
 import { HomeAssistantClient } from "./ha/client";
+import { IMAGE_DIR, PLAN_FILE, PlanStore } from "./plans";
 import { startBridgeServer, type BridgeServer } from "./server";
 import { BridgeStore, PAIRING_TTL_MS, STORE_FILE } from "./store";
 import { startFakeHomeAssistant, type FakeHomeAssistant } from "./testing/fakeHomeAssistant";
@@ -132,6 +140,7 @@ describe("bridge server", () => {
   let client: HomeAssistantClient;
   let server: BridgeServer;
   let store: BridgeStore;
+  let plans: PlanStore;
   const connections: LocalBridgeConnection[] = [];
 
   beforeEach(async () => {
@@ -154,7 +163,8 @@ describe("bridge server", () => {
     client = new HomeAssistantClient({ url: ha.url, token: "token" });
     client.start();
     store = await BridgeStore.open(dir);
-    server = await startBridgeServer({ port: 0, host: "127.0.0.1", bridgeName: "Test bridge", store, source: client, publicHost: "127.0.0.1", heartbeatMs: 300 });
+    plans = await PlanStore.open(dir);
+    server = await startBridgeServer({ port: 0, host: "127.0.0.1", bridgeName: "Test bridge", store, plans, source: client, publicHost: "127.0.0.1", heartbeatMs: 300 });
     await waitFor(() => client.status === "connected");
   });
 
@@ -197,6 +207,93 @@ describe("bridge server", () => {
     };
     return { connection, events, latestSnapshot };
   }
+
+  /** A phone with PlanSync wired up the way the app does it, keeping pictures in memory. */
+  function syncingPhone(link: string, floors: Floor[]) {
+    const credentials = parsePairingLink(link)!;
+    const images = new Map<string, { bytes: Uint8Array; mime: ImageMime }>();
+    const state = { floors, record: null as PlanSyncRecord | null };
+    const connection = new LocalBridgeConnection({ credentials, floors, random, socketFactory: (url) => new WebSocket(url) });
+    connections.push(connection);
+    const sync = new PlanSync({
+      bridgeId: credentials.bridgeId,
+      floors,
+      host: {
+        send: (message) => connection.send(message),
+        readImage: async (hash) => images.get(hash) ?? null,
+        imageUri: async (hash) => (images.has(hash) ? `mem://${hash}` : null),
+        writeImage: async (hash, mime, bytes) => {
+          images.set(hash, { bytes, mime });
+          return `mem://${hash}`;
+        },
+        applyPlan: async (next) => {
+          state.floors = next;
+          connection.setFloors(next);
+        },
+        saveRecord: async (record) => {
+          state.record = record;
+        },
+      },
+    });
+    connection.subscribe((e) => {
+      if (e.type === "status") sync.setOnline(e.status === "live");
+      if (e.type === "plan") sync.handle(e.message);
+    });
+    const edit = (next: Floor[]) => {
+      state.floors = next;
+      connection.setFloors(next);
+      sync.localChanged(next);
+    };
+    return { connection, sync, images, state, edit };
+  }
+
+  it("shares the floor plan and its picture between phones", async () => {
+    // A 150 KB "photo": three pieces on the wire.
+    const picture = new Uint8Array(IMAGE_CHUNK_BYTES * 2 + 20_000);
+    for (let i = 0; i < picture.length; i += 1) picture[i] = (i * 7) % 256;
+    picture.set([0xff, 0xd8, 0xff, 0xe0]);
+    const hash = imageHash(picture);
+    const withPicture = plan().map((f) => setFloorImage(f, { uri: "file:///photo.jpg", widthPx: 2000, heightPx: 1600, hash, bytes: picture.length }, 5));
+
+    const one = syncingPhone(await pairPhone(), withPicture);
+    one.images.set(hash, { bytes: picture, mime: "image/jpeg" });
+    await one.connection.connect();
+    await waitFor(() => one.sync.status.kind === "synced");
+    expect(plans.plan?.revision).toBe(1);
+    expect(plans.plan?.updatedBy).toBe("Phone 1");
+    expect(await readdir(join(dir, IMAGE_DIR))).toEqual([`${hash}.jpg`]);
+    expect((await stat(join(dir, PLAN_FILE))).mode & 0o777).toBe(0o600);
+
+    const two = syncingPhone(await pairPhone(), [createEmptyFloor("main", "Main", 0)]);
+    await two.connection.connect();
+    await waitFor(() => two.sync.status.kind === "synced");
+    expect(two.images.get(hash)?.bytes).toEqual(picture);
+    expect(two.state.floors[0]!.image).toMatchObject({ uri: `mem://${hash}`, hash });
+    expect(two.state.floors[0]!.rooms.map((r) => r.name)).toEqual(["Kitchen", "Living room"]);
+    expect(two.state.record).toMatchObject({ revision: 1, dirty: false });
+
+    // An edit on phone 2 reaches phone 1 while both are connected.
+    const floor = two.state.floors[0]!;
+    two.edit([addRectRoom(floor, { x: 0, y: 4000, width: 4000, height: 4000 }, "Bedroom").floor]);
+    await waitFor(() => one.state.floors[0]!.rooms.length === 3);
+    expect(plans.plan).toMatchObject({ revision: 2, updatedBy: "Phone 2" });
+    await waitFor(() => one.sync.status.kind === "synced" && two.sync.status.kind === "synced");
+
+    // The setup page summarises it.
+    const page = await http(server.port, "/");
+    expect(page.body).toContain("3 rooms");
+    expect(page.body).toContain("Saved by Phone 2");
+  });
+
+  it("refuses plan messages from a phone that isn't paired", async () => {
+    const socket = new WebSocket(`ws://127.0.0.1:${server.port}/ws`);
+    const messages: string[] = [];
+    socket.on("message", (d) => messages.push(d.toString()));
+    await waitFor(() => messages.length === 1);
+    socket.send(JSON.stringify({ type: "plan_put", requestId: "p1", baseRevision: 0, floors: toSharedFloors(plan()) }));
+    await waitFor(() => socket.readyState === WebSocket.CLOSED);
+    expect(plans.plan).toBeNull();
+  });
 
   it("serves a health check without names or data", async () => {
     const health = JSON.parse((await http(server.port, "/health", { host: "192.168.1.20" })).body) as Record<string, unknown>;

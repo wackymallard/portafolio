@@ -31,7 +31,8 @@ Phones connect to port **8099** on your Home Assistant machine.
 - Each phone gets its own key in its QR code. The key is never sent over the
   network: the phone proves it has it, and everything after that is encrypted
   (XChaCha20-Poly1305). Remove a phone on the setup page to cut it off at once.
-- Paired phone keys are kept in the add-on's private `/data` folder.
+- Paired phone keys and the shared floor plan (with its pictures) are kept
+  in the add-on's private `/data` folder.
 
 ## Privacy
 

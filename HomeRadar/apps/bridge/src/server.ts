@@ -6,6 +6,7 @@ import { WebSocketServer } from "ws";
 import { handleAdmin, type AdminContext } from "./admin";
 import { ClientHub } from "./clients";
 import { HomeModel, type HomeSource } from "./home";
+import type { PlanStore } from "./plans";
 import type { BridgeStore } from "./store";
 
 export const BRIDGE_VERSION = "0.2.0";
@@ -15,6 +16,7 @@ export interface BridgeServerOptions {
   host: string;
   bridgeName: string;
   store: BridgeStore;
+  plans: PlanStore;
   source: HomeSource;
   /** Address to put in pairing links instead of the detected ones. */
   publicHost?: string | null;
@@ -37,14 +39,15 @@ export interface BridgeServer {
  *   GET  /health  JSON status, safe to expose (no names or data)
  *   GET  /        setup page (this computer or Home Assistant's sidebar only)
  *   POST /        setup page actions
- *   WS   /ws      paired phones: challenge, auth, then encrypted home + live
+ *   WS   /ws      paired phones: challenge, auth, then encrypted home, live and the shared plan
  */
 export async function startBridgeServer(options: BridgeServerOptions): Promise<BridgeServer> {
   const log = options.log ?? (() => {});
   const model = new HomeModel(options.store, options.source, options.heartbeatMs ? { heartbeatMs: options.heartbeatMs } : {});
-  const hub = new ClientHub(options.store, model, { bridgeName: options.bridgeName, version: BRIDGE_VERSION, log });
+  const hub = new ClientHub(options.store, model, options.plans, { bridgeName: options.bridgeName, version: BRIDGE_VERSION, log });
   const admin: Omit<AdminContext, "port"> = {
     store: options.store,
+    plans: options.plans,
     model,
     hub,
     bridgeName: options.bridgeName,
@@ -62,7 +65,8 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
       res.end("Something went wrong.");
     });
   });
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+  // Big enough for one encrypted piece of a picture (64 KB → about 117 KB) or a large plan.
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 1_000_000 });
   http.on("upgrade", (req, socket, head) => {
     if ((req.url ?? "").split("?")[0] !== BRIDGE_WS_PATH) {
       socket.destroy();

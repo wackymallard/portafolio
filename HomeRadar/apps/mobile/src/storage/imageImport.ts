@@ -3,7 +3,11 @@ import * as DocumentPicker from "expo-document-picker";
 import { ImageManipulator, SaveFormat } from "expo-image-manipulator";
 import * as ImagePicker from "expo-image-picker";
 import { Image } from "react-native";
+import { fileSize } from "./fileSize";
 import type { PickedImage } from "./types";
+
+/** Above this, a PNG is saved again as JPEG: photos of plans are much smaller that way. */
+const PNG_LIMIT_BYTES = 4 * 1024 * 1024;
 
 export type ImageSource = "photos" | "files";
 
@@ -14,9 +18,10 @@ function imageSize(uri: string): Promise<{ width: number; height: number }> {
 }
 
 /**
- * Lets the user choose a floor plan image, then re-encodes it as PNG, at most
- * MAX_IMAGE_SIDE_PX on the long side. Re-encoding also strips photo metadata
- * such as GPS location. Returns null if the user cancels.
+ * Lets the user choose a floor plan image, then re-encodes it, at most
+ * MAX_IMAGE_SIDE_PX on the long side: as PNG (sharp lines), or JPEG when the
+ * PNG would be big (a photo). Re-encoding also strips photo metadata such as
+ * GPS location. Returns null if the user cancels.
  */
 export async function pickPlanImage(source: ImageSource): Promise<PickedImage | null> {
   let picked: PickedImage | null = null;
@@ -51,6 +56,9 @@ async function normalise(image: PickedImage): Promise<PickedImage> {
     context.resize({ width: Math.round(image.width * k), height: Math.round(image.height * k) });
   }
   const rendered = await context.renderAsync();
-  const saved = await rendered.saveAsync({ format: SaveFormat.PNG });
+  let saved = await rendered.saveAsync({ format: SaveFormat.PNG });
+  if ((await fileSize(saved.uri)) > PNG_LIMIT_BYTES) {
+    saved = await rendered.saveAsync({ format: SaveFormat.JPEG, compress: 0.85 });
+  }
   return { uri: saved.uri, width: saved.width, height: saved.height };
 }

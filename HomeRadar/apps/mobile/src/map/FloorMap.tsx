@@ -1,13 +1,17 @@
 import {
   colors,
   darkPlanColorMatrix,
+  directionFromDeg,
+  pointInPolygon,
   polygonBounds,
-  polygonCentroid,
   ROOM_TINT_OPACITY,
   trailOpacity,
+  visualCentre,
   withAlpha,
   type Floor,
   type Person,
+  type Point,
+  type Room,
 } from "@homeradar/core";
 import { memo, useMemo } from "react";
 import { View } from "react-native";
@@ -20,6 +24,7 @@ import Svg, {
   Image as SvgImage,
   Line,
   Polygon,
+  Rect,
   Text as SvgText,
 } from "react-native-svg";
 import { fontFamily } from "@/theme";
@@ -37,6 +42,15 @@ export interface FloorMapProps {
   /** Turn the uploaded plan's light background dark to match the theme. */
   darkenImage?: boolean;
   dimmed?: boolean;
+  /** Where each placed radar sees someone right now (raw readings, before fusing with phones). */
+  radarTargets?: Point[];
+}
+
+/** Room names sit along the top of the room, clear of the centre where "phone only" markers go. */
+function labelPoint(room: Room, k: number): Point {
+  const c = visualCentre(room.polygon);
+  const top = { x: c.x, y: polygonBounds(room.polygon).y + 17 * k };
+  return pointInPolygon({ x: top.x, y: top.y - 8 * k }, room.polygon) ? top : { x: c.x, y: c.y - 22 * k };
 }
 
 const points = (polygon: { x: number; y: number }[]) => polygon.map((p) => `${p.x},${p.y}`).join(" ");
@@ -53,6 +67,7 @@ export const FloorMap = memo(function FloorMap({
   width,
   darkenImage = true,
   dimmed,
+  radarTargets = [],
 }: FloorMapProps) {
   const vbW = floor.widthMm + PAD_MM * 2;
   const vbH = floor.heightMm + PAD_MM * 2;
@@ -80,6 +95,19 @@ export const FloorMap = memo(function FloorMap({
             <FeColorMatrix type="matrix" values={matrix} {...SRGB} />
           </Filter>
         </Defs>
+
+        {floor.drawn && !floor.image ? (
+          <Rect
+            x={0}
+            y={0}
+            width={floor.widthMm}
+            height={floor.heightMm}
+            fill="none"
+            stroke={colors.wall}
+            strokeWidth={1.5 * k}
+            strokeDasharray={`${6 * k} ${5 * k}`}
+          />
+        ) : null}
 
         {floor.image ? (
           <SvgImage
@@ -114,15 +142,12 @@ export const FloorMap = memo(function FloorMap({
         })}
 
         {floor.rooms.map((room) => {
-          // Names sit along the top of the room, clear of the centre where
-          // "phone only" markers go.
-          const c = polygonCentroid(room.polygon);
-          const top = polygonBounds(room.polygon).y;
+          const at = labelPoint(room, k);
           return (
             <SvgText
               key={`label-${room.id}`}
-              x={c.x}
-              y={top + 17 * k}
+              x={at.x}
+              y={at.y}
               fontSize={11 * k}
               fontFamily={fontFamily.bodyMedium}
               fill={colors.muted}
@@ -132,6 +157,37 @@ export const FloorMap = memo(function FloorMap({
             </SvgText>
           );
         })}
+
+        {floor.sensors.map((sensor) => {
+          // A short bar on the wall, across the way the radar faces.
+          const f = directionFromDeg(sensor.pose.rotationDeg);
+          const half = 6 * k;
+          return (
+            <Line
+              key={`radar-${sensor.id}`}
+              x1={sensor.pose.x + f.y * half}
+              y1={sensor.pose.y - f.x * half}
+              x2={sensor.pose.x - f.y * half}
+              y2={sensor.pose.y + f.x * half}
+              stroke={colors.muted}
+              strokeWidth={4 * k}
+              strokeLinecap="round"
+              opacity={0.8}
+            />
+          );
+        })}
+
+        {radarTargets.map((t, i) => (
+          <Circle
+            key={`target-${i}`}
+            cx={t.x}
+            cy={t.y}
+            r={5 * k}
+            fill={withAlpha(colors.warn, 0.35)}
+            stroke={colors.warn}
+            strokeWidth={1.5 * k}
+          />
+        ))}
 
         {onFloor.map((track) => {
           const color = track.personId ? peopleById.get(track.personId)?.color ?? colors.unknown : colors.unknown;

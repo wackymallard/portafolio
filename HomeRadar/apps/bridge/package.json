@@ -10,7 +10,8 @@
     "build": "esbuild src/index.ts --bundle --platform=node --target=node22 --format=esm --external:bufferutil --external:utf-8-validate --banner:js=\"import { createRequire } from 'node:module'; const require = createRequire(import.meta.url);\" --outfile=addon/app/index.mjs",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "fake-ha": "tsx src/testing/runFakeHomeAssistant.ts"
+    "fake-ha": "tsx src/testing/runFakeHomeAssistant.ts",
+    "sample-plan": "tsx src/testing/writeSamplePlan.ts"
   },
   "dependencies": {
     "@homeradar/core": "workspace:*",

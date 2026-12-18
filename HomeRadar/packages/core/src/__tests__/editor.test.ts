@@ -82,7 +82,7 @@ describe("rooms", () => {
   });
 
   it("rejects rooms that are mis-drags", () => {
-    expect(() => addRectRoom(base, { x: 0, y: 0, width: 300, height: 3000 }, "Tiny")).toThrow(/at least/);
+    expect(() => addRectRoom(base, { x: 0, y: 0, width: 300, height: 3000 }, "Tiny")).toThrow(/too small/);
     expect(() => addRectRoom(base, { x: 20_000, y: 0, width: 3000, height: 3000 }, "Away")).toThrow(
       /on top of the plan/,
     );
@@ -95,6 +95,21 @@ describe("rooms", () => {
     floor = renameRoom(second.floor, "bedroom-2", "  Guest room ");
     expect(floor.rooms[1]!.name).toBe("Guest room");
     expect(floor.rooms[1]!.id).toBe("bedroom-2");
+  });
+
+  it("keeps a room's Home Assistant area when it is renamed", () => {
+    const areas = [
+      { id: "bedroom", name: "Bedroom" },
+      { id: "office", name: "Office" },
+    ];
+    const added = addRectRoom(base, { x: 0, y: 0, width: 3000, height: 3000 }, "Bedroom");
+    const renamed = renameRoom(added.floor, added.room.id, "Main bedroom", areas);
+    expect(renamed.rooms[0]).toMatchObject({ name: "Main bedroom", haAreaId: "bedroom" });
+    // A room already linked keeps its own link, whatever the new name matches.
+    const again = renameRoom(renamed, added.room.id, "Office", areas);
+    expect(again.rooms[0]).toMatchObject({ name: "Office", haAreaId: "bedroom" });
+    // Without areas (the demo, or not paired) it is a plain rename.
+    expect(renameRoom(added.floor, added.room.id, "Den").rooms[0]!.haAreaId).toBeUndefined();
   });
 
   it("names an unnamed room from the suggestions", () => {

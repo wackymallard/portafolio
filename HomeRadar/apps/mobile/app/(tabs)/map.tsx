@@ -1,5 +1,5 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { floorHasPlan, floorsTopDown, type Floor } from "@homeradar/core";
+import { floorHasPlan, floorsTopDown, placeFrameTargets, type Floor, type Point } from "@homeradar/core";
 import { router } from "expo-router";
 import { useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
@@ -56,6 +56,16 @@ export default function MapScreen() {
       ? chosenFloorId
       : pickDefaultFloor(floors, snapshot?.tracks[0]?.floorId);
   const floor = floors.find((f) => f.id === floorId);
+
+  // Live: what each placed radar sees, as raw dots (fusing them with phones comes in milestone 4).
+  const radarTargets: Point[] = [];
+  if (source === "bridge" && floor) {
+    const frames = new Map((session.bridge?.live?.radars ?? []).map((f) => [f.id, f]));
+    for (const sensor of floor.sensors) {
+      const frame = frames.get(sensor.entityPrefix);
+      if (frame) radarTargets.push(...placeFrameTargets(frame, sensor).map((t) => t.at));
+    }
+  }
 
   const statusView = describeStatus(source, session.status, session.bridge);
   // Live data that stopped arriving (bridge or Home Assistant down): keep the last positions, but faded.
@@ -116,6 +126,7 @@ export default function MapScreen() {
                 width={mapWidth}
                 dimmed={paused || stale}
                 darkenImage={session.darkPlan}
+                radarTargets={paused ? [] : radarTargets}
               />
             ) : null}
           </View>
@@ -148,7 +159,7 @@ export default function MapScreen() {
               />
             ) : null}
           </View>
-          <Legend people={config.people} />
+          <Legend people={config.people} radarReadings={source === "bridge" && floor.sensors.length > 0} />
         </Card>
       ) : floor ? (
         <EmptyState
@@ -156,14 +167,14 @@ export default function MapScreen() {
           title={`No plan for ${floor.name} yet`}
           body={
             mode === "home"
-              ? "Upload a picture of this floor's plan, set its scale and mark the rooms."
+              ? "Draw this floor on a measured grid, or trace a picture of its plan."
               : "This floor has no plan."
           }
         >
           {mode === "home" ? (
             <Button
-              label={`Upload plan for ${floor.name}`}
-              icon="cloud-upload-outline"
+              label={`Make a plan for ${floor.name}`}
+              icon="create-outline"
               onPress={() => router.push({ pathname: "/plan/[floorId]", params: { floorId: floor.id } })}
             />
           ) : null}
@@ -173,8 +184,8 @@ export default function MapScreen() {
       {mode === "home" && floor && floorHasPlan(floor) && floor.rooms.length === 0 ? (
         <Txt variant="caption" style={styles.hint}>
           {source === "bridge"
-            ? "Mark the rooms on your plan, named like your Home Assistant areas, to see people on it."
-            : "Mark the rooms on your plan to see simulated movement on it."}
+            ? "Draw the rooms on your plan, named like your Home Assistant areas, to see people on it."
+            : "Draw the rooms on your plan to see simulated movement on it."}
         </Txt>
       ) : null}
 
