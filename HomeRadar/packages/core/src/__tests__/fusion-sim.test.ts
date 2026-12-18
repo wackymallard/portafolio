@@ -7,8 +7,8 @@ import { inRadarView } from "../transform/index";
 
 /**
  * The demo house for ten simulated minutes, six times over with different
- * random walks: noisy radar readings and late Bermuda rooms through fusion,
- * checked against where everyone really is.
+ * random walks (people use both floors): noisy radar readings and late
+ * Bermuda rooms through fusion, checked against where everyone really is.
  */
 describe("fusion on simulated sensors", () => {
   it("follows people closely and rarely invents anyone", () => {
@@ -18,35 +18,43 @@ describe("fusion on simulated sensors", () => {
     const all = { followed: 0, total: 0 };
     let phantomSteps = 0;
     let steps = 0;
+    const floors = { right: 0, total: 0 };
     for (let seed = 1; seed <= 6; seed++) {
       const sim = createSimulator({ config: sampleHouse, seed, startTime: 1_000_000 });
       const fusion = new FusionEngine();
       fusion.setFloors(sampleHouse.floors);
-      const floor = sampleHouse.floors.find((f) => f.id === sim.floorId)!;
       for (let i = 0; i < 2400; i++) {
         sim.advance(250);
         const truth = sim.snapshot();
         const raw = sim.raw();
         const fused = fusion.step(raw);
         // Bermuda has caught up: their phone says the room they're really in.
-        const phoneAgrees = (personId: string, roomId: string | null) =>
-          raw.phones.find((p) => p.personId === personId)?.roomId === roomId;
+        const phoneAgrees = (personId: string, floorId: string, roomId: string | null) => {
+          const phone = raw.phones.find((p) => p.personId === personId);
+          return phone?.floorId === floorId && phone.roomId === roomId;
+        };
         for (const t of truth.tracks) {
+          if (t.personId) {
+            floors.total += 1;
+            if (fused.tracks.find((f) => f.personId === t.personId)?.floorId === t.floorId) floors.right += 1;
+          }
           // Someone a radar can actually see: in its room, range and field of view.
+          const floor = sampleHouse.floors.find((f) => f.id === t.floorId)!;
           const visible = floor.sensors.some((s) => s.roomId === t.roomId && inRadarView(t.position, s));
           if (!t.personId || t.source !== "phone+radar" || !visible) continue;
           const mine = fused.tracks.find((f) => f.personId === t.personId);
-          const ok = mine !== undefined && mine.source === "phone+radar" && !mine.held && distance(mine.position, t.position) < 600;
+          const ok =
+            mine !== undefined && mine.floorId === t.floorId && mine.source === "phone+radar" && !mine.held && distance(mine.position, t.position) < 600;
           all.total += 1;
           if (ok) all.followed += 1;
-          if (phoneAgrees(t.personId, t.roomId)) {
+          if (phoneAgrees(t.personId, t.floorId, t.roomId)) {
             settled.total += 1;
             if (ok) settled.followed += 1;
           }
         }
         // An unknown dot with no visitor in the house, and nobody waiting for
         // Bermuda to catch up (that "?" is the strict rule, below).
-        const settledHouse = truth.tracks.every((t) => (t.personId ? phoneAgrees(t.personId, t.roomId) : false));
+        const settledHouse = truth.tracks.every((t) => (t.personId ? phoneAgrees(t.personId, t.floorId, t.roomId) : false));
         if (settledHouse) {
           steps += 1;
           if (fused.tracks.some((f) => f.personId === null)) phantomSteps += 1;
@@ -60,6 +68,8 @@ describe("fusion on simulated sensors", () => {
     // strict rule (a body is only named in the room the phone is in).
     expect(all.followed / all.total).toBeGreaterThan(0.8);
     expect(phantomSteps / steps).toBeLessThan(0.03);
+    // After the stairs, the dot moves floors once Bermuda notices (a few seconds).
+    expect(floors.right / floors.total).toBeGreaterThan(0.96);
   });
 
   it("puts someone resting out of the radar's sight where they sat down", () => {
@@ -76,7 +86,7 @@ describe("fusion on simulated sensors", () => {
         if (!f.held) continue;
         const real = truth.tracks.find((t) => t.personId === f.personId)!;
         heldChecks += 1;
-        if (distance(real.position, f.position) < 600 || real.source === "phone") heldClose += 1;
+        if ((real.floorId === f.floorId && distance(real.position, f.position) < 600) || real.source === "phone") heldClose += 1;
       }
     }
     expect(heldChecks).toBeGreaterThan(0);

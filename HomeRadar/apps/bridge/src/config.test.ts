@@ -22,6 +22,7 @@ describe("loadConfig", () => {
       BRIDGE_DATA_DIR: "",
       BRIDGE_PUBLIC_HOST: "",
       BRIDGE_MDNS: "",
+      HISTORY_DAYS: "",
     });
     expect(config).toMatchObject({
       host: "0.0.0.0",
@@ -29,6 +30,7 @@ describe("loadConfig", () => {
       port: 8099,
       publicHost: null,
       mdns: true,
+      historyDays: 30,
       haWebSocketUrl: "ws://192.168.1.20:8123/api/websocket",
       haToken: "abc",
       insideHomeAssistant: false,
@@ -43,5 +45,13 @@ describe("loadConfig", () => {
     expect(config.haToken).toBeNull();
     expect(config.publicHost).toBeNull();
     expect(config.warnings).toHaveLength(1);
+  });
+
+  it("reads how many days of history to keep", () => {
+    expect(loadConfig({ HISTORY_DAYS: "7" }).historyDays).toBe(7);
+    const bad = loadConfig({ HISTORY_DAYS: "forever" });
+    expect(bad.historyDays).toBe(30);
+    expect(bad.warnings).toEqual([expect.stringContaining("HISTORY_DAYS")]);
+    expect(loadConfig({ HISTORY_DAYS: "0" }).historyDays).toBe(30);
   });
 });

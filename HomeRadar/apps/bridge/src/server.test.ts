@@ -22,8 +22,9 @@ import {
 } from "@homeradar/core";
 import { adminAllowed } from "./admin";
 import { HomeAssistantClient } from "./ha/client";
+import { HistoryStore } from "./history";
 import { IMAGE_DIR, PLAN_FILE, PlanStore } from "./plans";
-import { startBridgeServer, type BridgeServer } from "./server";
+import { BRIDGE_VERSION, startBridgeServer, type BridgeServer } from "./server";
 import { BridgeStore, PAIRING_TTL_MS, STORE_FILE } from "./store";
 import { startFakeHomeAssistant, type FakeHomeAssistant } from "./testing/fakeHomeAssistant";
 
@@ -141,6 +142,7 @@ describe("bridge server", () => {
   let server: BridgeServer;
   let store: BridgeStore;
   let plans: PlanStore;
+  let history: HistoryStore;
   const connections: LocalBridgeConnection[] = [];
 
   beforeEach(async () => {
@@ -164,13 +166,16 @@ describe("bridge server", () => {
     client.start();
     store = await BridgeStore.open(dir);
     plans = await PlanStore.open(dir);
-    server = await startBridgeServer({ port: 0, host: "127.0.0.1", bridgeName: "Test bridge", store, plans, source: client, publicHost: "127.0.0.1", heartbeatMs: 300 });
+    // Visits count after half a second here, instead of 30 s.
+    history = await HistoryStore.open(dir, { keepDays: 30, visits: { minStayMs: 500, rejoinMs: 1_500 } });
+    server = await startBridgeServer({ port: 0, host: "127.0.0.1", bridgeName: "Test bridge", store, plans, history, source: client, publicHost: "127.0.0.1", heartbeatMs: 300 });
     await waitFor(() => client.status === "connected");
   });
 
   afterEach(async () => {
     for (const c of connections.splice(0)) c.disconnect();
     await server.close();
+    await history.close();
     client.stop();
     await ha.close();
     await rm(dir, { recursive: true, force: true });
@@ -297,7 +302,7 @@ describe("bridge server", () => {
 
   it("serves a health check without names or data", async () => {
     const health = JSON.parse((await http(server.port, "/health", { host: "192.168.1.20" })).body) as Record<string, unknown>;
-    expect(health).toEqual({ ok: true, version: "0.2.0", protocol: 2, homeAssistant: "connected" });
+    expect(health).toEqual({ ok: true, version: BRIDGE_VERSION, protocol: 2, homeAssistant: "connected" });
   });
 
   it("protects the setup page", async () => {
@@ -375,6 +380,56 @@ describe("bridge server", () => {
     // Plan forgotten: back to no dots.
     await plans.clear();
     await waitFor(() => server.model.live().tracks === undefined);
+  });
+
+  it("remembers which rooms people were in, and forgets on request", async () => {
+    let page = await http(server.port, "/");
+    await http(server.port, "/", { form: { csrf: csrfFrom(page.body), action: "add-person", entity: "sensor.juan_phone_area", name: "Juan" } });
+    const phone = connect(await pairPhone());
+    await phone.connection.connect();
+    await waitFor(() => phone.connection.bridge.features !== null);
+    expect(phone.connection.bridge.features).toEqual(["history"]);
+    const start = Date.now() - 1_000;
+
+    // No plan: the phone's area is the room.
+    await new Promise((r) => setTimeout(r, 900));
+    ha.setState("sensor.juan_phone_area", "Living Room");
+    await new Promise((r) => setTimeout(r, 900));
+    const answer = await phone.connection.history(start, Date.now() + 1_000);
+    expect(answer.ok).toBe(true);
+    if (!answer.ok) return;
+    expect(answer.keepDays).toBe(30);
+    expect(answer.visits.map((v) => [v.personId, v.name, v.areaId, v.end === null])).toEqual([
+      ["juan", "Kitchen", "kitchen", false],
+      ["juan", "Living Room", "living_room", true],
+    ]);
+
+    // The setup page says what's kept.
+    page = await http(server.port, "/");
+    expect(page.body).toContain("Activity history");
+    expect(page.body).toContain("2 room visits stored");
+
+    // Clearing from a phone: every phone hears about it.
+    const other = connect(await pairPhone());
+    await other.connection.connect();
+    await waitFor(() => other.connection.bridge.features !== null);
+    expect(phone.connection.clearHistory()).toBe(true);
+    await waitFor(() => other.events.some((e) => e.type === "history_cleared"));
+    expect(history.count).toBe(0);
+
+    // Removing someone deletes their visits.
+    ha.setState("sensor.juan_phone_area", "Kitchen");
+    await waitFor(() => history.count > 0);
+    page = await http(server.port, "/");
+    await http(server.port, "/", { form: { csrf: csrfFrom(page.body), action: "remove-person", id: "juan" } });
+    expect(history.count).toBe(0);
+
+    // The setup page's delete button needs the box ticked.
+    page = await http(server.port, "/");
+    const refused = await http(server.port, "/", { form: { csrf: csrfFrom(page.body), action: "clear-history" } });
+    expect(refused.status).toBe(400);
+    const cleared = await http(server.port, "/", { form: { csrf: csrfFrom(page.body), action: "clear-history", confirm: "yes" } });
+    expect(cleared.status).toBe(303);
   });
 
   it("cuts a removed phone off straight away", async () => {

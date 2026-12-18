@@ -23,10 +23,12 @@ import {
  *
  * It plays the sample house in docs/sample-plan.png: four rooms with an
  * LD2450 radar each, "Juan" walking between them, and a dog pottering about
- * the living room. His phone's Bermuda room follows a few seconds late, like
- * the real thing; the radars see him straight away, in millimetres, with a
- * little noise and the odd missed reading. Like a real LD2450, a radar stops
- * seeing anyone who has been still for a few seconds (Juan on the sofa).
+ * the living room. Once a loop Juan takes the stairs in the living room up to
+ * a small upper floor: a loft with a radar, and a guest room without one.
+ * His phone's Bermuda room follows a few seconds late, like the real thing;
+ * the radars see him straight away, in millimetres, with a little noise and
+ * the odd missed reading. Like a real LD2450, a radar stops seeing anyone who
+ * has been still for a few seconds (Juan on the sofa).
  *
  * FAKE_HA_TRUTH_FILE=/some/file.json writes where Juan and the dog really
  * are, four times a second, for automated tests.
@@ -82,7 +84,7 @@ function tick(): void {
   const juan = juanNow.at;
 
   // Bermuda: the room he's been in for a few seconds (a doorway gap keeps the last one).
-  const area = roomAt(juan)?.areaId;
+  const area = roomAt(juan, juanNow.floor)?.areaId;
   if (area && area !== seenArea) {
     seenArea = area;
     seenSince = now;
@@ -99,7 +101,7 @@ function tick(): void {
   }
 
   // Radars: targets 1–3 are whoever the radar can see, nearest first; 0, 0 is "nobody".
-  const bodies = [juanNow, dogNow].filter(visible).map((w) => w.at);
+  const bodies = [juanNow, dogNow].filter(visible);
   for (const radar of SAMPLE_RADARS) {
     const readings = bodies
       .map((body) => radarReading(radar, body, noise))
@@ -118,7 +120,13 @@ function tick(): void {
   }
 
   if (truthFile) {
-    const describe = (w: Whereabouts) => ({ ...toMm(w.at), room: roomAt(w.at)?.areaId ?? null, stillForS: Math.round(w.stillFor), seen: visible(w) });
+    const describe = (w: Whereabouts) => ({
+      ...toMm(w.at),
+      floor: w.floor,
+      room: roomAt(w.at, w.floor)?.areaId ?? null,
+      stillForS: Math.round(w.stillFor),
+      seen: visible(w) && !w.onStairs,
+    });
     writeFileSync(truthFile, JSON.stringify({ ts: now, juan: { ...describe(juanNow), phoneArea: reportedArea }, dog: describe(dogNow) }));
   }
 }

@@ -1,3 +1,4 @@
+import type { Visit } from "../history/index";
 import type { Snapshot } from "../plan/presence";
 import type { HomeConfig } from "../plan/types";
 import type { PlanBridgeMessage } from "../protocol/index";
@@ -22,7 +23,20 @@ export type ConnectionEvent =
   | { type: "status"; status: ConnectionStatus; error?: string; code?: string }
   | { type: "bridge"; bridge: BridgeState }
   /** A shared-plan message from the bridge, for PlanSync. */
-  | { type: "plan"; message: PlanBridgeMessage };
+  | { type: "plan"; message: PlanBridgeMessage }
+  /** Someone deleted the activity history: anything showing it is out of date. */
+  | { type: "history_cleared" };
+
+/**
+ * An answer to `history()`.
+ * - offline: not connected right now
+ * - unsupported: the bridge is older than milestone 5 and keeps no history
+ * - timeout: the bridge didn't answer in time
+ * - failed: the bridge refused (the message says why)
+ */
+export type HistoryAnswer =
+  | { ok: true; visits: Visit[]; keepDays: number; now: number; truncated: boolean }
+  | { ok: false; reason: "offline" | "unsupported" | "timeout" | "failed"; message?: string };
 
 export type ConnectionListener = (event: ConnectionEvent) => void;
 
@@ -33,6 +47,10 @@ export interface HomeConnection {
   disconnect(): void;
   /** Returns an unsubscribe function. */
   subscribe(listener: ConnectionListener): () => void;
+  /** Room visits that overlap [from, to), epoch ms. Missing where there's no history. */
+  history?(from: number, to: number): Promise<HistoryAnswer>;
+  /** Deletes all activity history. False if it couldn't be sent. */
+  clearHistory?(): boolean;
 }
 
 /** Timer functions, injectable so tests can drive time by hand. */

@@ -24,7 +24,8 @@ import { createRandom, type Random } from "./random";
  * A pretend household for demo mode and for testing the map without hardware.
  *
  * People walk between rooms through the doorways that routing.ts guesses,
- * stop for a while, and sometimes rest for minutes. While resting, the radar
+ * stop for a while, and sometimes rest for minutes. Now and then they take
+ * the stairs to another floor and come back later. While resting, the radar
  * loses them (the LD2450 tracks motion, so a still body fades out), which
  * shows the "phone only" case. Now and then an unknown visitor comes in,
  * wanders through a few rooms and leaves again: the "radar only" case.
@@ -37,8 +38,13 @@ import { createRandom, type Random } from "./random";
 
 export interface SimulatorOptions {
   config: HomeConfig;
-  /** Floor to simulate. Defaults to the main floor, else the floor with most rooms. */
+  /** Floor people start on, and visitors stay on. Defaults to the main floor, else the floor with most rooms. */
   floorId?: string;
+  /**
+   * Let household members take the stairs to other floors. Floors are joined
+   * through a room called stairs, landing or hallway on each. Default true.
+   */
+  allFloors?: boolean;
   seed?: number;
   /** Epoch ms of the first snapshot. */
   startTime?: number;
@@ -51,6 +57,7 @@ export interface SimulatorOptions {
 }
 
 export interface Simulator {
+  /** The floor people start on; null when no floor has rooms. */
   readonly floorId: string | null;
   readonly time: number;
   /** Advances the simulation and returns the new snapshot. */
@@ -86,6 +93,8 @@ interface Walking {
   speed: number;
   /** Set for a small shuffle during a stay: go back to this stay afterwards. */
   resume?: Dwelling;
+  /** Set on the way to the stairs: where to go on the other floor. */
+  upstairs?: { floorId: string; room: Room };
 }
 
 type Activity = Walking | Dwelling;
@@ -95,6 +104,7 @@ interface Agent {
   personId: string | null;
   visitor: boolean;
   present: boolean;
+  floorId: string;
   position: Point;
   roomId: string;
   targetRoomId: string;
@@ -106,8 +116,10 @@ interface Agent {
   entryRoomId: string;
   absentUntil: number;
   /** Bermuda: the room it reports, and the room the phone has been in since `seenSince`. */
+  phoneFloorId: string;
   phoneRoomId: string;
   phoneSince: number;
+  seenFloorId: string;
   seenRoomId: string;
   seenSince: number;
 }
@@ -120,8 +132,24 @@ export function pickSimulationFloor(config: HomeConfig): Floor | undefined {
   );
 }
 
+/**
+ * Where the stairs come out on a floor: a room called stairs, else a landing,
+ * else a hallway. Floors without one aren't walked to.
+ */
+export function stairsRoom(floor: Floor): Room | undefined {
+  for (const pattern of [/stair|escaler/i, /landing|rellano/i, /hall|pasillo/i]) {
+    const room = floor.rooms.find((r) => pattern.test(r.name));
+    if (room) return room;
+  }
+  return undefined;
+}
+
+/** Chance of heading to another floor when picking the next room: from the start floor, and back to it. */
+const GO_UPSTAIRS = 0.15;
+const GO_BACK = 0.35;
+
 export function createSimulator(options: SimulatorOptions): Simulator {
-  const floor = options.floorId
+  const start = options.floorId
     ? options.config.floors.find((f) => f.id === options.floorId && f.rooms.length > 0)
     : pickSimulationFloor(options.config);
   const random = createRandom(options.seed ?? 1);
@@ -129,7 +157,7 @@ export function createSimulator(options: SimulatorOptions): Simulator {
   let time = options.startTime ?? 0;
   let visitCount = 0;
 
-  if (!floor) {
+  if (!start) {
     return {
       floorId: null,
       get time() {
@@ -147,14 +175,25 @@ export function createSimulator(options: SimulatorOptions): Simulator {
     };
   }
 
-  const graph = buildRoomGraph(floor);
+  // Household members also use the other floors joined to this one by stairs.
+  const linked =
+    (options.allFloors ?? true) && stairsRoom(start)
+      ? options.config.floors.filter((f) => f.rooms.length > 0 && stairsRoom(f))
+      : [start];
+  const floors = linked.includes(start) ? linked : [start, ...linked];
+  const floorById = new Map(floors.map((f) => [f.id, f]));
+  const graphs = new Map(floors.map((f) => [f.id, buildRoomGraph(f)]));
+  const floorOf = (agent: Agent) => floorById.get(agent.floorId)!;
+  const roomOf = (agent: Agent) => floorOf(agent).rooms.find((r) => r.id === agent.roomId);
+
   const agents: Agent[] = options.config.people.map((person) => {
-    const room = random.pick(floor.rooms);
+    const room = random.pick(start.rooms);
     return {
       trackId: `person:${person.id}`,
       personId: person.id,
       visitor: false,
       present: true,
+      floorId: start.id,
       position: randomPointInRoom(room, random),
       roomId: room.id,
       targetRoomId: room.id,
@@ -164,30 +203,36 @@ export function createSimulator(options: SimulatorOptions): Simulator {
       leaving: false,
       entryRoomId: room.id,
       absentUntil: 0,
+      phoneFloorId: start.id,
       phoneRoomId: room.id,
       phoneSince: time,
+      seenFloorId: start.id,
       seenRoomId: room.id,
       seenSince: time,
     };
   });
   if (options.visitor ?? true) {
+    // Visitors stay on the floor they came in on.
     agents.push({
       trackId: "unknown:0",
       personId: null,
       visitor: true,
       present: false,
-      position: roomCentre(floor.rooms[0]!),
-      roomId: floor.rooms[0]!.id,
-      targetRoomId: floor.rooms[0]!.id,
+      floorId: start.id,
+      position: roomCentre(start.rooms[0]!),
+      roomId: start.rooms[0]!.id,
+      targetRoomId: start.rooms[0]!.id,
       activity: dwell(time, random, false, 0, 0),
       motion: undefined,
       roomsLeft: 0,
       leaving: false,
-      entryRoomId: floor.rooms[0]!.id,
+      entryRoomId: start.rooms[0]!.id,
       absentUntil: time + random.range(10_000, 20_000),
-      phoneRoomId: floor.rooms[0]!.id,
+      phoneFloorId: start.id,
+      phoneRoomId: start.rooms[0]!.id,
       phoneSince: time,
-      seenRoomId: floor.rooms[0]!.id,
+      seenFloorId: start.id,
+      seenRoomId: start.rooms[0]!.id,
       seenSince: time,
     });
   }
@@ -206,11 +251,14 @@ export function createSimulator(options: SimulatorOptions): Simulator {
 
   /** Bermuda reports a new room once the phone has been in it for a few seconds. */
   const followPhone = (agent: Agent) => {
-    if (agent.roomId !== agent.seenRoomId) {
+    if (agent.roomId !== agent.seenRoomId || agent.floorId !== agent.seenFloorId) {
+      agent.seenFloorId = agent.floorId;
       agent.seenRoomId = agent.roomId;
       agent.seenSince = time;
     }
-    if (agent.seenRoomId !== agent.phoneRoomId && time - agent.seenSince >= BERMUDA_LAG_MS) {
+    const moved = agent.seenRoomId !== agent.phoneRoomId || agent.seenFloorId !== agent.phoneFloorId;
+    if (moved && time - agent.seenSince >= BERMUDA_LAG_MS) {
+      agent.phoneFloorId = agent.seenFloorId;
       agent.phoneRoomId = agent.seenRoomId;
       agent.phoneSince = time;
     }
@@ -223,22 +271,19 @@ export function createSimulator(options: SimulatorOptions): Simulator {
     const dropout = options.radarDropout ?? 0.05;
     const phones = agents
       .filter((a) => a.personId)
-      .map((a) => ({ personId: a.personId!, floorId: floor.id, roomId: a.phoneRoomId, since: a.phoneSince }));
+      .map((a) => ({ personId: a.personId!, floorId: a.phoneFloorId, roomId: a.phoneRoomId, since: a.phoneSince }));
     const radars: RadarFrame[] = [];
     for (const f of options.config.floors) {
       for (const sensor of f.sensors) {
-        const targets =
-          f.id !== floor.id
-            ? []
-            : agents
-                .filter((a) => a.present && !radarLost(a) && roomAt(floor, a.position)?.id === sensor.roomId && inRadarView(a.position, sensor))
-                .filter(() => !random.chance(dropout))
-                .sort((a, b) => distance(a.position, sensor.pose) - distance(b.position, sensor.pose))
-                .slice(0, 3)
-                .map((a, i) => {
-                  const local = floorToRadar(a.position, sensor);
-                  return { index: i + 1, x: Math.round(local.x + random.gaussian(noise)), y: Math.round(local.y + random.gaussian(noise)) };
-                });
+        const targets = agents
+          .filter((a) => a.present && a.floorId === f.id && !radarLost(a) && roomAt(f, a.position)?.id === sensor.roomId && inRadarView(a.position, sensor))
+          .filter(() => !random.chance(dropout))
+          .sort((a, b) => distance(a.position, sensor.pose) - distance(b.position, sensor.pose))
+          .slice(0, 3)
+          .map((a, i) => {
+            const local = floorToRadar(a.position, sensor);
+            return { index: i + 1, x: Math.round(local.x + random.gaussian(noise)), y: Math.round(local.y + random.gaussian(noise)) };
+          });
         radars.push({ id: sensor.entityPrefix, available: true, updatedAt: time, targets });
       }
     }
@@ -248,10 +293,11 @@ export function createSimulator(options: SimulatorOptions): Simulator {
   const arriveVisitor = (agent: Agent) => {
     visitCount += 1;
     const entry =
-      floor.rooms.find((r) => /entry|entrance|foyer|hall|front|recibidor|pasillo/i.test(r.name)) ??
-      random.pick(floor.rooms);
+      start.rooms.find((r) => /entry|entrance|foyer|hall|front|recibidor|pasillo/i.test(r.name)) ??
+      random.pick(start.rooms);
     agent.trackId = `unknown:${visitCount}`;
     agent.present = true;
+    agent.floorId = start.id;
     agent.position = randomPointInRoom(entry, random);
     agent.roomId = entry.id;
     agent.targetRoomId = entry.id;
@@ -259,7 +305,7 @@ export function createSimulator(options: SimulatorOptions): Simulator {
     agent.leaving = false;
     agent.entryRoomId = entry.id;
     agent.motion = undefined;
-    startWalkTo(agent, pickNextRoom(agent.roomId));
+    startWalkTo(agent, pickNextRoom(agent).room);
   };
 
   const tickAgent = (agent: Agent, dtMs: number) => {
@@ -278,10 +324,11 @@ export function createSimulator(options: SimulatorOptions): Simulator {
           budget = 0;
         }
       }
-      const here = roomAt(floor, agent.position);
+      const here = roomAt(floorOf(agent), agent.position);
       if (here) agent.roomId = here.id;
       if (activity.path.length === 0) {
         if (activity.resume) agent.activity = activity.resume;
+        else if (activity.upstairs) climb(agent, activity.upstairs.floorId, activity.upstairs.room);
         else arrive(agent);
       }
       return;
@@ -291,15 +338,16 @@ export function createSimulator(options: SimulatorOptions): Simulator {
       if (agent.visitor && agent.roomsLeft <= 0) {
         // Head back out the way they came in.
         agent.leaving = true;
-        const entry = floor.rooms.find((r) => r.id === agent.entryRoomId) ?? floor.rooms[0]!;
+        const entry = start.rooms.find((r) => r.id === agent.entryRoomId) ?? start.rooms[0]!;
         startWalkTo(agent, entry);
         return;
       }
-      startWalkTo(agent, pickNextRoom(agent.roomId));
+      const next = pickNextRoom(agent);
+      startWalkTo(agent, next.room, next.floorId);
       return;
     }
     if (!activity.rest && time >= activity.nextFidgetAt) {
-      const room = floor.rooms.find((r) => r.id === agent.roomId);
+      const room = roomOf(agent);
       const nudge = {
         x: agent.position.x + random.range(-250, 250),
         y: agent.position.y + random.range(-250, 250),
@@ -309,6 +357,16 @@ export function createSimulator(options: SimulatorOptions): Simulator {
         agent.activity = { kind: "walking", path: [nudge], speed: FIDGET_SPEED_MM_PER_MS, resume: activity };
       }
     }
+  };
+
+  /** Up or down the stairs: from this floor's stairs room to the other floor's, then on to the room they're going to. */
+  const climb = (agent: Agent, floorId: string, room: Room) => {
+    const floor = floorById.get(floorId)!;
+    const stairs = stairsRoom(floor) ?? room;
+    agent.floorId = floor.id;
+    agent.position = randomPointInRoom(stairs, random);
+    agent.roomId = stairs.id;
+    startWalkTo(agent, room);
   };
 
   const arrive = (agent: Agent) => {
@@ -329,19 +387,29 @@ export function createSimulator(options: SimulatorOptions): Simulator {
       : dwell(time, random, false, 6_000, 20_000);
   };
 
-  const pickNextRoom = (currentRoomId: string): Room => {
-    const others = floor.rooms.filter((r) => r.id !== currentRoomId);
-    return others.length > 0 ? random.pick(others) : floor.rooms[0]!;
+  const pickNextRoom = (agent: Agent): { floorId: string; room: Room } => {
+    let floor = floorOf(agent);
+    const others = floors.filter((f) => f.id !== floor.id);
+    if (!agent.visitor && others.length > 0 && random.chance(floor.id === start.id ? GO_UPSTAIRS : GO_BACK)) {
+      floor = floor.id === start.id ? random.pick(others) : start;
+      return { floorId: floor.id, room: random.pick(floor.rooms) };
+    }
+    const rooms = floor.rooms.filter((r) => r.id !== agent.roomId);
+    return { floorId: floor.id, room: rooms.length > 0 ? random.pick(rooms) : floor.rooms[0]! };
   };
 
-  const startWalkTo = (agent: Agent, room: Room) => {
+  const startWalkTo = (agent: Agent, room: Room, floorId = agent.floorId) => {
+    const floor = floorOf(agent);
+    // Another floor: walk to the stairs first.
+    const goal = floorId === agent.floorId ? room : (stairsRoom(floor) ?? room);
     // No chain of touching rooms: walk straight there.
-    const doorways = findRoute(graph, agent.roomId, room.id) ?? [];
-    agent.targetRoomId = room.id;
+    const doorways = findRoute(graphs.get(floor.id)!, agent.roomId, goal.id) ?? [];
+    agent.targetRoomId = goal.id;
     agent.activity = {
       kind: "walking",
-      path: keepInsideRooms(floor, agent.position, [...doorways, randomPointInRoom(room, random)]),
+      path: keepInsideRooms(floor, agent.position, [...doorways, randomPointInRoom(goal, random)]),
       speed: random.range(...WALK_SPEED_MM_PER_MS),
+      ...(floorId !== agent.floorId ? { upstairs: { floorId, room } } : {}),
     };
   };
 
@@ -361,7 +429,7 @@ export function createSimulator(options: SimulatorOptions): Simulator {
       agent.motion = updateMotion(agent.motion, agent.position, time);
       const lost = radarLost(agent);
       if (agent.visitor && lost) continue;
-      const room = floor.rooms.find((r) => r.id === agent.roomId);
+      const room = roomOf(agent);
       const source: TrackSource = agent.visitor ? "radar" : lost ? "phone" : "phone+radar";
       const position =
         source === "phone" && room
@@ -373,7 +441,7 @@ export function createSimulator(options: SimulatorOptions): Simulator {
       tracks.push({
         id: agent.trackId,
         personId: agent.personId,
-        floorId: floor.id,
+        floorId: agent.floorId,
         roomId: room?.id ?? null,
         position,
         source,
@@ -384,7 +452,7 @@ export function createSimulator(options: SimulatorOptions): Simulator {
   };
 
   return {
-    floorId: floor.id,
+    floorId: start.id,
     get time() {
       return time;
     },

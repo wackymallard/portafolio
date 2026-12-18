@@ -18,8 +18,12 @@ export interface BridgeConfig {
   /** Put this address in pairing links instead of the detected ones. */
   publicHost: string | null;
   mdns: boolean;
+  /** Days of activity history to keep (1 to 365). */
+  historyDays: number;
   warnings: string[];
 }
+
+export const DEFAULT_HISTORY_DAYS = 30;
 
 const ADDON_OPTIONS = "/data/options.json";
 
@@ -80,6 +84,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
     if (!haWebSocketUrl) warnings.push(`HA_URL "${env.HA_URL}" isn't a valid http(s) address.`);
   }
 
+  const historySetting = setting(options.history_days) ?? setting(env.HISTORY_DAYS);
+  let historyDays = DEFAULT_HISTORY_DAYS;
+  if (historySetting !== undefined) {
+    const days = Number(historySetting);
+    if (Number.isInteger(days) && days >= 1 && days <= 365) historyDays = days;
+    else warnings.push(`HISTORY_DAYS "${historySetting}" should be a whole number of days from 1 to 365; keeping ${DEFAULT_HISTORY_DAYS}.`);
+  }
+
   const publicHost = setting(options.public_host) ?? setting(env.BRIDGE_PUBLIC_HOST) ?? null;
   if (publicHost && !isValidHost(publicHost)) warnings.push(`BRIDGE_PUBLIC_HOST "${publicHost}" isn't a valid host name or IPv4 address.`);
 
@@ -94,6 +106,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
     dataDir: insideHomeAssistant ? "/data" : resolve(setting(env.BRIDGE_DATA_DIR) ?? resolve(import.meta.dirname ?? ".", "../data")),
     publicHost: publicHost && isValidHost(publicHost) ? publicHost : null,
     mdns: (setting(env.BRIDGE_MDNS) ?? "true").toLowerCase() !== "false",
+    historyDays,
     warnings,
   };
 }

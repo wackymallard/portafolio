@@ -1,7 +1,7 @@
 # Home Assistant add-on manifest.
 # https://developers.home-assistant.io/docs/add-ons/configuration
 name: HomeRadar Bridge
-version: "0.2.0"
+version: "0.5.0"
 slug: homeradar_bridge
 description: Live floor plan of who's home, from Bermuda BLE and LD2450 radar, for the HomeRadar app.
 arch:
@@ -22,7 +22,10 @@ panel_icon: mdi:radar
 panel_title: HomeRadar
 options:
   name: HomeRadar Bridge
+  history_days: 30
 schema:
   name: str
+  # Days of activity history (room visits) to keep on the bridge.
+  history_days: int(1,365)
   # Address to put in pairing QR codes, if the detected one is wrong.
   public_host: str?

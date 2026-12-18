@@ -1,7 +1,7 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { floorHasPlan, floorsTopDown, placeFrameTargets, type Floor, type Point } from "@homeradar/core";
 import { router } from "expo-router";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Pressable, StyleSheet, View } from "react-native";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
@@ -56,6 +56,14 @@ export default function MapScreen() {
     return counts;
   }, [snapshot]);
 
+  // The map opens on the floor where someone is, then stays there: it doesn't
+  // follow people up and down the stairs (the floor tabs count them instead).
+  const firstTrackFloor = snapshot?.tracks[0]?.floorId;
+  const chosenValid = chosenFloorId !== null && floors.some((f) => f.id === chosenFloorId);
+  useEffect(() => {
+    if (!chosenValid && firstTrackFloor && floors.some((f) => f.id === firstTrackFloor)) setChosenFloorId(firstTrackFloor);
+  }, [chosenValid, firstTrackFloor, floors]);
+
   if (!config) {
     return (
       <Screen>
@@ -64,10 +72,7 @@ export default function MapScreen() {
     );
   }
 
-  const floorId =
-    chosenFloorId && floors.some((f) => f.id === chosenFloorId)
-      ? chosenFloorId
-      : pickDefaultFloor(floors, snapshot?.tracks[0]?.floorId);
+  const floorId = chosenValid ? chosenFloorId! : pickDefaultFloor(floors, firstTrackFloor);
   const floor = floors.find((f) => f.id === floorId);
 
   // Live: what each placed radar sees, as raw dots, for checking a radar's placement.

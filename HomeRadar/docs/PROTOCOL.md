@@ -77,14 +77,14 @@ Bridge → phone:
 
 | Message | When |
 | --- | --- |
-| `{"type":"hello","bridgeId","bridgeName","version","protocol"}` | Right after the handshake |
+| `{"type":"hello","bridgeId","bridgeName","version","protocol","features"?}` | Right after the handshake. `features` (milestone 5) lists what the bridge can do: `["history"]` when it keeps activity history. Missing means none. |
 | `{"type":"home","home":{people, areas, radars}}` | After hello, and whenever people, areas or radars change |
 | `{"type":"live","live":{ts, ha, haMessage?, people, radars, tracks?}}` | On every change (at most 5 per second), at least every 5 seconds, and when a dot expires (a lost body, a name's grace period, an unknown dot to hide) |
 | `{"type":"pong","ts"}` | Answer to a ping |
 | `{"type":"error","code","message"}` | Reserved |
 
 Phone → bridge: `{"type":"ping","ts"}` every 10 seconds, plus the plan
-messages in section 4. The phone reconnects if nothing arrives for 30
+messages in section 4 and the history messages in section 5. The phone reconnects if nothing arrives for 30
 seconds.
 
 The shapes of `home` and `live` are the `BridgeHome` and `BridgeLive` types
@@ -182,6 +182,45 @@ Keeping the bridge's plan replaces the phone's copy. Keeping the phone's sends
 it with the bridge's current revision as `baseRevision`, so it replaces the
 plan on the bridge and, through the `plan` broadcast, on every other phone.
 
+### 5. Activity history (milestone 5)
+
+The bridge records room visits and keeps them for `keepDays` days (30 by
+default). A phone asks for them when the Activity tab shows a day; it
+doesn't keep them.
+
+Phone → bridge:
+
+| Message | When |
+| --- | --- |
+| `{"type":"history_get","requestId","from","to"}` | Asking for the visits that overlap `[from, to)` (epoch ms). `to` must be after `from`, at most 8 days later. |
+| `{"type":"history_clear"}` | Deleting all activity history, for everyone |
+
+Bridge → phone:
+
+| Message | When |
+| --- | --- |
+| `{"type":"history","requestId","ok":true,"keepDays","now","visits":[Visit…],"truncated"}` | The answer. `now` is the bridge's clock, for visits still going on. `truncated` is true when there were more than 3000 visits (or 600 KB) and the earliest were left out. |
+| `{"type":"history","requestId","ok":false,"message"}` | The bridge can't answer (it keeps no history) |
+| `{"type":"history_cleared","at"}` | To every phone after someone deleted the history, so screens showing it ask again |
+
+A `Visit` is `{personId, floorId, roomId, areaId, name, start, end}`
+(`packages/core/src/history/index.ts`): the room on the plan (`floorId`,
+`roomId`), or else the Home Assistant area (`areaId`), its name at the
+time, and when the visit started and ended (`end` null while it's still
+going on). Only household members get visits, only stays of 30 seconds or
+more are recorded, and positions are never stored.
+
+How a visit is recorded: each update, the bridge takes the room of the
+person's dot on the plan, or else their phone's area. A new room becomes a
+visit once they've been there 30 s, dated from when they walked in; the
+previous visit ends when they were last seen in it. Passing through another
+room for under 30 s, or going unseen for under 2 minutes, doesn't end a
+visit.
+
+A phone asks only if `hello` listed `history`. Otherwise it says the bridge
+needs updating. A request the bridge doesn't answer within 10 s counts as
+failed.
+
 ## Versioning
 
 `protocol` in the challenge must equal the app's. If not, the app shows
@@ -190,4 +229,7 @@ stream and is no longer accepted. Milestone 3 added the plan messages without
 changing the version: a milestone 2 phone ignores them, and a milestone 3
 bridge never needs an answer to them. Milestone 4 added `tracks` to `live`
 the same way: older phones ignore the field, and newer phones work without
-it (an older bridge, or no shared plan).
+it (an older bridge, or no shared plan). Milestone 5 added the history
+messages and `features` in `hello`, again without a new version: an older
+bridge ignores `history_get`, and a phone only sends it when `features`
+says the bridge can answer.

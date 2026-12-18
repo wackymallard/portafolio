@@ -1,8 +1,12 @@
 import { FusionEngine } from "../fusion/index";
+import { VisitRecorder, demoHistory, placesFromTracks, type Visit } from "../history/index";
 import type { Snapshot } from "../plan/presence";
 import type { HomeConfig } from "../plan/types";
 import { createSimulator, type Simulator } from "../simulator/index";
-import { BaseConnection, systemScheduler, type Scheduler } from "./base";
+import { BaseConnection, systemScheduler, type HistoryAnswer, type Scheduler } from "./base";
+
+/** Days of made-up history the demo starts with. */
+const DEMO_HISTORY_DAYS = 30;
 
 export interface DemoConnectionOptions {
   config: HomeConfig;
@@ -15,7 +19,9 @@ export interface DemoConnectionOptions {
 /**
  * Simulated data, entirely on the device. No network. The simulator plays the
  * sensors (Bermuda rooms and noisy radar readings) and the same fusion as the
- * bridge turns them into dots, so the demo behaves like a real house.
+ * bridge turns them into dots, so the demo behaves like a real house. Its
+ * activity history is made up for past days and recorded live from then on,
+ * in memory only.
  */
 export class DemoConnection extends BaseConnection {
   readonly kind = "demo" as const;
@@ -24,6 +30,8 @@ export class DemoConnection extends BaseConnection {
   private timer: unknown = null;
   private lastTick = 0;
   private readonly scheduler: Scheduler;
+  private recorder = new VisitRecorder();
+  private visits: Visit[] = [];
 
   constructor(private readonly options: DemoConnectionOptions) {
     super();
@@ -41,6 +49,8 @@ export class DemoConnection extends BaseConnection {
     });
     this.fusion = new FusionEngine();
     this.fusion.setFloors(this.options.config.floors);
+    this.recorder = new VisitRecorder();
+    this.visits = demoHistory(this.options.config, { now, days: DEMO_HISTORY_DAYS, seed: this.options.seed ?? 7 });
     this.lastTick = now;
     this.emit({ type: "config", config: this.options.config });
     this.setStatus("live");
@@ -63,7 +73,24 @@ export class DemoConnection extends BaseConnection {
     const dt = Math.min(now - this.lastTick, 5_000);
     this.lastTick = now;
     this.simulator.advance(dt);
-    this.emit({ type: "snapshot", snapshot: this.fused() });
+    const snapshot = this.fused();
+    const { floors, people } = this.options.config;
+    this.visits.push(...this.recorder.observe(now, placesFromTracks(floors, people, snapshot.tracks)));
+    this.emit({ type: "snapshot", snapshot });
+  }
+
+  async history(from: number, to: number): Promise<HistoryAnswer> {
+    if (!this.simulator) return { ok: false, reason: "offline" };
+    const now = this.scheduler.now();
+    const visits = [...this.visits, ...this.recorder.ongoing()].filter((v) => v.start < to && (v.end ?? now) > from);
+    return { ok: true, visits, keepDays: DEMO_HISTORY_DAYS, now, truncated: false };
+  }
+
+  clearHistory(): boolean {
+    this.visits = [];
+    this.recorder.clear();
+    this.emit({ type: "history_cleared" });
+    return true;
   }
 
   private fused(): Snapshot {

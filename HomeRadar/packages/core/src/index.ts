@@ -14,6 +14,7 @@ export * from "./units/index";
 export * from "./motion/index";
 export * from "./smoothing/index";
 export * from "./fusion/index";
+export * from "./history/index";
 export * from "./simulator/index";
 export * from "./home/index";
 export * from "./secure/index";

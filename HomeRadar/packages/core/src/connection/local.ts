@@ -1,5 +1,6 @@
 import { buildLiveSnapshot, type PersonPlacement } from "../home/presence";
 import type { BridgeHome, BridgeLive } from "../home/types";
+import type { HistoryResult } from "../protocol/index";
 import type { Snapshot, Track } from "../plan/presence";
 import type { Floor, HomeConfig, Person } from "../plan/types";
 import {
@@ -9,6 +10,7 @@ import {
   parseFromBridge,
   toBridgeMessage,
   type AuthMessage,
+  type BridgeFeature,
   type PhoneMessage,
 } from "../protocol/index";
 import type { RandomBytes } from "../secure/encoding";
@@ -22,7 +24,7 @@ import {
   type HandshakeContext,
 } from "../secure/handshake";
 import { decodeDeviceKey, type BridgeCredentials } from "../secure/pairing";
-import { BaseConnection, systemScheduler, type Scheduler } from "./base";
+import { BaseConnection, systemScheduler, type HistoryAnswer, type Scheduler } from "./base";
 
 /**
  * An event handler property. Written as a method so TypeScript checks its
@@ -56,6 +58,8 @@ export interface BridgeState {
   /** The address that answered, once connected. */
   host: string | null;
   bridgeVersion: string | null;
+  /** What the bridge can do beyond the basics (from hello); null until it says. */
+  features: BridgeFeature[] | null;
   home: BridgeHome | null;
   live: BridgeLive | null;
   /** Per person: their Bermuda state and the room it matched, if any. */
@@ -77,6 +81,8 @@ export interface LocalBridgeConnectionOptions {
   /** Reconnect if nothing arrives for this long. Default 30 s (the bridge sends at least every 5 s). */
   staleAfterMs?: number;
   maxRetryDelayMs?: number;
+  /** How long to wait for an answer to a history request. Default 10 s. */
+  requestTimeoutMs?: number;
 }
 
 type Phase = "challenge" | "auth" | "live";
@@ -116,6 +122,8 @@ export class LocalBridgeConnection extends BaseConnection {
   private pingTimer: unknown = null;
   private lastMessageAt = 0;
   private state: BridgeState;
+  private requestSeq = 0;
+  private pending = new Map<string, { resolve: (answer: HistoryAnswer) => void; timer: unknown }>();
 
   constructor(private readonly options: LocalBridgeConnectionOptions) {
     super();
@@ -126,6 +134,7 @@ export class LocalBridgeConnection extends BaseConnection {
       bridgeName: options.credentials.bridgeName,
       host: null,
       bridgeVersion: null,
+      features: null,
       home: null,
       live: null,
       placements: new Map(),
@@ -170,6 +179,41 @@ export class LocalBridgeConnection extends BaseConnection {
       this.socketEnded(socket);
       return false;
     }
+  }
+
+  /** Room visits that overlap [from, to), from the bridge's history. */
+  history(from: number, to: number): Promise<HistoryAnswer> {
+    if (this.phase !== "live" || !this.channel || this.state.features === null) return Promise.resolve({ ok: false, reason: "offline" });
+    if (!this.state.features.includes("history")) return Promise.resolve({ ok: false, reason: "unsupported" });
+    const requestId = `h${++this.requestSeq}`;
+    return new Promise((resolve) => {
+      const timer = this.scheduler.setTimeout(() => this.settle(requestId, { ok: false, reason: "timeout" }), this.options.requestTimeoutMs ?? 10_000);
+      this.pending.set(requestId, { resolve, timer });
+      if (!this.send({ type: "history_get", requestId, from, to })) this.settle(requestId, { ok: false, reason: "offline" });
+    });
+  }
+
+  /** Asks the bridge to delete all history. */
+  clearHistory(): boolean {
+    if (!this.state.features?.includes("history")) return false;
+    return this.send({ type: "history_clear" });
+  }
+
+  private settle(requestId: string, answer: HistoryAnswer): void {
+    const request = this.pending.get(requestId);
+    if (!request) return;
+    this.pending.delete(requestId);
+    this.scheduler.clearTimeout(request.timer);
+    request.resolve(answer);
+  }
+
+  private handleHistory(result: HistoryResult): void {
+    this.settle(
+      result.requestId,
+      result.ok
+        ? { ok: true, visits: result.visits, keepDays: result.keepDays, now: result.now, truncated: result.truncated }
+        : { ok: false, reason: "failed", message: result.message },
+    );
   }
 
   /** The plan changed in the editor: redraw without reconnecting. */
@@ -235,6 +279,7 @@ export class LocalBridgeConnection extends BaseConnection {
   private dropSocket(): void {
     this.clearTimer("connectTimer");
     this.clearTimer("pingTimer");
+    for (const requestId of [...this.pending.keys()]) this.settle(requestId, { ok: false, reason: "offline" });
     const socket = this.socket;
     this.socket = null;
     this.channel = null;
@@ -335,6 +380,8 @@ export class LocalBridgeConnection extends BaseConnection {
       this.state = {
         ...this.state,
         host: this.options.credentials.hosts[this.currentHost] ?? null,
+        // Until this bridge's hello says what it can do.
+        features: null,
         errorCode: null,
         error: null,
       };
@@ -359,8 +406,14 @@ export class LocalBridgeConnection extends BaseConnection {
     }
     switch (msg.type) {
       case "hello":
-        this.state = { ...this.state, bridgeName: msg.bridgeName, bridgeVersion: msg.version };
+        this.state = { ...this.state, bridgeName: msg.bridgeName, bridgeVersion: msg.version, features: msg.features ?? [] };
         this.emit({ type: "bridge", bridge: this.state });
+        break;
+      case "history":
+        this.handleHistory(msg);
+        break;
+      case "history_cleared":
+        this.emit({ type: "history_cleared" });
         break;
       case "home":
         this.state = { ...this.state, home: msg.home };

@@ -22,10 +22,11 @@ and the bridge talks only to your Home Assistant and your own devices.
 | People: name, colour, and their phone's Bermuda entity id (e.g. `sensor.juan_phone_area`) | Bridge (`bridge.json`, entered on its setup page). Sent to paired phones, kept in memory there. Before pairing, the simulated house uses a built-in "Juan". | No | M2 |
 | Home Assistant area names and ids | Read live from Home Assistant by the bridge; sent to paired phones (kept there, see above) | No | M2 |
 | Each person's raw Bermuda state (the area name it reports) and when it changed | Read live by the bridge; sent to paired phones; memory only | No | M2 |
-| Live positions of household members: room, x/y on the plan, walking or still, and where the radar last saw someone sitting still | Worked out on the bridge from their phone's room and the radar readings (sensor fusion), sent to paired phones as dots; memory only on both. Nothing about positions is written to disk yet. | No | M1 (simulated), M2 (rooms), M4 (fused on the bridge) |
+| Live positions of household members: room, x/y on the plan, walking or still, and where the radar last saw someone sitting still | Worked out on the bridge from their phone's room and the radar readings (sensor fusion), sent to paired phones as dots; memory only on both. Positions are never written to disk; only which room someone was in goes into the activity history (below). | No | M1 (simulated), M2 (rooms), M4 (fused on the bridge) |
 | Positions of anyone else the radars see (visitors, someone without their phone, pets): x/y on the plan, walking or still, with no name or identity, just a numbered "Person or pet" dot | Bridge memory, sent to paired phones. **Hide** on the People tab only stops that phone drawing them: the bridge still works them out (it must, so they can't take a household member's name) and still sends them, because each phone chooses for itself. | No | M4 |
 | Radar names, entity ids and raw targets (x/y in mm) | Read live by the bridge; sent to paired phones; memory only | No | M2 |
-| Activity history (room visits over time) | Bridge only, SQLite in the add-on's `/data` folder | No | M5 |
+| Activity history: room visits of household members (people with a phone on the bridge). Each visit is the person's id, the room's or Home Assistant area's id and name, and when they walked in and out. No positions, no visitors or pets, nothing shorter than 30 s. | Bridge only: one file per day in `history/` next to `bridge.json` (`history/YYYY-MM-DD.jsonl`, folder mode 0700, files 0600), plus `history/ongoing.json` for visits still going on. Deleted after 30 days (`HISTORY_DAYS` / the add-on's `history_days`, 1–365). Sent to a paired phone only when it opens the Activity tab, one day at a time; the phone keeps it in memory while the tab shows it and never saves it. Deleted for everyone with **Delete activity history** (Activity tab or the setup page); removing a person deletes theirs. | No | M5 |
+| The demo's activity history | Made up on the phone for the past 30 days and recorded from the simulation for today; memory only, gone when you leave the demo | No | M5 |
 | Pairing: bridge id and name, this phone's id and key | Phone: iOS Keychain / Android Keystore via expo-secure-store, marked "this device only" so a backup can't restore it onto another phone, and left out of Android backups (web build for testing: browser storage). Bridge: `bridge.json`, file mode 0600 (`/data` in the add-on). | No | M2 |
 | Paired phones on the bridge: label ("Phone 1"), created, paired and last-seen times | Bridge (`bridge.json`) | No | M2 |
 | Bridge address on your network (IP and `.local` name) | Phone, inside the pairing | No | M2 |
@@ -82,6 +83,8 @@ collected. This stays true in milestone 3: the plan and its pictures are
 shared with the bridge and other paired phones, which are all the user's own.
 It also stays true in milestone 4: fusion runs on the bridge, and the dots
 (including unknown people's) only go to paired phones on the home network.
+And in milestone 5: the activity history is kept on the bridge in the house
+and only goes to paired phones, which don't store it.
 
 `app.config.ts` also ships an iOS privacy manifest that declares no tracking
 and no collected data types. The Expo libraries include their own manifests

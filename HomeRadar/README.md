@@ -5,13 +5,46 @@ phone presence from [Bermuda BLE](https://github.com/agittins/bermuda) with
 mmWave radar targets (HLK-LD2450 on ESPHome) from Home Assistant. It runs
 locally: no cloud, no accounts, no analytics.
 
-> **Status: milestone 4 of 5.** The bridge combines each phone's room
-> (Bermuda) with the radar readings into one dot per person, where the radar
-> sees them. Anyone the radars see without a phone (a visitor, your dog) is a
-> "?" dot. Activity history and the other floors are milestone 5. See
+> **Status: milestone 5 of 5.** The plan's five milestones are built: a
+> live map of every floor, one dot per person from Bermuda and the radars,
+> "?" dots for anyone without a phone, and an Activity tab with the rooms
+> everyone was in over the last 30 days, kept on your bridge. What's left is
+> checking it with your real phone, Pi and radars. See
 > [`docs/PLAN.md`](docs/PLAN.md) for the full plan.
 
-## What's new in milestone 4
+## What's new in milestone 5
+
+- **Activity tab.** Pick a day (today, yesterday, back 30 days) and, if
+  there's more than one of you, a person. **Time in each room** shows a bar
+  per room, longest first, with the time at the end of each bar.
+  **Timeline** lists each room visit, newest first ("Kitchen · 8:02 –
+  8:15 AM · 13 min"), the room you're in now as **still there**, and
+  **Away or not seen** for stretches of 10 minutes or more when your phone
+  wasn't in any room.
+- **What's recorded** (your answers): room visits only, for household
+  members only (not "Person or pet" dots), kept for 30 days. A visit counts
+  once you've been in a room for 30 seconds, so walking through the hallway
+  isn't one. Positions are never stored.
+- **Kept on the bridge**, one file per day in its data folder, readable only
+  by you. Phones fetch a day when you open the tab and don't keep it.
+  Change how long with `HISTORY_DAYS` in `.env` (or the add-on's
+  `history_days`).
+- **Delete it**: **Delete activity history** at the bottom of the Activity
+  tab (it asks first), or on the bridge's setup page under **Activity
+  history**. Every phone showing it updates at once. Removing a person on
+  the setup page deletes their visits too.
+- **Going up and down.** When you change floors, the map stays on the floor
+  you picked (your answer), and the floor tabs count who's on each: go
+  upstairs and **Upper** shows **1**. Your dot moves floors when Bermuda puts
+  your phone in a room upstairs.
+- **The pretend Home Assistant has an upper floor**: Juan goes up the stairs
+  from the living room to a loft (with a radar) and a guest room (without
+  one), then back down. See [below](#trying-it-without-your-home-assistant)
+  for drawing it.
+- **The demo** has 30 made-up days of history, and Alex and Robin use the
+  stairs.
+
+## From milestone 4
 
 - **One dot per person.** The bridge puts your dot where the radar sees you
   in the room your phone is in, and moves it smoothly: small jitter is
@@ -128,13 +161,14 @@ HomeRadar/
 │   └── bridge/      Node service + Home Assistant add-on (addon/)
 ├── packages/
 │   └── core/        Pure TypeScript: geometry, plan editing, simulator,
-│                    smoothing, Home Assistant parsing, pairing and encryption,
-│                    protocol, connections, entitlements. Vitest tests.
+│                    fusion and smoothing, activity history, Home Assistant
+│                    parsing, pairing and encryption, protocol, connections,
+│                    entitlements. Vitest tests.
 └── docs/
     ├── PLAN.md      Architecture and milestones
     ├── PROTOCOL.md  How the app and bridge pair and talk (encryption included)
     ├── PRIVACY.md   Every piece of data the app handles (for Apple's privacy label)
-    ├── sample-plan.png  The sample house (32 × 24 ft) the pretend Home Assistant plays
+    ├── sample-plan.png  The sample house's main floor (32 × 24 ft) the pretend Home Assistant plays
     └── sample-plan.svg  The same, as a drawing (pnpm --filter @homeradar/bridge sample-plan)
 ```
 
@@ -312,7 +346,10 @@ LD2450 radar in each of those four rooms, Juan walking between them, and a
 dog pottering about the living room. Juan's phone's Bermuda area follows a
 few seconds late. The radars see him straight away, but lose him once he
 has been still for 8 s, as a real LD2450 does (he sits on the sofa for
-45 s). Values typed before
+45 s). Then he takes the stairs from the living room up to a 22 × 12 ft
+upper floor: the Loft (with a radar) and the Guest Room (no radar, so he's
+"phone only" there), and comes back down to the kitchen. One loop takes
+about 4 minutes. Values typed before
 `pnpm bridge` override the ones in `.env`.
 
 To see him on a map, make the sample house's plan. Drawing it is the quickest:
@@ -333,6 +370,14 @@ To see him on a map, make the sample house's plan. Drawing it is the quickest:
    dashed **?** ("Person or pet"). On the sofa Juan's dot stays put with
    **Last seen by radar**. Tap **Readings: off** to see the raw yellow
    circles as well.
+6. **The upper floor** (milestone 5): **Edit floor plans** → **Upper** →
+   **Draw it on a grid**, **22 ft** wide and **12 ft** deep. Rectangles:
+   Loft 0–12 ft across and 0–12 ft down, Guest Room 12–22 ft by 0–12 ft.
+   Put one radar on the Loft's top wall at 6 ft. The Guest Room has none.
+7. Watch the map while Juan goes upstairs: it stays on **Main**, and the
+   **Upper** tab shows **1**. Tap **Upper** to see him there. After a loop,
+   open the **Activity** tab: Kitchen, Living Room, Bedroom, Office, Loft
+   and Guest Room, each a minute or less (the pretend day is quick).
 
 To trace the picture instead, get it onto your iPhone: open the file on your
 Mac (Finder, `HomeRadar/docs`), right-click it, choose **Share → AirDrop** and
@@ -365,8 +410,30 @@ texts only appear in a development or App Store build.
 
 ### What to check
 
-These are the things that could only be tested on a real phone. Milestone 4
-first, with the pretend Home Assistant and the sample plan:
+These are the things that could only be tested on a real phone. Milestone 5
+first, with the pretend Home Assistant and the sample plan (both floors):
+
+- [ ] While Juan is upstairs the map stays on **Main**, and **Upper** shows
+      **1**. Tapping **Upper** shows him in the loft or the guest room.
+- [ ] **Activity** tab after a loop or two: his rooms in order, newest
+      first, the room he's in now marked **still there**.
+- [ ] The day arrows: back to **Yesterday** and further (empty for now),
+      and no further than 30 days. **Back to today** returns.
+- [ ] Stop the bridge (Ctrl+C) and start it again: the Activity tab still
+      has the visits.
+- [ ] **Delete activity history** asks first, then empties the tab. On the
+      setup page, **Activity history** shows 0 visits.
+- [ ] **Try demo** → **Activity**: 30 days of made-up days, with **Everyone**
+      / **Alex** / **Robin** to switch between, and Alex's weekdays at work
+      as **Away or not seen**.
+
+When your Pi, radars and Bermuda are running:
+
+- [ ] Go upstairs and down: how many seconds until your dot changes floor?
+- [ ] After a normal day, does the Activity tab match where you were? Tell
+      me about rooms it missed, or short visits that shouldn't be there.
+
+Milestone 4, with the pretend Home Assistant and the sample plan:
 
 - [ ] Juan's dot glides without jittering, and doesn't jump between him and
       the dog.
@@ -589,8 +656,10 @@ gets a token; it only gets what the bridge sends it.
   http://localhost:8099, and http://localhost:8099/health returns JSON. Phones
   connect to `ws://<your Mac's address>:8099/ws`. The bridge keeps its people
   and paired phones in `apps/bridge/data/bridge.json`, the shared floor plan
-  in `apps/bridge/data/plan.json` and its pictures in `apps/bridge/data/plans/`
-  (all git-ignored, readable only by you).
+  in `apps/bridge/data/plan.json`, its pictures in `apps/bridge/data/plans/`
+  and the activity history in `apps/bridge/data/history/`, one file per day
+  (all git-ignored, readable only by you). History is kept for
+  `HISTORY_DAYS` days (30 unless you set it in `.env`, 1 to 365).
 - **As an add-on** (not tested yet, see below): build the bundle with
   `pnpm --filter @homeradar/bridge build`, which writes
   `apps/bridge/addon/app/index.mjs`. Then copy the `apps/bridge/addon` folder
@@ -617,9 +686,12 @@ bridge's address instead (its IP and its `.local` name, tried in turn).
 
 ## What is simulated
 
-- **Try demo** is entirely simulated, as before.
+- **Try demo** is entirely simulated, as before. Its activity history is
+  made up for the past 30 days and recorded from the simulation for today,
+  on the phone, and forgotten when you leave the demo.
 - **My house before pairing**: your plan is real, Juan walking around it is
-  not.
+  not. The Activity tab stays empty until you pair: history only comes from
+  the bridge.
 - **My house once paired**: nothing is simulated. Dots come from your
   phones' Bermuda rooms and your radars' readings, combined on the bridge
   once the plan has rooms (and radars) on it. Someone in a room without a
@@ -628,34 +700,61 @@ bridge's address instead (its IP and its `.local` name, tried in turn).
 ## What was tested, and what wasn't
 
 Tested here (Linux, headless Chromium at phone size, 390 × 844):
-- 224 automated tests, 191 for the core and 33 for the bridge
-  (`pnpm test`). New in milestone 4: tracking bodies through missed readings
-  and people walking past each other, merging two radars' readings, the
-  naming rules (Bermuda being late, the phone moving elsewhere, a guest's
-  phone, the dog), sitting still and getting up, hiding ghost readings, and
-  the bridge sending dots. One runs the demo house for 10 simulated
-  minutes, six times over, and checks the dots against where everyone really
-  was (see [`docs/PLAN.md`](docs/PLAN.md#sensor-fusion-milestone-4)); another
-  checks that a resting person's dot stays where they sat.
+- 262 automated tests, 218 for the core and 44 for the bridge
+  (`pnpm test`). New in milestone 5: recording visits (30 s to count,
+  dated from walking in, short trips out and moments unseen don't split a
+  visit), cutting visits to a day and adding them up, the timeline's
+  "Away or not seen" gaps, the history messages and rejecting malformed
+  ones, the bridge's files (private, kept across restarts without losing
+  or repeating a visit, old days deleted, damaged lines skipped, answers
+  capped in size), deleting from a phone and from the setup page, the
+  `HISTORY_DAYS` setting, and people taking the stairs in the simulator.
+  The fusion tests now run with people moving between floors (results in
+  [`docs/PLAN.md`](docs/PLAN.md#sensor-fusion-milestone-4)).
 - Type checks for all four packages (`pnpm typecheck`).
-- End to end with the pretend Home Assistant, using the web build as the
-  phone: 17 new checks.
-  - For 150 s, Juan's dot was within 0.9 m of where the pretend Juan really
-    was every time it was checked (150 of 150), including while he sat on
-    the sofa out of the radar's sight, with **Last seen by radar · Still
-    for…**.
-  - The dog was a "Person or pet" dot where it really was 149 times out of
-    150, and never showed as two dots.
-  - **Hide** removes the **?** dots, the row and the legend entry, and is
-    kept after reloading. **Readings** shows and hides the raw circles.
-  - The demo shows **Phone + radar** dots.
-  - This test caught two bugs, now fixed with tests. The radar missed the dog
-    for one reading just as Juan stood up, and the dog got Juan's name. Then
-    the name stayed on the dog for 20 s after Juan's phone said the bedroom.
-- Milestone 3's 31 end-to-end checks (drawing, radars, sharing, conflicts)
-  run again and pass.
+- End to end with the pretend Home Assistant on two floors, using the web
+  build as the phone: 18 new checks, all passing.
+  - Over one whole loop of Juan's day (5½ min): the map stayed on Main the
+    whole time, **Upper** showed **1** in 74 of 78 checks while he was
+    upstairs (the other 4: walking from the guest room into the loft, the
+    radar sees him a few seconds before his phone does, so for those
+    seconds he's a "?"), and Main counted him correctly in all 223 checks
+    while he was downstairs. On the Upper floor his dot was in the guest
+    room.
+  - The Activity tab listed his loop exactly as he walked it: Kitchen,
+    Living Room, Bedroom, Office, Loft, Guest Room, Kitchen, Living Room
+    (still there), with Loft and Guest Room marked **Upper**, and a bar per
+    room.
+  - The bridge's history files were private (folder 700, files 600) and
+    held only rooms and times. The setup page counted the same visits.
+  - After restarting the bridge, all the visits were still there. A second
+    phone saw them too. Deleting from one phone emptied both phones' tabs
+    at once and removed the files, and the bridge logged who did it.
+  - This test caught a bug, now fixed: until you tapped a floor tab, the
+    map followed the first person up the stairs instead of staying put.
+- The demo's Activity tab: 30 days back and no further, **Everyone** with
+  bars split by person (Alex blue, Robin orange, in the same order on every
+  bar, with each person's time written under it), one person at a time,
+  and deleting.
+- Milestone 4's 17 end-to-end checks and milestone 3's 31 run again on the
+  new pretend house and pass. Juan's dot was within 0.9 m of him 142 times
+  out of 149 (150 of 150 last time). The other 7 were all during one sit on
+  the sofa, out of the radar's sight, with his dot held 0.91 to 1.01 m from
+  where he sat.
 
 **Not tested** (no Mac, phone, radar or Home Assistant here):
+- **History from a real day.** Visits were only recorded from the pretend
+  Home Assistant's 4-minute loop. How well a real day matches where you
+  were depends on Bermuda (flicker between rooms, lag) and is unchecked.
+  So is how long your dot takes to change floor after real stairs.
+- The bridge running for days: the hourly clean-up of old days in real
+  time, and how the Pi's SD card copes with the small writes (a line per
+  visit, and a save of the visits going on every minute).
+- Days around a clock change. The phone asks for its own local midnight to
+  midnight, so such a day is 23 or 25 hours long. The tests here run in UTC,
+  which has no clock changes, so that case hasn't been tried.
+- The Activity tab on an iPhone: times and dates in your phone's format,
+  VoiceOver reading the bars and rows, and scrolling a long day.
 - **Real radars and Bermuda.** Fusion is tuned on simulated sensors: how an
   LD2450 really loses someone sitting still, how many seconds Bermuda really
   lags (assumed 4), whether it flickers between rooms, how a real dog
@@ -675,7 +774,7 @@ Tested here (Linux, headless Chromium at phone size, 390 × 844):
   [Placing radars](#placing-radars)).
 - Your real Home Assistant, scanning the QR code with the camera, the phone
   reaching the bridge over your Wi-Fi, Bonjour, and the Home Assistant
-  add-on (as in milestones 2 and 3).
+  add-on, including its new `history_days` option (as in milestones 2 to 4).
 - How the app feels on an iPhone (gliding dots, VoiceOver reading the
   setting) and a native App Store build.
 

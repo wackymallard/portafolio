@@ -11,6 +11,7 @@ import {
   watchedEntityIds,
   type BridgeHome,
   type BridgeLive,
+  type Floor,
   type Discovery,
   type HaRegistries,
   type HaState,
@@ -80,6 +81,7 @@ export class HomeModel extends EventEmitter<HomeModelEvents> {
   private readonly plans: PlanSource | null;
   private fusion = new FusionEngine();
   private fusedRevision: number | null = null;
+  private planFloors: Floor[] = [];
 
   constructor(
     private readonly store: BridgeStore,
@@ -106,6 +108,11 @@ export class HomeModel extends EventEmitter<HomeModelEvents> {
 
   get discovery(): Discovery {
     return this.discoveryCache;
+  }
+
+  /** The shared plan's floors as fusion uses them; empty without a plan. */
+  get floors(): readonly Floor[] {
+    return this.planFloors;
   }
 
   /** Re-reads discovery and the store. Call after people change. */
@@ -175,13 +182,15 @@ export class HomeModel extends EventEmitter<HomeModelEvents> {
     if (!plan) {
       if (this.fusedRevision !== null) this.fusion = new FusionEngine();
       this.fusedRevision = null;
+      this.planFloors = [];
       return;
     }
-    const floors = fromSharedFloors(plan.floors, (hash) => hash);
     if (plan.revision !== this.fusedRevision) {
-      this.fusion.setFloors(floors);
+      this.planFloors = fromSharedFloors(plan.floors, (hash) => hash);
+      this.fusion.setFloors(this.planFloors);
       this.fusedRevision = plan.revision;
     }
+    const floors = this.planFloors;
     const phones = phoneRoomsFromLive(floors, this.store.people, live);
     live.tracks = this.fusion.step({ ts: live.ts, phones, radars: live.radars }).tracks;
     // Lost bodies expire and unknown dots hide on their own clock, even when

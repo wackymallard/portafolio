@@ -138,7 +138,7 @@ export function samplePlanSvg(): { svg: string; widthPx: number; heightPx: numbe
 
   // Radars: a small bar on the wall, facing into the room, with its view fanned out.
   const radarInk = "#1f6feb";
-  for (const radar of SAMPLE_RADARS) {
+  for (const radar of SAMPLE_RADARS.filter((r) => r.floor === "main")) {
     const a = (radar.facingDeg * Math.PI) / 180;
     const fx = Math.cos(a);
     const fy = Math.sin(a);

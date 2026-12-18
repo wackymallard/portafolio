@@ -1,5 +1,6 @@
 import { loadConfig } from "./config";
 import { HomeAssistantClient } from "./ha/client";
+import { HistoryStore } from "./history";
 import { UnconfiguredSource, type HomeSource } from "./home";
 import { advertise } from "./mdns";
 import { PlanStore } from "./plans";
@@ -13,6 +14,7 @@ for (const warning of config.warnings) log(`Warning: ${warning}`);
 
 const store = await BridgeStore.open(config.dataDir);
 const plans = await PlanStore.open(config.dataDir);
+const history = await HistoryStore.open(config.dataDir, { keepDays: config.historyDays, log });
 
 let source: HomeSource;
 if (config.haWebSocketUrl && config.haToken) {
@@ -31,6 +33,7 @@ const server = await startBridgeServer({
   bridgeName: config.bridgeName,
   store,
   plans,
+  history,
   source,
   publicHost: config.publicHost,
   insideHomeAssistant: config.insideHomeAssistant,
@@ -48,12 +51,14 @@ log(
 );
 // The token is never printed, only whether there is one.
 log(`Home Assistant: ${config.haLabel}; token ${config.haToken ? "present" : "absent"}`);
+log(`Activity history: kept for ${config.historyDays} days`);
 
 const shutdown = async () => {
   log("Shutting down");
   if (source instanceof HomeAssistantClient) source.stop();
   await stopAdvertising?.();
   await server.close();
+  await history.close();
   process.exit(0);
 };
 process.on("SIGTERM", () => void shutdown());

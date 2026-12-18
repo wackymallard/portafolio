@@ -35,6 +35,11 @@ network.
 | M4: naming rule | Strict (your answer): a body gets a person's name only in the room their phone says. Anyone else is a "?" dot. Leaving your phone in another room makes you "phone only" there and your body "?". |
 | M4: pets | A medium or large dog (your answer), which an LD2450 sees. Unknown dots are called "Person or pet", and the People tab has **Show as "Person or pet"** / **Hide** (stored on the phone). |
 | M4: sitting still | The dot stays where the radar last saw you, marked "Last seen by radar · Still for 12 min", while your phone says that room (your answer). |
+| M5: how long history is kept | 30 days (your answer), changeable with `HISTORY_DAYS` or the add-on's `history_days` (1–365). |
+| M5: what is recorded | Room visits only (your answer): who, which room, from when to when. No positions, no paths. Stays under 30 s are walking through and aren't recorded. |
+| M5: who is recorded | Household members only (your answer): people with a phone on the bridge. "Person or pet" dots aren't recorded. |
+| M5: going up or down a floor | The map stays on the floor you picked, and the floor tabs show how many people are on each (your answer). |
+| M5: where history is kept | One JSON-lines file per day on the bridge instead of SQLite: nothing to compile for the Pi, easy to read and to delete by day, and small (a busy day is tens of KB). Phones ask for a day at a time and don't store it. |
 
 ## Repository layout
 
@@ -157,6 +162,13 @@ noise, Bermuda 4 s late):
 | The same, counting the seconds Bermuda is late | 86% | |
 | A "?" dot with nobody to explain it | 0.6% of the time | never two dots for the dog |
 
+With the demo house's people also going up and down the stairs (milestone
+5, 40 runs of 10 min), the dot was within 60 cm 96% of the time once the
+phone showed the right room (95% on one floor), 83% counting Bermuda's
+lag (86%), and an unexplained "?" showed 1.0% of the time (0.75%). After
+the stairs the dot was on the wrong floor 1.7% of the time: the seconds
+before Bermuda moves the phone to a room upstairs.
+
 Tried and dropped after measuring: keeping a body for the person who just
 left a room (worse), and a looser hold for people lost on their way out (no
 better). The rules for Bermuda's lag, for the phone moving elsewhere and for
@@ -168,6 +180,11 @@ Known limits:
 - Two bodies that meet, or one that walks through the spot where someone
   sat, can swap names. The phone corrects it when it changes room.
 - If Bermuda flickers between two rooms, the dot can turn "?" and back.
+- Two people in a room, one resting out of the radar's sight: if the other
+  walks in just before their phone catches up, the resting person's place
+  can be given away, and when they get up they show as a "?" for a few
+  seconds until their phone sorts it out. Rare in the simulation (most of
+  the 1.0% above), not fixed yet.
 - Every number above was tuned on simulated sensors. Real LD2450s and
   Bermuda may need retuning.
 
@@ -223,7 +240,11 @@ interface HomeConnection {
   The app doesn't browse for it yet (that needs a native module, so a
   development build, not Expo Go); the pairing code carries the bridge's IP
   and `.local` name instead, and the app tries them in turn.
-- **History** (milestone 5): SQLite in the add-on's `/data` folder.
+- **History** (milestone 5): `history/YYYY-MM-DD.jsonl` in the bridge's
+  data folder (`/data` in the add-on), one visit per line, filed by the day
+  it started (UTC). `history/ongoing.json` holds visits still going on,
+  saved every minute and on shutdown, so a restart doesn't lose or repeat
+  them. Old days are deleted hourly. Details in [`PROTOCOL.md`](PROTOCOL.md#5-activity-history-milestone-5).
 - **iOS and Android config.** `NSLocalNetworkUsageDescription`,
   `NSBonjourServices: ["_homeradar._tcp"]`, `NSAllowsLocalNetworking`,
   `NSCameraUsageDescription`; microphone removed; Android
@@ -356,11 +377,27 @@ file will say so at that point.
 - Moved out: checking the numbers on real radars and Bermuda (needs your
   hardware).
 
-### 5. Activity history and multiple floors
+### 5. Activity history and multiple floors (done)
 
-SQLite history on the bridge, Activity tab (timeline per person, room
-visits), all three floors, stairs handled as a floor change when Bermuda
-moves a phone to a room on another floor.
+- Core: room visits (`VisitRecorder`: a visit starts after 30 s in a room,
+  dated from walking in; unseen or passing through for a moment doesn't
+  end it), the history messages, day ranges and totals, and made-up past
+  days for the demo. The simulator walks people between floors by the
+  stairs (the room named stairs, landing or hall), and the fusion tests run
+  with them.
+- Bridge: records visits from the live data (the room of the person's dot,
+  or else their phone's area), keeps them in daily files for 30 days,
+  survives restarts (visits still going on are saved every minute), answers
+  phones a day at a time, and deletes on request (from a phone or the setup
+  page, which also shows how many are stored). Removing a person deletes
+  their visits. The pretend Home Assistant has an upper floor: Juan goes up
+  to the loft (radar) and the guest room (no radar).
+- App: the Activity tab. Pick a day (back 30 days) and a person. Time in
+  each room as bars, most first, and a timeline of visits with "Away or not
+  seen" gaps. Delete from there too. The floor tabs on the map count who's
+  on each floor; the map stays where you put it.
+- Not done: checking it with your real phone moving between floors (needs
+  your hardware).
 
 ## What I'll ask before each later milestone
 
@@ -370,9 +407,8 @@ moves a phone to a room on another floor.
   aren't rectangles, plans drawn from scratch (pictures traced too).
 - **4 (answered):** no hardware yet, a medium or large dog, strict naming
   by phone room, and a still person stays where last seen.
-- **5:** how long to keep history; which rooms have stairs; which floors get
-  radars and Bermuda; whether the Activity tab should show unknown dots
-  (visitors, the dog) or only household members.
+- **5 (answered):** keep 30 days, room visits only, household members
+  only, and the map stays on your floor with a count on the others.
 - **When your hardware arrives:** whether left and right came out right;
   how many seconds Bermuda takes to change room; after how long an LD2450
   loses you sitting still; whether the dog shows; how often ESPHome sends

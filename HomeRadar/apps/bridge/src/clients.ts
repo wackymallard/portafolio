@@ -15,11 +15,13 @@ import {
   type AuthFailReason,
   type BridgeMessage,
   type HandshakeContext,
+  type HistoryPhoneMessage,
   type HandshakeServerMessage,
   type ImageMime,
   type PlanPhoneMessage,
   type SharedPlan,
 } from "@homeradar/core";
+import type { HistoryStore } from "./history";
 import type { HomeModel } from "./home";
 import type { PlanStore } from "./plans";
 import type { BridgeStore } from "./store";
@@ -71,6 +73,7 @@ export class ClientHub {
     private readonly store: BridgeStore,
     private readonly model: HomeModel,
     private readonly plans: PlanStore,
+    private readonly history: HistoryStore | null,
     private readonly options: ClientHubOptions,
   ) {
     model.on("home", (home) => this.broadcast({ type: "home", home }));
@@ -166,6 +169,7 @@ export class ClientHub {
         bridgeName: this.options.bridgeName,
         version: this.options.version,
         protocol: PROTOCOL_VERSION,
+        features: this.history ? ["history"] : [],
       });
       this.sendSealed(session, { type: "home", home: this.model.home() });
       this.sendSealed(session, { type: "live", live: this.model.live() });
@@ -188,7 +192,36 @@ export class ClientHub {
       this.sendSealed(session, { type: "pong", ts: phoneMessage.ts });
       return;
     }
+    if (phoneMessage.type === "history_get" || phoneMessage.type === "history_clear") {
+      await this.onHistoryMessage(session, phoneMessage);
+      return;
+    }
     await this.onPlanMessage(session, phoneMessage);
+  }
+
+  // --- activity history ------------------------------------------------------
+
+  private async onHistoryMessage(session: Session, message: HistoryPhoneMessage): Promise<void> {
+    const history = this.history;
+    if (message.type === "history_get") {
+      if (!history) {
+        this.sendSealed(session, { type: "history", requestId: message.requestId, ok: false, message: "This bridge keeps no history." });
+        return;
+      }
+      const { visits, truncated } = history.query(message.from, message.to);
+      this.sendSealed(session, { type: "history", requestId: message.requestId, ok: true, keepDays: history.keepDays, now: Date.now(), visits, truncated });
+      return;
+    }
+    if (!history) return;
+    await history.clear();
+    const label = (session.deviceId && this.store.findDevice(session.deviceId)?.label) || "A phone";
+    this.options.log?.(`Activity history cleared by ${label}`);
+    this.historyCleared();
+  }
+
+  /** Tells every phone the history was deleted, so screens showing it refresh. */
+  historyCleared(): void {
+    this.broadcast({ type: "history_cleared", at: Date.now() });
   }
 
   // --- the shared floor plan -------------------------------------------------

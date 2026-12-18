@@ -28,27 +28,72 @@ describe("simulator", () => {
     expect(people.every((t) => t.floorId === "ground")).toBe(true);
   });
 
-  it("keeps everyone on the floor and in a room", () => {
-    const ground = sampleHouse.floors.find((f) => f.id === "ground")!;
+  it("keeps everyone on a floor and in a room", () => {
     for (const snapshot of run(5, 10)) {
       for (const track of snapshot.tracks) {
+        const floor = sampleHouse.floors.find((f) => f.id === track.floorId)!;
         expect(track.position.x).toBeGreaterThan(-200);
-        expect(track.position.x).toBeLessThan(ground.widthMm + 200);
+        expect(track.position.x).toBeLessThan(floor.widthMm + 200);
         expect(track.position.y).toBeGreaterThan(-200);
-        expect(track.position.y).toBeLessThan(ground.heightMm + 200);
-        expect(track.roomId).not.toBeNull();
+        expect(track.position.y).toBeLessThan(floor.heightMm + 200);
+        expect(floor.rooms.some((r) => r.id === track.roomId)).toBe(true);
       }
     }
   });
 
+  it("takes people up and down the stairs, and phones and radars follow", () => {
+    const sim = createSimulator({ config: sampleHouse, seed: 4, startTime: 0 });
+    const floorsSeen = new Set<string>();
+    let changes = 0;
+    let last = new Map<string, string>();
+    let radarUpstairs = 0;
+    let phoneUpstairs = 0;
+    for (let t = 0; t < 30 * 60_000; t += 250) {
+      const snapshot = sim.step(250);
+      const now = new Map<string, string>();
+      for (const track of snapshot.tracks) {
+        if (!track.personId) {
+          // Visitors stay on the floor they came in on.
+          expect(track.floorId).toBe("ground");
+          continue;
+        }
+        floorsSeen.add(track.floorId);
+        now.set(track.personId, `${track.floorId}/${track.roomId}`);
+        const before = last.get(track.personId);
+        if (before && before.split("/")[0] !== track.floorId) {
+          changes += 1;
+          // Off the stairs on one floor, onto them on the other.
+          expect([before.split("/")[1], track.roomId].sort()).toEqual(["hallway", "landing"]);
+        }
+      }
+      last = now;
+      const raw = sim.raw();
+      if (raw.phones.some((p) => p.floorId === "upstairs")) phoneUpstairs += 1;
+      const upstairsRadars = new Set(sampleHouse.floors.find((f) => f.id === "upstairs")!.sensors.map((s) => s.entityPrefix));
+      if (raw.radars.some((r) => upstairsRadars.has(r.id) && r.targets.length > 0)) radarUpstairs += 1;
+    }
+    expect(floorsSeen).toEqual(new Set(["ground", "upstairs"]));
+    expect(changes).toBeGreaterThanOrEqual(2);
+    expect(phoneUpstairs).toBeGreaterThan(0);
+    expect(radarUpstairs).toBeGreaterThan(0);
+    expect(sim.floorId).toBe("ground");
+  });
+
+  it("can keep everyone on one floor", () => {
+    const sim = createSimulator({ config: sampleHouse, seed: 4, allFloors: false });
+    for (let t = 0; t < 20 * 60_000; t += 1000) {
+      expect(sim.step(1000).tracks.every((track) => track.floorId === "ground")).toBe(true);
+    }
+  });
+
   it("shows a resting person as phone only, at the room centre", () => {
-    const ground = sampleHouse.floors.find((f) => f.id === "ground")!;
     const phoneOnly = run(2, 30)
       .flatMap((s) => s.tracks)
       .filter((t) => t.source === "phone");
     expect(phoneOnly.length).toBeGreaterThan(0);
     for (const track of phoneOnly) {
-      const room = ground.rooms.find((r) => r.id === track.roomId)!;
+      const floor = sampleHouse.floors.find((f) => f.id === track.floorId)!;
+      const room = floor.rooms.find((r) => r.id === track.roomId)!;
       expect(track.position).toEqual(roomCentre(room));
       expect(track.personId).not.toBeNull();
       expect(track.motion.state).toBe("still");

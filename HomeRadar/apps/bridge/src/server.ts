@@ -1,15 +1,16 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { BRIDGE_WS_PATH, PROTOCOL_VERSION } from "@homeradar/core";
+import { BRIDGE_WS_PATH, PROTOCOL_VERSION, placesFromLive } from "@homeradar/core";
 import { WebSocketServer } from "ws";
 import { handleAdmin, type AdminContext } from "./admin";
 import { ClientHub } from "./clients";
+import type { HistoryStore } from "./history";
 import { HomeModel, type HomeSource } from "./home";
 import type { PlanStore } from "./plans";
 import type { BridgeStore } from "./store";
 
-export const BRIDGE_VERSION = "0.2.0";
+export const BRIDGE_VERSION = "0.5.0";
 
 export interface BridgeServerOptions {
   port: number;
@@ -18,6 +19,8 @@ export interface BridgeServerOptions {
   store: BridgeStore;
   plans: PlanStore;
   source: HomeSource;
+  /** Activity history; without it the bridge keeps none and says so in hello. */
+  history?: HistoryStore;
   /** Address to put in pairing links instead of the detected ones. */
   publicHost?: string | null;
   insideHomeAssistant?: boolean;
@@ -39,7 +42,7 @@ export interface BridgeServer {
  *   GET  /health  JSON status, safe to expose (no names or data)
  *   GET  /        setup page (this computer or Home Assistant's sidebar only)
  *   POST /        setup page actions
- *   WS   /ws      paired phones: challenge, auth, then encrypted home, live and the shared plan
+ *   WS   /ws      paired phones: challenge, auth, then encrypted home, live, the shared plan and history
  */
 export async function startBridgeServer(options: BridgeServerOptions): Promise<BridgeServer> {
   const log = options.log ?? (() => {});
@@ -47,10 +50,14 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
     plans: options.plans,
     ...(options.heartbeatMs ? { heartbeatMs: options.heartbeatMs } : {}),
   });
-  const hub = new ClientHub(options.store, model, options.plans, { bridgeName: options.bridgeName, version: BRIDGE_VERSION, log });
+  const history = options.history ?? null;
+  // Every live update says which room each household member is in: that's the history.
+  if (history) model.on("live", (live) => history.observe(live.ts, placesFromLive(model.floors, options.store.people, live)));
+  const hub = new ClientHub(options.store, model, options.plans, history, { bridgeName: options.bridgeName, version: BRIDGE_VERSION, log });
   const admin: Omit<AdminContext, "port"> = {
     store: options.store,
     plans: options.plans,
+    history,
     model,
     hub,
     bridgeName: options.bridgeName,

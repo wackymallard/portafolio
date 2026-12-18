@@ -1,3 +1,4 @@
+import { HISTORY_LIMITS, isVisit, type Visit } from "../history/index";
 import type { BridgeHome, BridgeLive, HaStatus } from "../home/types";
 import type { Track } from "../plan/presence";
 import { isSealedFrame, type SealedFrame } from "../secure/handshake";
@@ -23,7 +24,9 @@ import {
  * Protocol 1 was milestone 1's unauthenticated demo stream; it is gone.
  *
  * Both sides ignore message types they don't know, so new messages (like the
- * shared floor plan in milestone 3) don't need a new protocol version.
+ * shared floor plan in milestone 3) don't need a new protocol version. Since
+ * milestone 5, hello lists the extra things a bridge can do in `features`, so
+ * the app can tell an older bridge from one that doesn't answer.
  */
 
 export const PROTOCOL_VERSION = 2;
@@ -74,13 +77,24 @@ export type PlanBridgeMessage =
   | { type: "image_data"; hash: string; mime: ImageMime; index: number; total: number; data: string }
   | { type: "image_missing"; hash: string };
 
+/** Things a bridge can do beyond protocol 2's basics, listed in hello. */
+export type BridgeFeature = "history";
+
+/** The bridge's answer to history_get. Ongoing visits have `end: null`. */
+export type HistoryResult =
+  | { type: "history"; requestId: string; ok: true; keepDays: number; now: number; visits: Visit[]; truncated: boolean }
+  | { type: "history"; requestId: string; ok: false; message: string };
+
 /** Messages from the bridge inside sealed frames. */
 export type BridgeMessage =
-  | { type: "hello"; bridgeId: string; bridgeName: string; version: string; protocol: number }
+  | { type: "hello"; bridgeId: string; bridgeName: string; version: string; protocol: number; features?: BridgeFeature[] }
   | { type: "home"; home: BridgeHome }
   | { type: "live"; live: BridgeLive }
   | { type: "pong"; ts: number }
   | { type: "error"; code: string; message: string }
+  | HistoryResult
+  /** History was cleared (from a phone or the setup page): sent to everyone. */
+  | { type: "history_cleared"; at: number }
   | PlanBridgeMessage;
 
 /** Messages about the shared floor plan, from a phone. */
@@ -91,8 +105,15 @@ export type PlanPhoneMessage =
   | { type: "image_put"; hash: string; mime: ImageMime; bytes: number; index: number; total: number; data: string }
   | { type: "image_get"; hash: string };
 
+/** Activity history, from a phone. */
+export type HistoryPhoneMessage =
+  /** Room visits that overlap [from, to), epoch ms. At most HISTORY_LIMITS.rangeMs apart. */
+  | { type: "history_get"; requestId: string; from: number; to: number }
+  /** Delete all history on the bridge. */
+  | { type: "history_clear" };
+
 /** Messages from a phone inside sealed frames. */
-export type PhoneMessage = { type: "ping"; ts: number } | PlanPhoneMessage;
+export type PhoneMessage = { type: "ping"; ts: number } | PlanPhoneMessage | HistoryPhoneMessage;
 
 const PLAN_TYPES = new Set(["plan", "plan_result", "image_stored", "image_failed", "image_data", "image_missing"]);
 
@@ -271,15 +292,44 @@ function toPlanBridgeMessage(value: Record<string, unknown>): PlanBridgeMessage 
   }
 }
 
+const BRIDGE_FEATURES = new Set<BridgeFeature>(["history"]);
+
+function toHistoryResult(value: Record<string, unknown>): HistoryResult | null {
+  if (!isRequestId(value.requestId)) return null;
+  if (value.ok === false) return { type: "history", requestId: value.requestId, ok: false, message: isString(value.message) ? value.message.slice(0, 300) : "" };
+  if (value.ok !== true || !isNumber(value.keepDays) || !isNumber(value.now) || !Array.isArray(value.visits)) return null;
+  if (value.visits.length > HISTORY_LIMITS.visits || !value.visits.every(isVisit)) return null;
+  return {
+    type: "history",
+    requestId: value.requestId,
+    ok: true,
+    keepDays: value.keepDays,
+    now: value.now,
+    visits: (value.visits as Visit[]).map((v) => ({ personId: v.personId, floorId: v.floorId, roomId: v.roomId, areaId: v.areaId, name: v.name, start: v.start, end: v.end })),
+    truncated: value.truncated === true,
+  };
+}
+
 /** Validates a decrypted message from the bridge. */
 export function toBridgeMessage(value: unknown): BridgeMessage | null {
   if (!isObject(value)) return null;
   if (typeof value.type === "string" && PLAN_TYPES.has(value.type)) return toPlanBridgeMessage(value);
   switch (value.type) {
     case "hello":
-      return isString(value.bridgeId) && isString(value.bridgeName) && isString(value.version) && isNumber(value.protocol)
-        ? (value as BridgeMessage)
-        : null;
+      if (!isString(value.bridgeId) || !isString(value.bridgeName) || !isString(value.version) || !isNumber(value.protocol)) return null;
+      return {
+        type: "hello",
+        bridgeId: value.bridgeId,
+        bridgeName: value.bridgeName,
+        version: value.version,
+        protocol: value.protocol,
+        // Features this app doesn't know yet are left out.
+        features: Array.isArray(value.features) ? value.features.filter((f): f is BridgeFeature => BRIDGE_FEATURES.has(f as BridgeFeature)) : [],
+      };
+    case "history":
+      return toHistoryResult(value);
+    case "history_cleared":
+      return isNumber(value.at) ? { type: "history_cleared", at: value.at } : null;
     case "home":
       return isBridgeHome(value.home) ? (value as BridgeMessage) : null;
     case "live":
@@ -321,6 +371,12 @@ export function toPhoneMessage(value: unknown): PhoneMessage | null {
     }
     case "image_get":
       return isImageHash(value.hash) ? { type: "image_get", hash: value.hash } : null;
+    case "history_get":
+      if (!isRequestId(value.requestId) || !isNumber(value.from) || !isNumber(value.to)) return null;
+      if (value.to <= value.from || value.to - value.from > HISTORY_LIMITS.rangeMs) return null;
+      return { type: "history_get", requestId: value.requestId, from: value.from, to: value.to };
+    case "history_clear":
+      return { type: "history_clear" };
     default:
       return null;
   }

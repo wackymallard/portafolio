@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import QRCode from "qrcode";
 import { colors, encodePairingLink, formatDuration, type HaStatus } from "@homeradar/core";
 import type { ClientHub } from "./clients";
+import type { HistoryStore } from "./history";
 import type { HomeModel } from "./home";
 import { pairingHosts } from "./network";
 import type { PlanStore } from "./plans";
@@ -16,6 +17,7 @@ import { PAIRING_TTL_MS, type BridgeStore } from "./store";
 export interface AdminContext {
   store: BridgeStore;
   plans: PlanStore;
+  history: HistoryStore | null;
   model: HomeModel;
   hub: ClientHub;
   bridgeName: string;
@@ -74,10 +76,14 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
         await ctx.store.addPerson(form.get("name") ?? "", form.get("entity") ?? "");
         ctx.model.refresh();
         return redirect(res, "./");
-      case "remove-person":
-        await ctx.store.removePerson(form.get("id") ?? "");
+      case "remove-person": {
+        const id = form.get("id") ?? "";
+        await ctx.store.removePerson(id);
+        // Their visits go too: history is only for people in the household.
+        await ctx.history?.forgetPerson(id);
         ctx.model.refresh();
         return redirect(res, "./");
+      }
       case "pair": {
         const device = await ctx.store.createDevice();
         return redirect(res, `./?pair=${encodeURIComponent(device.id)}`);
@@ -91,6 +97,13 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
       case "clear-plan":
         await ctx.plans.clear();
         ctx.hub.planChanged(null);
+        return redirect(res, "./");
+      case "clear-history":
+        if (form.get("confirm") !== "yes") {
+          return send(res, 400, page(ctx, ctx.bridgeName, mainBody(ctx, "Tick the box to confirm, then press Delete history.")));
+        }
+        await ctx.history?.clear();
+        ctx.hub.historyCleared();
         return redirect(res, "./");
       default:
         return send(res, 400, page(ctx, ctx.bridgeName, mainBody(ctx, "Unknown action.")));
@@ -228,7 +241,7 @@ function mainBody(ctx: AdminContext, error?: string): string {
                   ? `<strong>${escapeHtml(p.areaName)}</strong> <span class="muted">(no Home Assistant area has this name)</span>`
                   : `<span class="muted">not detected (${escapeHtml(p.state)})</span>`;
           return `<div class="row"><div><span class="dot" style="background:${escapeHtml(person.color)}"></span><strong>${escapeHtml(person.name)}</strong> · ${where}<br><code>${escapeHtml(person.phoneAreaEntity)}</code></div>
-<form method="post" action="./">${hidden(ctx, "remove-person", { id: person.id })}<button class="danger">Remove</button></form></div>`;
+<form method="post" action="./">${hidden(ctx, "remove-person", { id: person.id })}<button class="danger" title="Also deletes their activity history">Remove</button></form></div>`;
         })
         .join("")
     : `<p class="muted">Nobody yet. Add each person from their phone's Bermuda sensor below.</p>`;
@@ -292,6 +305,7 @@ ${discovery.areas.length ? `<p class="muted small">Areas: ${discovery.areas.map(
 <section class="card"><h2>Paired phones</h2>${deviceRows}
 <div class="row"><span class="muted small">Make one code per phone. Each code works for 15 minutes.</span><form method="post" action="./">${hidden(ctx, "pair")}<button>Pair a phone</button></form></div></section>
 <section class="card"><h2>Floor plan</h2>${planBody(ctx)}</section>
+<section class="card"><h2>Activity history</h2>${historyBody(ctx)}</section>
 <section class="card"><h2>Radars found</h2>${radarRows}<p class="muted small">Place each radar on your plan in the app: Plan → choose a floor → Radars.</p></section>`;
 }
 
@@ -304,6 +318,20 @@ function planBody(ctx: AdminContext): string {
   return `<p>${escapeHtml(plan.floorNames.join(", ") || "No floors")} · ${count(plan.rooms, "room")} · ${count(plan.radars, "radar")} placed${plan.pictures ? ` · ${count(plan.pictures, "picture")}` : ""}</p>
 <p class="muted small">Saved by ${escapeHtml(plan.updatedBy)} on ${dateFormat.format(plan.updatedAt)} (version ${plan.revision}). Every paired phone keeps a copy and gets changes as they're saved.</p>
 <div class="row"><span class="muted small">Starting over? This removes the bridge's copy only: phones keep theirs, and the next one to connect shares its plan again.</span><form method="post" action="./">${hidden(ctx, "clear-plan")}<button class="danger">Clear shared plan</button></form></div>`;
+}
+
+function historyBody(ctx: AdminContext): string {
+  const history = ctx.history;
+  if (!history) return `<p class="muted">Not kept.</p>`;
+  const count = history.count;
+  const oldest = history.oldest;
+  const stored =
+    count === 0
+      ? "Nothing recorded yet."
+      : `${count} room visit${count === 1 ? "" : "s"} stored${oldest ? `, since ${dateFormat.format(oldest)}` : ""}.`;
+  return `<p>${stored}</p>
+<p class="muted small">Which room each person was in, and when: no positions. Kept on this bridge for ${history.keepDays} day${history.keepDays === 1 ? "" : "s"} (change it with ${ctx.insideHomeAssistant ? "the add-on's <strong>history_days</strong> option" : "<code>HISTORY_DAYS</code> in .env"}), then deleted. Phones get a day at a time when you open the Activity tab, and don't store it.</p>
+<form method="post" action="./" class="row">${hidden(ctx, "clear-history")}<label class="small"><input type="checkbox" name="confirm" value="yes" required> Delete every visit now. This can't be undone.</label><button class="danger">Delete history</button></form>`;
 }
 
 function pairPending(ctx: AdminContext, deviceId: string): number | undefined {

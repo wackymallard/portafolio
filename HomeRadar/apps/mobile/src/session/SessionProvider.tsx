@@ -15,6 +15,7 @@ import {
   type Floor,
   type HaArea,
   type HomeConfig,
+  type HistoryAnswer,
   type HomeConnection,
   type PlanSyncRecord,
   type PlanSyncStatus,
@@ -93,6 +94,15 @@ export interface SessionValue {
   /** Saves a pairing link from the bridge's setup page (scanned or pasted). */
   pairBridge(link: string): Promise<PairResult>;
   forgetBridge(): Promise<void>;
+  /**
+   * Room visits overlapping [from, to) from the bridge (or the demo). Nothing
+   * is kept on the phone: each call asks again.
+   */
+  history(from: number, to: number): Promise<HistoryAnswer>;
+  /** Deletes the activity history on the bridge (or in the demo). False if it couldn't be sent. */
+  clearHistory(): boolean;
+  /** Goes up whenever shown history may be out of date (deleted, or a new connection). */
+  historyVersion: number;
 }
 
 const SessionContext = createContext<SessionValue | null>(null);
@@ -134,6 +144,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [pairing, setPairing] = useState<BridgeCredentials | null>(null);
   const [pairingLoaded, setPairingLoaded] = useState(false);
   const [planSync, setPlanSync] = useState<PlanSyncStatus | null>(null);
+  const [historyVersion, setHistoryVersion] = useState(0);
 
   const connectionRef = useRef<HomeConnection | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
@@ -259,6 +270,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             if (pausedRef.current) pendingRef.current = event.snapshot;
             else setSnapshot(event.snapshot);
             break;
+          case "history_cleared":
+            setHistoryVersion((v) => v + 1);
+            break;
         }
       });
       unsubscribeRef.current = () => {
@@ -269,6 +283,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setSource(nextSource);
       setSnapshot(null);
       setBridge(null);
+      setHistoryVersion((v) => v + 1);
       pendingRef.current = null;
       void connection.connect();
     },
@@ -460,6 +475,15 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     if (modeRef.current === "home") startHomeWith(null, homeFloorsRef.current);
   }, [persist, startHomeWith]);
 
+  const history = useCallback(async (from: number, to: number): Promise<HistoryAnswer> => {
+    const connection = connectionRef.current;
+    if (!connection) return { ok: false, reason: "offline" };
+    if (!connection.history) return { ok: false, reason: "unsupported" };
+    return connection.history(from, to);
+  }, []);
+
+  const clearHistory = useCallback(() => connectionRef.current?.clearHistory?.() ?? false, []);
+
   const hasHomePlan = homeFloors.some((f) => Boolean(f.image) || f.drawn === true || f.rooms.length > 0);
 
   const areas = bridge?.home?.areas ?? savedAreas;
@@ -496,6 +520,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       saveHomeFloors,
       pairBridge,
       forgetBridge,
+      history,
+      clearHistory,
+      historyVersion,
     }),
     [
       mode,
@@ -528,6 +555,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       saveHomeFloors,
       pairBridge,
       forgetBridge,
+      history,
+      clearHistory,
+      historyVersion,
     ],
   );
 

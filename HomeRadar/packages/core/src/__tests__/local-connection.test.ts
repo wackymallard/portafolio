@@ -204,6 +204,57 @@ describe("LocalBridgeConnection", () => {
     expect(t.events.length).toBe(before);
   });
 
+  it("asks the bridge for history and matches the answer to the request", async () => {
+    const t = setup();
+    await t.connection.connect();
+    const bridge = acceptHandshake(t.last());
+    const hello = { type: "hello", bridgeId: credentials.bridgeId, bridgeName: "Juan's Mac", version: "0.5.0", protocol: 2 };
+    // Before hello, the app doesn't know yet whether this bridge keeps history.
+    expect(await t.connection.history(0, 10)).toEqual({ ok: false, reason: "offline" });
+    t.last().receive(JSON.parse(bridge.seal({ ...hello, features: ["history"] })));
+    expect(t.connection.bridge.features).toEqual(["history"]);
+
+    const asked = t.connection.history(1000, 2000);
+    const request = bridge.open(JSON.parse(t.last().sent[t.last().sent.length - 1]!)) as { type: string; requestId: string; from: number; to: number };
+    expect(request).toMatchObject({ type: "history_get", from: 1000, to: 2000 });
+    const visit = { personId: "juan", floorId: "main", roomId: "kitchen", areaId: null, name: "Kitchen", start: 1500, end: null };
+    // An answer to some other request is ignored.
+    t.last().receive(JSON.parse(bridge.seal({ type: "history", requestId: "other", ok: true, keepDays: 30, now: 1, visits: [], truncated: false })));
+    t.last().receive(JSON.parse(bridge.seal({ type: "history", requestId: request.requestId, ok: true, keepDays: 30, now: 1999, visits: [visit], truncated: false })));
+    expect(await asked).toEqual({ ok: true, visits: [visit], keepDays: 30, now: 1999, truncated: false });
+
+    // Clearing goes to the bridge; the bridge tells every phone when it's done.
+    expect(t.connection.clearHistory()).toBe(true);
+    expect(bridge.open(JSON.parse(t.last().sent[t.last().sent.length - 1]!))).toEqual({ type: "history_clear" });
+    t.last().receive(JSON.parse(bridge.seal({ type: "history_cleared", at: 5 })));
+    expect(t.events).toContainEqual({ type: "history_cleared" });
+  });
+
+  it("says when the bridge is too old for history, doesn't answer, or goes away", async () => {
+    const t = setup();
+    await t.connection.connect();
+    let bridge = acceptHandshake(t.last());
+    const hello = { type: "hello", bridgeId: credentials.bridgeId, bridgeName: "Juan's Mac", version: "0.4.0", protocol: 2 };
+    t.last().receive(JSON.parse(bridge.seal(hello)));
+    expect(await t.connection.history(0, 10)).toEqual({ ok: false, reason: "unsupported" });
+    expect(t.connection.clearHistory()).toBe(false);
+
+    t.last().receive(JSON.parse(bridge.seal({ ...hello, features: ["history"] })));
+    const slow = t.connection.history(0, 10);
+    t.scheduler.advance(10_000);
+    expect(await slow).toEqual({ ok: false, reason: "timeout" });
+
+    const dropped = t.connection.history(0, 10);
+    t.last().onclose?.({});
+    expect(await dropped).toEqual({ ok: false, reason: "offline" });
+
+    // A new connection waits for the new hello before asking.
+    t.scheduler.advance(1_000);
+    bridge = acceptHandshake(t.last());
+    expect(t.connection.bridge.features).toBeNull();
+    expect(await t.connection.history(0, 10)).toEqual({ ok: false, reason: "offline" });
+  });
+
   it("never sends the device key", async () => {
     const t = setup();
     await t.connection.connect();
