@@ -1,0 +1,6 @@
+{
+  "_help": "Fill these in before building with EAS (README: Building for the App Store and Google Play). None of them is secret, and they're committed so Expo's build servers can read them. The bundle ID is needed for store builds and iPhone builds, and can't change once the app is on the App Store or Google Play.",
+  "bundleId": "com.example.homeradar",
+  "easProjectId": "",
+  "expoOwner": ""
+}

@@ -1,6 +1,7 @@
 import { HISTORY_LIMITS, isVisit, type Visit } from "../history/index";
 import type { BridgeHome, BridgeLive, HaStatus } from "../home/types";
 import type { Track } from "../plan/presence";
+import { parsePairPhoneMessage, type PairPhoneMessage } from "../secure/approval";
 import { isSealedFrame, type SealedFrame } from "../secure/handshake";
 import { isValidRelay, type RelayInfo } from "../secure/pairing";
 import {
@@ -19,7 +20,9 @@ import {
  * Messages between the bridge and paired apps, as JSON over WebSocket.
  *
  * 1. Handshake, in the clear (nothing secret in it): challenge → auth → auth_ok
- *    or auth_failed. See secure/handshake.ts.
+ *    or auth_failed. See secure/handshake.ts. A phone that isn't paired yet
+ *    can answer the challenge with pair_hello instead (milestone 7, pairing by
+ *    approval on the home network): see secure/approval.ts.
  * 2. Everything after that travels inside sealed (encrypted) frames.
  *
  * Protocol 1 was milestone 1's unauthenticated demo stream; it is gone.
@@ -180,10 +183,11 @@ export function parseFromBridge(raw: unknown): HandshakeServerMessage | SealedFr
   }
 }
 
-/** The auth message or a sealed frame from a phone; null if malformed. */
-export function parseFromPhone(raw: unknown): AuthMessage | SealedFrame | null {
+/** The auth message, a pairing request (milestone 7) or a sealed frame from a phone; null if malformed. */
+export function parseFromPhone(raw: unknown): AuthMessage | PairPhoneMessage | SealedFrame | null {
   const value = parseJson(raw);
   if (isSealedFrame(value)) return value;
+  if (isObject(value) && (value.type === "pair_hello" || value.type === "pair_nonce")) return parsePairPhoneMessage(value);
   if (!isObject(value) || value.type !== "auth") return null;
   if (!isNumber(value.protocol) || !isString(value.deviceId) || !isString(value.nonce) || !isString(value.proof)) return null;
   return { type: "auth", protocol: value.protocol, deviceId: value.deviceId, nonce: value.nonce, proof: value.proof };

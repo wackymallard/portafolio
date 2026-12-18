@@ -1,4 +1,5 @@
 /// <reference types="node" />
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import type { ExpoConfig } from "expo/config";
 import { withAndroidManifest, type ConfigPlugin } from "expo/config-plugins";
@@ -10,8 +11,24 @@ try {
   // No .env yet: fall back to the defaults below.
 }
 
-// Replace with an identifier you own before building for the App Store.
-const bundleId = process.env.APP_BUNDLE_ID || "com.example.homeradar";
+/**
+ * Store settings that Expo's build servers also need. They live in release.json
+ * (committed, nothing secret) because the build servers don't get your .env.
+ */
+const release = JSON.parse(readFileSync(path.resolve(__dirname, "release.json"), "utf8")) as {
+  bundleId: string;
+  easProjectId: string;
+  expoOwner: string;
+};
+const PLACEHOLDER_ID = "com.example.homeradar";
+const bundleId = release.bundleId || PLACEHOLDER_ID;
+// Test builds (an Android APK, the iOS Simulator) can use the placeholder; a
+// store build can't, because the ID is permanent once it's on a store.
+if (bundleId === PLACEHOLDER_ID && process.env.EAS_BUILD_PROFILE === "production") {
+  throw new Error(
+    "Set your own bundle ID in apps/mobile/release.json before a store build (README: Building for the App Store and Google Play).",
+  );
+}
 
 const CAMERA_TEXT =
   "HomeRadar uses the camera only to scan the pairing code shown by your HomeRadar Bridge. Nothing is recorded or saved.";
@@ -32,13 +49,25 @@ const config: ExpoConfig = {
   name: "HomeRadar",
   slug: "homeradar",
   scheme: "homeradar",
-  version: "0.2.0",
+  version: "1.0.0",
   orientation: "portrait",
   userInterfaceStyle: "dark",
   backgroundColor: "#0F1419",
+  // Drawn by scripts/render-icons.mjs (pnpm --filter @homeradar/mobile icons).
+  icon: "./assets/images/icon.png",
+  ...(release.expoOwner ? { owner: release.expoOwner } : {}),
+  extra: {
+    ...(release.easProjectId ? { eas: { projectId: release.easProjectId } } : {}),
+  },
   ios: {
     bundleIdentifier: bundleId,
     supportsTablet: true,
+    // Build numbers are counted by EAS (eas.json: appVersionSource "remote").
+    icon: {
+      light: "./assets/images/icon.png",
+      dark: "./assets/images/icon-dark.png",
+      tinted: "./assets/images/icon-tinted.png",
+    },
     infoPlist: {
       NSLocalNetworkUsageDescription:
         "HomeRadar connects to the HomeRadar Bridge on your home network to show where people are on your floor plan. This data stays on your network.",
@@ -54,10 +83,23 @@ const config: ExpoConfig = {
   },
   android: {
     package: bundleId,
+    // Added by React Native's template but unused here: picking a floor plan uses
+    // Android's photo picker and file chooser, which need no storage permission.
+    blockedPermissions: [
+      "android.permission.SYSTEM_ALERT_WINDOW",
+      "android.permission.READ_EXTERNAL_STORAGE",
+      "android.permission.WRITE_EXTERNAL_STORAGE",
+    ],
+    adaptiveIcon: {
+      foregroundImage: "./assets/images/adaptive-foreground.png",
+      backgroundImage: "./assets/images/adaptive-background.png",
+      monochromeImage: "./assets/images/adaptive-monochrome.png",
+    },
   },
   web: {
     bundler: "metro",
     output: "single",
+    favicon: "./assets/images/favicon.png",
   },
   plugins: [
     "expo-router",
@@ -87,7 +129,15 @@ const config: ExpoConfig = {
         faceIDPermission: false,
       },
     ],
-    ["expo-splash-screen", { backgroundColor: "#0F1419" }],
+    [
+      "expo-splash-screen",
+      {
+        image: "./assets/images/splash.png",
+        imageWidth: 160,
+        resizeMode: "contain",
+        backgroundColor: "#0F1419",
+      },
+    ],
   ],
   experiments: {
     typedRoutes: true,

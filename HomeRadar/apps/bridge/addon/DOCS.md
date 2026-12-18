@@ -14,8 +14,11 @@ away from home through a relay you run on your own Cloudflare account.
 1. Start the add-on and open **HomeRadar** in the sidebar.
 2. Under **Phone sensors found**, give each person's Bermuda area sensor a name
    and tap **Add person**.
-3. Tap **Pair a phone** and scan the QR code with the HomeRadar app. Make one
-   code per phone; each code works for 15 minutes.
+3. In the HomeRadar app, tap **Pair with bridge** and pick your bridge from
+   the list (or type the address shown under **Paired phones**). A request
+   appears on this page with a six-digit code: tap **Approve** if the phone
+   shows the same code. **Pair with a QR code** still works too: one code per
+   phone, each valid for 15 minutes.
 
 The add-on uses Home Assistant's own access (the Supervisor token), so you
 don't create a long-lived access token.

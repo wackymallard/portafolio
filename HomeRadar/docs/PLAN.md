@@ -17,7 +17,7 @@ network.
 | Demo data | "Try demo" uses a fictional sample house with fictional people, so your plan and name never ship inside the app (App Review sees the demo). "My house" uses your uploaded plan. |
 | Cloud | None. No Supabase, no analytics, no crash reporting unless you opt in later. |
 | M2: where the bridge runs | On your Mac first (`pnpm bridge`, token in `.env`); the Home Assistant add-on is packaged but tested later. |
-| M2: pairing | QR code scanned in Expo Go (or the link pasted). The bridge announces itself with Bonjour, but browsing for it in the app waits for a development build. |
+| M2: pairing | QR code scanned in Expo Go (or the link pasted). The bridge announces itself with Bonjour; the app browses for it from milestone 7. |
 | M2: Bermuda states | Not checked yet. The bridge accepts area names, area ids and Bermuda's area attributes, treats unknown/unavailable/not_home as "no room", and the app shows the raw value so we can check together. |
 | M2: web dashboard | Moved later. Milestone 2 is phone only; `apps/web` stays a placeholder. |
 | M2: bridge demo mode | Removed. The bridge always talks to a Home Assistant; `fake-ha` stands in for yours in tests. |
@@ -48,6 +48,13 @@ network.
 | M6: screens are read-only | A screen is paired from **Wall screens → Pair a screen**, gets a key of its own like a phone, and can't change the plan, upload pictures or delete history. The phone app refuses a screen's code. |
 | M6: keeping a screen on | Over https (the relay's address) the dashboard asks the browser to keep the screen on (Wake Lock). Over the bridge's http address browsers don't allow that, so the tablet's own setting does it. From 11 PM to 6 AM the screen dims; a tap brightens it for 2 minutes. |
 | M6: subscriptions | Remote access isn't gated: it runs on your own Cloudflare account. The draft tiers below put it in Plus; that only makes sense if a relay run for everyone is added later. |
+| M7: builds | Expo's build servers (EAS, your answer), for the App Store and Google Play (your answers). Store settings that the build servers need are in `apps/mobile/release.json` (committed, nothing secret), since they don't get `.env`. The bundle ID is picked later (your answer); only store builds refuse the placeholder. |
+| M7: Apple account | You're enrolling in the Apple Developer Program. Until then: Android development builds and the iOS Simulator build. |
+| M7: icon | Design A, the house with radar rings (your pick of three). Drawn from SVG by a script, so it can be redrawn. App Store icons have no transparency. |
+| M7: pairing | Approve on the setup page (your answer): numeric comparison like Bluetooth, with a commitment so a device in the middle can't force matching codes. The QR code and typing the address still work. Requests through the relay are refused. |
+| M7: discovery | An Expo module inside the app (`apps/mobile/modules/bridge-discovery`): NWBrowser on iOS, NsdManager on Android. Expo Go and the web build don't have it and pair by address. |
+| M7: privacy | Still "Data Not Collected" (Apple) and "No data collected" (Google): exact answers in `PRIVACY.md`, policy in `PRIVACY-POLICY.md`. Export compliance is left for you to answer at upload. |
+| M8 (answered, next) | Plus (30 days of history + remote access) and Pro (90 days + remote access) through RevenueCat; free keeps 24 hours. One relay run by you for everyone, which checks a bridge's subscription with RevenueCat and still can't read messages. A plan covers everyone on that bridge; no device caps; after a plan ends the bridge waits 7 days before trimming to 24 hours. Prices, periods and trials are set in the store consoles. |
 
 ## Repository layout
 
@@ -234,7 +241,8 @@ interface HomeConnection {
   after their device.
 - **People.** Added on the bridge's setup page by picking a Bermuda sensor;
   stored in `bridge.json` with a colour from the palette.
-- **Pairing.** The setup page ("Pair a phone") makes a new phone id and a
+- **Pairing.** The setup page ("Pair a phone", called "Pair with a QR code"
+  from milestone 7, when pairing by approval was added) makes a new phone id and a
   random 256-bit key, and shows them as a QR code:
   `homeradar://pair?v=1&b=<bridge id>&n=<name>&h=<ip>,<name>.local&p=<port>&d=<phone id>&k=<key>`.
   An unused code expires after 15 minutes. Phones can be removed on the same
@@ -453,6 +461,26 @@ forwards encrypted frames (the reasoning is in `PRIVACY.md`). RevenueCat
 - Not done: a real Cloudflare deploy, real iPads and Fire tablets, phones on
   cellular data (needs your account and devices).
 
+### 7. App Store release (done)
+
+- Icon and splash: `apps/mobile/scripts/render-icons.mjs` draws every size
+  from SVG (iOS light, dark and tinted; Android adaptive and monochrome;
+  splash; web and Play Store images).
+- EAS: `eas.json` with development, development-simulator, preview and
+  production profiles; `release.json` for the bundle ID and Expo project;
+  `pnpm eas` runs a pinned eas-cli with analytics off. Unneeded Android
+  permissions are removed.
+- Pairing by approval: `pair_hello` → `pair_commit` → `pair_nonce` →
+  `pair_reveal`, six-digit code on both sides, **Approve** on the setup
+  page, details sealed to the phone (`PROTOCOL.md` §8). Up to three requests
+  wait, 3 minutes each.
+- Discovery: the bridge-discovery module, a pair screen listing bridges on
+  the Wi-Fi with typed address and QR code as fallbacks, and re-finding the
+  paired bridge at a new address (`LocalBridgeConnection.foundAt`).
+- Privacy: store answers and a privacy policy. Bridge 0.7.0.
+- Not done: any native build (needs EAS and your accounts), Bonjour on a
+  real network, the store consoles.
+
 ## What I'll ask before each later milestone
 
 - **2 (answered):** bridge on the Mac first, QR in Expo Go, Bermuda states
@@ -466,6 +494,10 @@ forwards encrypted frames (the reasoning is in `PRIVACY.md`). RevenueCat
 - **6 (answered):** your own free Cloudflare relay, everything works
   remotely, the dashboard shows all floors, Who's home and Today, on an
   iPad, an Android or Fire tablet, and computers at home and away.
+- **7 (answered):** enrolling in Apple's program, EAS cloud builds, both
+  stores, bundle ID later, icon A, approve on the setup page.
+- **8 (answered):** Plus and Pro, one relay for everyone, a plan covers the
+  whole bridge, 24 hours free, no device caps, 7 days' grace.
 - **When your hardware arrives:** whether left and right came out right;
   how many seconds Bermuda takes to change room; after how long an LD2450
   loses you sitting still; whether the dog shows; how often ESPHome sends

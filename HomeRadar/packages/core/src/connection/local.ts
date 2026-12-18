@@ -599,6 +599,36 @@ export class LocalBridgeConnection extends BaseConnection {
     this.emit({ type: "relay", relay });
   }
 
+  /**
+   * The bridge was seen on the Wi-Fi at `host` (Bonjour, milestone 7), for
+   * instance after the router gave it a new address. A new address goes
+   * first; a connection waiting to retry tries it now, and one going through
+   * the relay checks whether it can come home. Returns the updated pairing to
+   * save when the addresses changed, otherwise null.
+   *
+   * Anyone on the Wi-Fi could advertise this bridge's id, so this only
+   * changes where the phone knocks: a device without the key can't finish
+   * the handshake, and the old addresses stay on the list.
+   */
+  foundAt(host: string): BridgeCredentials | null {
+    if (this.options.allowLan === false || host.length === 0 || host.length > 253) return null;
+    const known = this.credentials.hosts.includes(host);
+    let updated: BridgeCredentials | null = null;
+    if (!known) {
+      updated = { ...this.credentials, hosts: [host, ...this.credentials.hosts].slice(0, 4) };
+      this.credentials = updated;
+      this.probeIndex = 0;
+    }
+    if (this.stopped) return updated;
+    if (this.retryTimer !== null) {
+      this.clearTimer("retryTimer");
+      this.startRound();
+    } else if (this.currentRoute?.kind === "relay" && !known) {
+      this.probeLan();
+    }
+    return updated;
+  }
+
   /** The pairing as it stands now (the relay may have changed since connecting). */
   get currentCredentials(): BridgeCredentials {
     return this.credentials;

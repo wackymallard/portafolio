@@ -1,14 +1,21 @@
 import { randomBytes } from "node:crypto";
 import {
   IMAGE_CHUNK_BYTES,
+  PAIR_APPROVAL_TTL_MS,
   PROTOCOL_VERSION,
   SecureChannel,
   SecureChannelError,
   computeProof,
   decodeDeviceKey,
   deriveSessionKey,
+  newPairKeys,
+  newPairNonce,
+  pairCommitment,
+  pairSealKey,
+  pairingCode,
   parseFromPhone,
   randomToken,
+  sealPairing,
   toPhoneMessage,
   verifyProof,
   type AuthFailReason,
@@ -18,10 +25,17 @@ import {
   type HistoryPhoneMessage,
   type HandshakeServerMessage,
   type ImageMime,
+  type PairBridgeMessage,
+  type PairDeniedReason,
+  type PairKeys,
+  type PairPhoneMessage,
+  type PairTranscript,
+  type PairingInfo,
   type PlanPhoneMessage,
   type RelayInfo,
   type SharedPlan,
 } from "@homeradar/core";
+import type { PairingDesk } from "./approvals";
 import type { HistoryStore } from "./history";
 import type { HomeModel } from "./home";
 import type { PlanStore } from "./plans";
@@ -55,6 +69,16 @@ export interface ClientSocket {
   on(event: "error", listener: (error: Error) => void): unknown;
 }
 
+/** A phone asking to pair by approval (milestone 7), before it has a key. */
+interface PairingSession {
+  keys: PairKeys;
+  phonePub: string;
+  bridgeNonce: string;
+  label: string;
+  transcript: PairTranscript | null;
+  requestId: string | null;
+}
+
 interface Session {
   socket: ClientSocket;
   /** An address on the home network, or "the relay". */
@@ -63,7 +87,9 @@ interface Session {
   serverNonce: string;
   deviceId: string | null;
   channel: SecureChannel | null;
+  /** Until authenticated: drops the connection if the next step doesn't come in time. */
   authTimer: NodeJS.Timeout | null;
+  pairing: PairingSession | null;
   upload: Upload | null;
   /** Pictures being sent to this phone, one after another. */
   outgoing: Promise<void>;
@@ -85,6 +111,13 @@ export interface ClientHubOptions {
   maxConnections?: number;
   /** Remote access, as phones should use it: told to each phone in hello. */
   relay?: () => RelayInfo | null;
+  /** Pairing by approval on the setup page. Without it, pair requests are turned away. */
+  pairing?: {
+    desk: PairingDesk;
+    /** The bridge's addresses and port, as for a QR code. */
+    hosts(): string[];
+    port(): number;
+  };
 }
 
 /**
@@ -128,6 +161,7 @@ export class ClientHub {
       deviceId: null,
       channel: null,
       authTimer: null,
+      pairing: null,
       upload: null,
       outgoing: Promise.resolve(),
       queuedImages: 0,
@@ -165,7 +199,8 @@ export class ClientHub {
     if (!message) return this.drop(session);
 
     if (!session.channel) {
-      if (message.type !== "auth" || session.deviceId !== null) return this.drop(session);
+      if (message.type === "pair_hello" || message.type === "pair_nonce") return this.onPairMessage(session, message);
+      if (message.type !== "auth" || session.deviceId !== null || session.pairing) return this.drop(session);
       if (message.protocol !== PROTOCOL_VERSION) {
         return this.reject(session, "protocol", `This bridge speaks protocol ${PROTOCOL_VERSION}.`);
       }
@@ -226,6 +261,74 @@ export class ClientHub {
       return;
     }
     await this.onPlanMessage(session, phoneMessage);
+  }
+
+  // --- pairing by approval (milestone 7) --------------------------------------
+
+  private onPairMessage(session: Session, message: PairPhoneMessage): void {
+    const pairing = this.options.pairing;
+    const deny = (reason: PairDeniedReason, text: string) => {
+      this.sendPlain(session, { type: "pair_denied", reason, message: text });
+      this.drop(session);
+    };
+    if (message.type === "pair_hello") {
+      if (session.pairing || session.deviceId !== null) return this.drop(session);
+      if (message.protocol !== PROTOCOL_VERSION) return deny("protocol", `This bridge speaks protocol ${PROTOCOL_VERSION}.`);
+      // Through the relay anyone could knock; pairing stays on the home network.
+      if (!pairing || session.remote === RELAY_REMOTE) return deny("not_here", "Pair on your home network.");
+      if (pairing.desk.full) return deny("busy", "Too many pairing requests are waiting.");
+      const keys = newPairKeys(random);
+      const bridgeNonce = newPairNonce(random);
+      session.pairing = { keys, phonePub: message.pub, bridgeNonce, label: message.label ?? "", transcript: null, requestId: null };
+      this.restartTimer(session, this.options.authTimeoutMs ?? 10_000, () => this.drop(session));
+      this.sendPlain(session, { type: "pair_commit", pub: keys.pub, commit: pairCommitment(keys.pub, message.pub, bridgeNonce) });
+      return;
+    }
+    const pending = session.pairing;
+    if (!pending || pending.transcript || !pairing) return this.drop(session);
+    if (pairing.desk.full) return deny("busy", "Too many pairing requests are waiting.");
+    pending.transcript = { phonePub: pending.phonePub, bridgePub: pending.keys.pub, phoneNonce: message.nonce, bridgeNonce: pending.bridgeNonce };
+    const requestId = pairing.desk.add(
+      { label: pending.label || "A phone", code: pairingCode(pending.transcript), remote: session.remote, createdAt: Date.now() },
+      {
+        approve: () => this.approvePairing(session),
+        deny: (reason) => deny(reason, "The request was declined on the setup page."),
+      },
+    );
+    pending.requestId = requestId;
+    this.restartTimer(session, PAIR_APPROVAL_TTL_MS, () => {
+      pairing.desk.remove(requestId);
+      deny("expired", "Nobody approved the request in time.");
+    });
+    this.sendPlain(session, { type: "pair_reveal", nonce: pending.bridgeNonce });
+    this.options.log?.(`Pairing request from ${session.remote}: approve it on the setup page`);
+  }
+
+  private async approvePairing(session: Session): Promise<void> {
+    const pending = session.pairing;
+    const pairing = this.options.pairing;
+    if (!pending?.transcript || !pairing || !this.sessions.has(session)) return;
+    const device = await this.store.createDevice(Date.now(), "phone", pending.label);
+    const relay = this.options.relay?.() ?? null;
+    const info: PairingInfo = {
+      bridgeId: this.store.bridgeId,
+      bridgeName: this.options.bridgeName,
+      hosts: pairing.hosts(),
+      port: pairing.port(),
+      deviceId: device.id,
+      key: device.key,
+      ...(relay ? { relay } : {}),
+    };
+    const sealed = sealPairing(pairSealKey(pending.keys.secretKey, pending.phonePub, pending.transcript), info, random);
+    this.sendPlain(session, { type: "pair_approved", ...sealed });
+    this.options.log?.(`Pairing approved: ${device.label}`);
+    // The phone hangs up and connects again with its new key; don't wait long.
+    this.restartTimer(session, 5_000, () => this.drop(session));
+  }
+
+  private restartTimer(session: Session, ms: number, then: () => void): void {
+    if (session.authTimer) clearTimeout(session.authTimer);
+    session.authTimer = setTimeout(then, ms);
   }
 
   // --- activity history ------------------------------------------------------
@@ -388,7 +491,7 @@ export class ClientHub {
     for (const session of this.sessions) if (session.channel) this.sendSealed(session, message);
   }
 
-  private sendPlain(session: Session, message: HandshakeServerMessage): void {
+  private sendPlain(session: Session, message: HandshakeServerMessage | PairBridgeMessage): void {
     if (session.socket.readyState === session.socket.OPEN) session.socket.send(JSON.stringify(message));
   }
 
@@ -414,6 +517,9 @@ export class ClientHub {
   private forget(session: Session): void {
     if (session.authTimer) clearTimeout(session.authTimer);
     session.authTimer = null;
+    // A phone that hangs up while waiting leaves the setup page's list.
+    if (session.pairing?.requestId) this.options.pairing?.desk.remove(session.pairing.requestId);
+    session.pairing = null;
     session.channel = null;
     session.upload = null;
     this.sessions.delete(session);

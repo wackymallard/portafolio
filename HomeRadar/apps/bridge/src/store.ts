@@ -119,14 +119,23 @@ export class BridgeStore {
     await this.save();
   }
 
-  /** A new pairing code: one per phone or wall screen. */
-  async createDevice(now = Date.now(), role: DeviceRole = "phone"): Promise<StoredDevice> {
+  /**
+   * A new device key: one per phone or wall screen. `name` is what the phone
+   * called itself when it asked to pair ("iPhone"); a number is added if taken.
+   */
+  async createDevice(now = Date.now(), role: DeviceRole = "phone", name = ""): Promise<StoredDevice> {
     this.data.devices = this.devices(now);
     const sameRole = this.data.devices.filter((d) => d.pairedAt !== null && (d.role ?? "phone") === role).length;
+    const labels = new Set(this.data.devices.map((d) => d.label));
+    let label = `${role === "screen" ? "Screen" : "Phone"} ${sameRole + 1}`;
+    if (name.trim()) {
+      label = name.trim().slice(0, 40);
+      for (let n = 2; labels.has(label); n += 1) label = `${name.trim().slice(0, 36)} ${n}`;
+    }
     const device: StoredDevice = {
       id: randomId(nodeRandom),
       key: generateDeviceKey(nodeRandom),
-      label: `${role === "screen" ? "Screen" : "Phone"} ${sameRole + 1}`,
+      label,
       createdAt: now,
       pairedAt: null,
       lastSeenAt: null,

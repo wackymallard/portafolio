@@ -334,6 +334,31 @@ describe("LocalBridgeConnection", () => {
     expect(t.connection.bridge.errorCode).toBeNull();
   });
 
+  it("tries a new address straight away when the bridge is found there on the Wi-Fi", async () => {
+    const t = setup();
+    await t.connection.connect();
+    t.last().fail();
+    t.last().fail();
+    expect(t.connection.bridge.errorCode).toBe("unreachable");
+    expect(t.sockets).toHaveLength(2);
+
+    const updated = t.connection.foundAt("192.168.1.42");
+    expect(updated?.hosts).toEqual(["192.168.1.42", "192.168.1.20", "macbook.local"]);
+    expect(updated?.key).toBe(credentials.key);
+    expect(t.connection.currentCredentials.hosts[0]).toBe("192.168.1.42");
+    // No waiting for the backoff.
+    expect(t.sockets).toHaveLength(3);
+    expect(t.last().url).toBe("ws://192.168.1.42:8099/ws");
+    acceptHandshake(t.last());
+    expect(t.connection.status).toBe("live");
+
+    // An address it already knows changes nothing; at most four are kept.
+    expect(t.connection.foundAt("macbook.local")).toBeNull();
+    t.connection.foundAt("192.168.1.43");
+    expect(t.connection.foundAt("192.168.1.44")?.hosts).toEqual(["192.168.1.44", "192.168.1.43", "192.168.1.42", "192.168.1.20"]);
+    expect(t.sockets).toHaveLength(3);
+  });
+
   it("gives up on a silent address after the connect timeout", async () => {
     const t = setup();
     await t.connection.connect();

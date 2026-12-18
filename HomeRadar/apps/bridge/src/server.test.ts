@@ -10,8 +10,12 @@ import {
   PlanSync,
   addRectRoom,
   createEmptyFloor,
+  PairRequestError,
+  encodePairingLink,
+  formatPairingCode,
   imageHash,
   parsePairingLink,
+  requestPairing,
   setFloorImage,
   toSharedFloors,
   type ConnectionEvent,
@@ -341,6 +345,109 @@ describe("bridge server", () => {
     // The QR page now says it's done.
     const device = store.devices()[0]!;
     expect((await http(server.port, `/?pair=${device.id}`)).body).toContain("Paired");
+  });
+
+  /** A phone asking to pair by approval, the way the app does after finding the bridge. */
+  function askToPair(label = "Test phone") {
+    let code: string | null = null;
+    const request = requestPairing({
+      host: "127.0.0.1",
+      port: server.port,
+      label,
+      random,
+      socketFactory: (url) => new WebSocket(url),
+      onCode: (c) => {
+        code = c;
+      },
+    });
+    // Keep a rejection from counting as unhandled before the test awaits it.
+    request.result.catch(() => {});
+    return { request, code: () => code };
+  }
+
+  const requestIds = (html: string) => [...html.matchAll(/name="action" value="approve-pair"><input type="hidden" name="id" value="([^"]+)"/g)].map((m) => m[1]!);
+
+  it("pairs a phone by approving its code on the setup page", async () => {
+    const phone = askToPair("Juan's iPhone");
+    await waitFor(() => phone.code() !== null);
+    const code = phone.code()!;
+    expect(code).toMatch(/^\d{6}$/);
+
+    // The setup page shows the same code; the poll number changed so an open page reloads.
+    const page = await http(server.port, "/");
+    expect(page.body).toContain("Juan&#39;s iPhone</strong> wants to pair");
+    expect(page.body).toContain(formatPairingCode(code));
+    expect(page.headers["content-security-policy"]).toMatch(/script-src 'sha256-[A-Za-z0-9+/=]+'/);
+    expect(Number((await http(server.port, "/?pending")).body)).toBeGreaterThan(0);
+    const [id] = requestIds(page.body);
+    expect(id).toBeTruthy();
+
+    const approved = await http(server.port, "/", { form: { csrf: csrfFrom(page.body), action: "approve-pair", id: id! } });
+    expect(approved.status).toBe(303);
+    const credentials = await phone.request.result;
+    expect(credentials).toMatchObject({ bridgeId: store.bridgeId, bridgeName: "Test bridge", port: server.port });
+    expect(credentials.hosts[0]).toBe("127.0.0.1");
+    expect(store.findDevice(credentials.deviceId)?.label).toBe("Juan's iPhone");
+
+    // The key it got works like one from a QR code.
+    const connected = connect(encodePairingLink(credentials));
+    await connected.connection.connect();
+    await waitFor(() => connected.connection.bridge.home !== null);
+    expect(store.findDevice(credentials.deviceId)?.pairedAt).not.toBeNull();
+    // The request left the list.
+    expect(requestIds((await http(server.port, "/")).body)).toEqual([]);
+  });
+
+  it("tells the phone when its request is declined, and turns away a flood", async () => {
+    const first = askToPair();
+    await waitFor(() => first.code() !== null);
+    const page = await http(server.port, "/");
+    const [id] = requestIds(page.body);
+    await http(server.port, "/", { form: { csrf: csrfFrom(page.body), action: "deny-pair", id: id! } });
+    await expect(first.request.result).rejects.toMatchObject({ code: "denied" });
+    expect(store.devices()).toEqual([]);
+
+    const waiting = [askToPair("A"), askToPair("B"), askToPair("C")];
+    await waitFor(() => waiting.every((w) => w.code() !== null));
+    const extra = askToPair("D");
+    await expect(extra.request.result).rejects.toMatchObject({ code: "busy" });
+
+    // A phone that gives up leaves the list; approving it afterwards says so.
+    const listed = requestIds((await http(server.port, "/")).body);
+    expect(listed).toHaveLength(3);
+    waiting[0]!.request.cancel();
+    await waitFor(() => server.pairings.list().length === 2);
+    const after = await http(server.port, "/");
+    expect(requestIds(after.body)).toHaveLength(2);
+    const gone = await http(server.port, "/", { form: { csrf: csrfFrom(after.body), action: "approve-pair", id: listed[listed.length - 1]! } });
+    expect([303, 400]).toContain(gone.status);
+    for (const w of waiting) w.request.cancel();
+  });
+
+  it("stops if the bridge's answer doesn't match its commitment", async () => {
+    // A fake "bridge" that reveals a different nonce from the one it committed to.
+    const { WebSocketServer } = await import("ws");
+    const fake = new WebSocketServer({ port: 0, host: "127.0.0.1" });
+    await new Promise((r) => fake.once("listening", r));
+    const port = (fake.address() as { port: number }).port;
+    fake.on("connection", (ws) => {
+      ws.on("message", (raw) => {
+        const m = JSON.parse(String(raw)) as { type: string };
+        if (m.type === "pair_hello") {
+          const pub = Buffer.alloc(32, 9).toString("base64url");
+          ws.send(JSON.stringify({ type: "pair_commit", pub, commit: Buffer.alloc(32, 1).toString("base64url") }));
+        } else if (m.type === "pair_nonce") {
+          ws.send(JSON.stringify({ type: "pair_reveal", nonce: Buffer.alloc(32, 2).toString("base64url") }));
+        }
+      });
+    });
+    let shown = false;
+    const request = requestPairing({ host: "127.0.0.1", port, random, socketFactory: (url) => new WebSocket(url), onCode: () => (shown = true) });
+    const error = await request.result.catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(PairRequestError);
+    expect((error as PairRequestError).code).toBe("tampered");
+    expect(shown).toBe(false);
+    await new Promise<void>((r) => fake.close(() => r()));
   });
 
   it("fuses phones and radars into dots on the shared plan", async () => {

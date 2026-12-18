@@ -2,9 +2,10 @@ import { Bonjour, type Service } from "bonjour-service";
 import { PROTOCOL_VERSION } from "@homeradar/core";
 
 /**
- * Announces the bridge on the network as `_homeradar._tcp`, so a future
- * build of the app can find it even after its IP address changes. Expo Go
- * can't browse Bonjour, so today the app uses the addresses in the QR code.
+ * Announces the bridge on the network as `_homeradar._tcp`, so the app can
+ * find it to pair (milestone 7) and again after its IP address changes.
+ * TXT record: `id` the bridge id, `v` the protocol, `pair=approve` when it
+ * takes pairing requests approved on the setup page.
  */
 export function advertise(options: { name: string; port: number; bridgeId: string; log?: (m: string) => void }): () => Promise<void> {
   let bonjour: Bonjour | null = null;
@@ -16,7 +17,7 @@ export function advertise(options: { name: string; port: number; bridgeId: strin
       type: "homeradar",
       protocol: "tcp",
       port: options.port,
-      txt: { id: options.bridgeId, v: String(PROTOCOL_VERSION) },
+      txt: { id: options.bridgeId, v: String(PROTOCOL_VERSION), pair: "approve" },
     });
     service.on("error", (error: Error) => options.log?.(`mDNS: ${error.message}`));
   } catch (error) {

@@ -4,15 +4,17 @@ import type { AddressInfo } from "node:net";
 import { BRIDGE_WS_PATH, PROTOCOL_VERSION, placesFromLive } from "@homeradar/core";
 import { WebSocketServer } from "ws";
 import { handleAdmin, type AdminContext } from "./admin";
+import { PairingDesk } from "./approvals";
 import { ClientHub } from "./clients";
 import { DASHBOARD_PREFIX, serveDashboard } from "./dashboard";
 import type { HistoryStore } from "./history";
 import { HomeModel, type HomeSource } from "./home";
 import type { PlanStore } from "./plans";
+import { pairingHosts } from "./network";
 import { RemoteAccess, type RelayClientOptions } from "./relay";
 import type { BridgeStore } from "./store";
 
-export const BRIDGE_VERSION = "0.6.0";
+export const BRIDGE_VERSION = "0.7.0";
 
 export interface BridgeServerOptions {
   port: number;
@@ -41,6 +43,8 @@ export interface BridgeServer {
   model: HomeModel;
   hub: ClientHub;
   remote: RemoteAccess;
+  /** Phones asking to pair, waiting for Approve on the setup page. */
+  pairings: PairingDesk;
   close(): Promise<void>;
 }
 
@@ -50,7 +54,8 @@ export interface BridgeServer {
  *   GET  /        setup page (this computer or Home Assistant's sidebar only)
  *   POST /        setup page actions
  *   GET  /app/... the wall-screen dashboard's files (no data in them)
- *   WS   /ws      paired phones: challenge, auth, then encrypted home, live, the shared plan and history
+ *   WS   /ws      paired phones: challenge, auth, then encrypted home, live, the shared plan and history;
+ *                 or a phone asking to pair, until it's approved on the setup page
  * With remote access on, phones away from home reach the same hub through
  * the bridge's own connection out to the relay (relay.ts).
  */
@@ -64,11 +69,18 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
   // Every live update says which room each household member is in: that's the history.
   if (history) model.on("live", (live) => history.observe(live.ts, placesFromLive(model.floors, options.store.people, live)));
   let remote: RemoteAccess | null = null;
+  const pairings = new PairingDesk();
+  let actualPort = options.port;
   const hub = new ClientHub(options.store, model, options.plans, history, {
     bridgeName: options.bridgeName,
     version: BRIDGE_VERSION,
     log,
     relay: () => remote?.info() ?? null,
+    pairing: {
+      desk: pairings,
+      hosts: () => pairingHosts(options.publicHost ?? null),
+      port: () => actualPort,
+    },
   });
   remote = new RemoteAccess(options.store, hub, log, options.relayClient);
   const webDir = options.webDir ?? null;
@@ -86,6 +98,7 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
     csrf: randomBytes(24).toString("base64url"),
     remote,
     dashboardAvailable: webDir !== null,
+    pairings,
   };
 
   const http = createServer((req, res) => {
@@ -127,7 +140,7 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
     http.once("error", reject);
     http.listen(options.port, options.host, () => resolve());
   });
-  const actualPort = (http.address() as AddressInfo).port;
+  actualPort = (http.address() as AddressInfo).port;
   remote.start();
 
   return {
@@ -135,6 +148,7 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
     model,
     hub,
     remote,
+    pairings,
     close: async () => {
       remote.stop();
       model.stop();

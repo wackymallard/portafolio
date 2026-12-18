@@ -18,3 +18,11 @@ next-env.d.ts
 # Built dashboard (milestone 6) and Wrangler state
 dist-web/
 .wrangler/
+
+# Store signing and upload keys (milestone 7): never commit these
+*service-account*.json
+*.p8
+*.p12
+*.jks
+*.keystore
+*.mobileprovision

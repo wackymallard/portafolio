@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    
+    <clipPath id="inside"><path d="M262 470 L512 270 L762 470 L762 770 L262 770 Z"/></clipPath>
+    <mask id="dotGap" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect width="1024" height="1024" fill="#fff"/>
+      <circle cx="590" cy="560" r="74" fill="#000"/>
+    </mask>
+  </defs>
+  <g transform="translate(512 516) scale(0.72) translate(-512 -516)">
+    <g clip-path="url(#inside)" mask="url(#dotGap)" fill="none" stroke="#FFFFFF" stroke-linecap="round">
+      <circle cx="300" cy="740" r="150" stroke-width="30" stroke-opacity="1"/>
+      <circle cx="300" cy="740" r="270" stroke-width="30" stroke-opacity="1"/>
+      <circle cx="300" cy="740" r="390" stroke-width="30" stroke-opacity="1"/>
+    </g>
+    
+    <circle cx="590" cy="560" r="52" fill="#FFFFFF"/>
+    
+    <path d="M232 486 L512 262 L792 486 M262 470 L262 770 L762 770 L762 470" fill="none" stroke="#FFFFFF"
+      stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  </g></svg>

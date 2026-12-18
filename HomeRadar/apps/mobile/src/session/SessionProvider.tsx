@@ -17,6 +17,7 @@ import {
   type HomeConfig,
   type HistoryAnswer,
   type HomeConnection,
+  type PairingInfo,
   type PlanSyncRecord,
   type PlanSyncStatus,
   type RelayInfo,
@@ -25,6 +26,7 @@ import {
 } from "@homeradar/core";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { clearCredentials, loadCredentials, saveCredentials } from "@/bridge/credentials";
+import { browseBridges, isDiscoveryAvailable } from "@/bridge/discovery";
 import { randomBytes } from "@/bridge/random";
 import { HOUSEHOLD } from "@/household";
 import {
@@ -97,6 +99,8 @@ export interface SessionValue {
    * Phones refuse links made for wall screens; the dashboard takes either.
    */
   pairBridge(link: string, options?: { screen?: boolean }): Promise<PairResult>;
+  /** Saves a pairing the bridge sent after someone tapped Approve on its setup page. */
+  savePairing(info: PairingInfo): Promise<PairResult>;
   forgetBridge(): Promise<void>;
   /**
    * Room visits overlapping [from, to) from the bridge (or the demo). Nothing
@@ -479,28 +483,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const resolvePlanConflict = useCallback((keep: "bridge" | "phone") => planSyncRef.current?.choose(keep), []);
   const retryPlanSync = useCallback(() => planSyncRef.current?.retry(), []);
 
-  const pairBridge = useCallback(
-    async (link: string, options: { screen?: boolean } = {}): Promise<PairResult> => {
-      const credentials = parsePairingLink(link.trim());
-      if (!credentials) {
-        return {
-          ok: false,
-          error: "That isn't a HomeRadar pairing code. Open the bridge's setup page and choose “Pair a phone”.",
-        };
-      }
-      if (credentials.screen && !options.screen) {
-        return {
-          ok: false,
-          error: "That code is for a wall screen. On the bridge's setup page, choose “Pair a phone” instead.",
-        };
-      }
-      if (options.screen && !credentials.screen) {
-        // A phone's code would let the screen change the plan: screens get their own.
-        return {
-          ok: false,
-          error: "That code is for a phone. On the bridge's setup page, choose “Pair a screen” instead.",
-        };
-      }
+  /** Saves a new pairing (from a link, a QR code or an approval) and connects with it. */
+  const keepPairing = useCallback(
+    async (credentials: BridgeCredentials): Promise<PairResult> => {
       try {
         await saveCredentials(credentials);
       } catch (error) {
@@ -515,6 +500,43 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [startHomeWith],
   );
 
+  const pairBridge = useCallback(
+    async (link: string, options: { screen?: boolean } = {}): Promise<PairResult> => {
+      const credentials = parsePairingLink(link.trim());
+      if (!credentials) {
+        return {
+          ok: false,
+          error: "That isn't a HomeRadar pairing code. On the bridge's setup page, choose “Pair with a QR code”.",
+        };
+      }
+      if (credentials.screen && !options.screen) {
+        return {
+          ok: false,
+          error: "That code is for a wall screen. Pair this phone with Ask to pair, or “Pair with a QR code” on the setup page.",
+        };
+      }
+      if (options.screen && !credentials.screen) {
+        // A phone's code would let the screen change the plan: screens get their own.
+        return {
+          ok: false,
+          error: "That code is for a phone. On the bridge's setup page, choose “Pair a screen” instead.",
+        };
+      }
+      return keepPairing(credentials);
+    },
+    [keepPairing],
+  );
+
+  const savePairing = useCallback(
+    async (info: PairingInfo): Promise<PairResult> => {
+      if (info.screen) {
+        return { ok: false, error: "The bridge sent a wall screen's pairing. Try again from this phone." };
+      }
+      return keepPairing(info);
+    },
+    [keepPairing],
+  );
+
   const forgetBridge = useCallback(async () => {
     await clearCredentials();
     setPairing(null);
@@ -525,6 +547,37 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     void persist();
     if (modeRef.current === "home") startHomeWith(null, homeFloorsRef.current);
   }, [persist, startHomeWith]);
+
+  // When the bridge doesn't answer at its saved addresses (or this phone is
+  // going through the relay), look for it on the Wi-Fi: the router may have
+  // given it a new address. Only in the store build; Expo Go and the web
+  // can't use Bonjour.
+  const lookForBridge =
+    mode === "home" &&
+    source === "bridge" &&
+    pairing !== null &&
+    (bridge?.errorCode === "unreachable" || bridge?.route === "relay");
+  useEffect(() => {
+    if (!lookForBridge || !isDiscoveryAvailable()) return;
+    return browseBridges((found) => {
+      const current = pairingRef.current;
+      const connection = connectionRef.current;
+      if (!current || !(connection instanceof LocalBridgeConnection)) return;
+      for (const candidate of found) {
+        if (candidate.bridgeId !== current.bridgeId) continue;
+        const updated = connection.foundAt(candidate.host);
+        if (!updated) continue;
+        void saveCredentials(updated).then(
+          () => {
+            if (pairingRef.current?.deviceId !== updated.deviceId) return;
+            pairingRef.current = updated;
+            setPairing(updated);
+          },
+          (error) => console.warn("HomeRadar: couldn't save the bridge's new address", error),
+        );
+      }
+    });
+  }, [lookForBridge]);
 
   const history = useCallback(async (from: number, to: number): Promise<HistoryAnswer> => {
     const connection = connectionRef.current;
@@ -570,6 +623,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       saveHomeFloor,
       saveHomeFloors,
       pairBridge,
+      savePairing,
       forgetBridge,
       history,
       clearHistory,
@@ -605,6 +659,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       saveHomeFloor,
       saveHomeFloors,
       pairBridge,
+      savePairing,
       forgetBridge,
       history,
       clearHistory,

@@ -1,0 +1,9 @@
+{
+  "platforms": ["apple", "android"],
+  "apple": {
+    "modules": ["BridgeDiscoveryModule"]
+  },
+  "android": {
+    "modules": ["expo.modules.bridgediscovery.BridgeDiscoveryModule"]
+  }
+}

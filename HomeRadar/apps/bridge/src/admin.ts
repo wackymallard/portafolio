@@ -1,6 +1,18 @@
+import { createHash } from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
 import QRCode from "qrcode";
-import { colors, encodePairingLink, formatDuration, normalizeRelayUrl, relayHost, type HaStatus } from "@homeradar/core";
+import {
+  DEFAULT_BRIDGE_PORT,
+  PAIR_APPROVAL_TTL_MS,
+  colors,
+  encodePairingLink,
+  formatDuration,
+  formatPairingCode,
+  normalizeRelayUrl,
+  relayHost,
+  type HaStatus,
+} from "@homeradar/core";
+import type { PairingDesk } from "./approvals";
 import type { ClientHub } from "./clients";
 import type { HistoryStore } from "./history";
 import type { HomeModel } from "./home";
@@ -33,6 +45,8 @@ export interface AdminContext {
   remote: RemoteAccess;
   /** The dashboard's files were found, so the bridge serves it at /app/dashboard. */
   dashboardAvailable: boolean;
+  /** Phones asking to pair, waiting for Approve (milestone 7). */
+  pairings: PairingDesk;
 }
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
@@ -59,10 +73,12 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
   }
   const url = new URL(req.url ?? "/", "http://localhost");
   if (req.method === "GET") {
+    // The page checks this every few seconds and reloads when a pairing request arrives or leaves.
+    if (url.searchParams.has("pending")) return send(res, 200, String(ctx.pairings.revision), "text/plain; charset=utf-8");
     const pairId = url.searchParams.get("pair");
     if (pairId) {
       const screen = ctx.store.findDevice(pairId)?.role === "screen";
-      return send(res, 200, page(ctx, screen ? "Pair a wall screen" : "Pair a phone", await pairBody(ctx, pairId), pairPending(ctx, pairId)));
+      return send(res, 200, page(ctx, screen ? "Pair a wall screen" : "Pair a phone with a QR code", await pairBody(ctx, pairId), pairPending(ctx, pairId)));
     }
     return send(res, 200, page(ctx, ctx.bridgeName, mainBody(ctx)));
   }
@@ -91,6 +107,16 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
         ctx.model.refresh();
         return redirect(res, "./");
       }
+      case "approve-pair": {
+        const approved = await ctx.pairings.approve(form.get("id") ?? "");
+        if (!approved) {
+          return send(res, 400, page(ctx, ctx.bridgeName, mainBody(ctx, "That phone stopped waiting, or its request ran out of time. Ask again from the phone.")));
+        }
+        return redirect(res, "./#phones");
+      }
+      case "deny-pair":
+        ctx.pairings.deny(form.get("id") ?? "");
+        return redirect(res, "./#phones");
       case "pair": {
         const device = await ctx.store.createDevice();
         return redirect(res, `./?pair=${encodeURIComponent(device.id)}`);
@@ -166,7 +192,7 @@ function send(res: ServerResponse, status: number, body: string, type = "text/ht
     "x-frame-options": "SAMEORIGIN",
     "x-content-type-options": "nosniff",
     "referrer-policy": "no-referrer",
-    "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; frame-ancestors 'self'",
+    "content-security-policy": `default-src 'none'; style-src 'unsafe-inline'; img-src data:; script-src 'sha256-${WATCH_SCRIPT_HASH}'; connect-src 'self'; form-action 'self'; frame-ancestors 'self'`,
   });
   res.end(body);
 }
@@ -237,6 +263,9 @@ form{margin:0;display:inline-flex;gap:8px;align-items:center}
 .qr{background:#fff;border-radius:16px;padding:12px;width:min(320px,100%);margin:8px auto}
 .qr svg{display:block;width:100%;height:auto}
 .error{background:#3a1f24;color:#ffd2d2;border-radius:12px;padding:10px 14px}
+.request{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;background:${colors.cardRaised};border:1px solid ${colors.accent};border-radius:12px;padding:12px 14px;margin:4px 0 12px}
+.request .code{font:700 34px/1.2 ui-monospace,Menlo,monospace;letter-spacing:.08em;margin:6px 0 2px}
+.request .actions{display:flex;gap:8px}
 a{color:${colors.accent}}
 </style></head><body><main>${body}</main></body></html>`;
 }
@@ -315,7 +344,7 @@ function mainBody(ctx: AdminContext, error?: string): string {
   const deviceRow = (d: StoredDevice) => {
           const status =
             d.pairedAt === null
-              ? `waiting to be scanned · expires in ${formatDuration(PAIRING_TTL_MS - (now - d.createdAt))} · <a href="./?pair=${encodeURIComponent(d.id)}">show code</a>`
+              ? `not connected yet · expires in ${formatDuration(PAIRING_TTL_MS - (now - d.createdAt))} · <a href="./?pair=${encodeURIComponent(d.id)}">show QR code</a>`
               : `paired ${dateFormat.format(d.pairedAt)} · last seen ${d.lastSeenAt ? dateFormat.format(d.lastSeenAt) : "never"}`;
           return `<div class="row"><div><strong>${escapeHtml(d.label)}</strong><br><span class="muted small">${status}</span></div>
 <form method="post" action="./">${hidden(ctx, "remove-device", { id: d.id })}<button class="danger">Remove</button></form></div>`;
@@ -331,15 +360,51 @@ ${error ? `<div class="error">${escapeHtml(error)}</div>` : ""}
 ${discovery.areas.length ? `<p class="muted small">Areas: ${discovery.areas.map((a) => escapeHtml(a.name)).join(", ")}. Name rooms on your plan the same way, or link them in the app.</p>` : ""}</section>
 <section class="card"><h2>People</h2>${people}</section>
 <section class="card"><h2>Phone sensors found</h2>${phoneRows}</section>
-<section class="card"><h2>Paired phones</h2>${deviceRows}
-<div class="row"><span class="muted small">Make one code per phone. Each code works for 15 minutes.</span><form method="post" action="./">${hidden(ctx, "pair")}<button>Pair a phone</button></form></div></section>
+<section class="card" id="phones"><h2>Paired phones</h2>${pairRequests(ctx, now)}${deviceRows}
+<div class="row"><span class="muted small">To add a phone, open HomeRadar on it, tap <strong>Pair with bridge</strong> and choose this bridge (or type its address: ${bridgeAddresses(ctx)}). Its request shows up here with a code to compare. No luck? Pair with a QR code instead (one per phone; each works for 15 minutes).</span><form method="post" action="./">${hidden(ctx, "pair")}<button class="secondary">Pair with a QR code</button></form></div></section>
 <section class="card" id="remote"><h2>Remote access</h2>${remoteBody(ctx)}</section>
 <section class="card" id="screens"><h2>Wall screens</h2>${screenRows}
 <div class="row"><span class="muted small">A browser on a tablet or computer showing every floor, who's home and today's activity. Screens can look but not change anything.${ctx.dashboardAvailable ? "" : ' <span class="warn">The dashboard isn\'t built yet: run <code>pnpm --filter @homeradar/mobile build:dashboard</code>, then restart the bridge.</span>'}</span><form method="post" action="./">${hidden(ctx, "pair-screen")}<button>Pair a screen</button></form></div></section>
 <section class="card"><h2>Floor plan</h2>${planBody(ctx)}</section>
 <section class="card"><h2>Activity history</h2>${historyBody(ctx)}</section>
-<section class="card"><h2>Radars found</h2>${radarRows}<p class="muted small">Place each radar on your plan in the app: Plan → choose a floor → Radars.</p></section>`;
+<section class="card"><h2>Radars found</h2>${radarRows}<p class="muted small">Place each radar on your plan in the app: Plan → choose a floor → Radars.</p></section>
+${watchPairings(ctx)}`;
 }
+
+/** Phones waiting for Approve, newest first. */
+/** Where phones on the Wi-Fi can reach this bridge, for typing into the app. */
+function bridgeAddresses(ctx: AdminContext): string {
+  const port = ctx.port === DEFAULT_BRIDGE_PORT ? "" : `:${ctx.port}`;
+  return pairingHosts(ctx.publicHost)
+    .filter((host) => host !== "127.0.0.1")
+    .slice(0, 2)
+    .map((host) => `<code>${escapeHtml(host + port)}</code>`)
+    .join(" or ") || "this computer's address on your Wi-Fi";
+}
+
+function pairRequests(ctx: AdminContext, now: number): string {
+  const requests = ctx.pairings.list(now).sort((a, b) => b.createdAt - a.createdAt);
+  return requests
+    .map(
+      (r) => `<div class="request"><div><strong>${escapeHtml(r.label)}</strong> wants to pair <span class="muted small">· from ${escapeHtml(r.remote)} · ${formatDuration(PAIR_APPROVAL_TTL_MS - (now - r.createdAt))} left</span>
+<div class="code" aria-label="Pairing code">${escapeHtml(formatPairingCode(r.code))}</div>
+<span class="muted small">Approve only if the phone shows exactly this code. If it doesn't, someone else may be trying to pair: decline.</span></div>
+<div class="actions"><form method="post" action="./">${hidden(ctx, "approve-pair", { id: r.id })}<button>Approve</button></form><form method="post" action="./">${hidden(ctx, "deny-pair", { id: r.id })}<button class="danger">Decline</button></form></div></div>`,
+    )
+    .join("");
+}
+
+/**
+ * Reloads the page when a pairing request arrives or leaves, unless you're
+ * typing in a field. Without JavaScript, the Refresh link does the same.
+ */
+function watchPairings(ctx: AdminContext): string {
+  return `<div id="pairings" data-revision="${ctx.pairings.revision}" hidden></div><script>${WATCH_SCRIPT}</script>`;
+}
+
+/** Always the same text, so the page's Content-Security-Policy can allow exactly this script by its hash. */
+const WATCH_SCRIPT = `(function(){var seen=Number(document.getElementById("pairings").dataset.revision);setInterval(function(){fetch("./?pending",{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var a=document.activeElement;if(Number(t)!==seen&&!(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA")))location.reload()}).catch(function(){})},2500)})();`;
+const WATCH_SCRIPT_HASH = createHash("sha256").update(WATCH_SCRIPT).digest("base64");
 
 function remoteBody(ctx: AdminContext): string {
   const remote = ctx.store.remote;
@@ -395,7 +460,7 @@ async function pairBody(ctx: AdminContext, deviceId: string): Promise<string> {
   const device = ctx.store.findDevice(deviceId);
   const back = `<p><a href="./">← Back</a></p>`;
   if (!device) {
-    return `${back}<div class="card"><h2>This code has expired</h2><p class="muted">Go back and choose <strong>Pair a phone</strong> or <strong>Pair a screen</strong> again.</p></div>`;
+    return `${back}<div class="card"><h2>This code has expired</h2><p class="muted">Go back and choose <strong>Pair with a QR code</strong> or <strong>Pair a screen</strong> again.</p></div>`;
   }
   if (device.pairedAt !== null) {
     return `${back}<div class="card"><h2 class="ok">Paired</h2><p>${escapeHtml(device.label)} is connected. You can close this page.</p></div>`;

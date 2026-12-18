@@ -16,7 +16,8 @@
     "addon": "pnpm --filter @homeradar/mobile build:dashboard && pnpm --filter @homeradar/bridge build",
     "bridge": "pnpm --filter @homeradar/bridge dev",
     "relay:dev": "pnpm --filter @homeradar/mobile build:dashboard && pnpm --filter @homeradar/relay run dev",
-    "relay:deploy": "pnpm --filter @homeradar/mobile build:dashboard && pnpm --filter @homeradar/relay run deploy"
+    "relay:deploy": "pnpm --filter @homeradar/mobile build:dashboard && pnpm --filter @homeradar/relay run deploy",
+    "eas": "cd apps/mobile && DISABLE_EAS_ANALYTICS=1 npx -y eas-cli@28.5.0"
   },
   "devDependencies": {
     "turbo": "^2.11.16",

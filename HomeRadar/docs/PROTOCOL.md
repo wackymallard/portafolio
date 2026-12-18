@@ -313,6 +313,47 @@ The dashboard never sends those anyway: it always takes the bridge's plan
 (and never offers its own), and asks for today's history every 30 seconds
 while it shows it.
 
+### 8. Pairing by approval (milestone 7)
+
+A phone that found the bridge on the Wi-Fi (Bonjour TXT `pair=approve`) or
+was given its address asks to pair on the same socket, with no key yet. It
+is Bluetooth-style numeric comparison: each side commits to a random nonce
+before seeing the other's, so a device in the middle can't choose keys that
+make the two six-digit codes match (one try in a million per request). All
+messages are plain JSON; the pairing itself travels sealed.
+
+1. Bridge → phone: the usual `challenge` (the phone checks `protocol` and
+   otherwise ignores it).
+2. Phone → bridge: `{"type":"pair_hello","protocol":2,"pub":A,"label":"iPhone"}`.
+   `A` is a fresh X25519 public key (base64url, 32 bytes). `label` is
+   generic (iPhone, iPad, Android phone, Browser), never the device's own
+   name; the bridge keeps letters, digits and simple punctuation, 40 at most.
+3. Bridge → phone: `{"type":"pair_commit","pub":B,"commit":C}` with
+   `C = SHA-256("homeradar/pair/commit|" ‖ B ‖ A ‖ Nb)` and a fresh 32-byte
+   nonce `Nb` it keeps to itself for now.
+4. Phone → bridge: `{"type":"pair_nonce","nonce":Na}`.
+5. Bridge → phone: `{"type":"pair_reveal","nonce":Nb}`. The phone checks
+   `C`; if it doesn't match, it stops (`tampered`).
+6. Both show the code: the first 4 bytes of
+   `SHA-256("homeradar/pair/code|" ‖ A ‖ B ‖ Na ‖ Nb)` as a big-endian
+   number, mod 10⁶, as six digits ("123 456"). The bridge lists the request
+   on the setup page with the code, the label and the phone's address.
+7. **Approve** on the setup page: the bridge makes a phone (as **Pair a
+   phone** does), seals its pairing details (the same fields as the link,
+   with the address the phone used first) and sends
+   `{"type":"pair_approved","n":…,"c":…}`: XChaCha20-Poly1305 under
+   `HKDF-SHA256(X25519(a, B), salt Na ‖ Nb, info "homeradar/pair/seal|" ‖ A ‖ B)`
+   with AAD `homeradar/pair/approved`. The phone saves it and reconnects
+   with the normal handshake. The bridge closes the socket after 5 s.
+8. Otherwise the bridge sends `{"type":"pair_denied","reason":…}` and
+   closes: `denied` (Decline), `expired` (no answer in 3 minutes), `busy`
+   (3 requests already waiting), `not_here` (asked through the relay: pairing
+   only works at home), `protocol` (messages out of order or malformed).
+
+Closing the socket takes the request off the setup page. A request through
+the relay is always refused, so someone with the relay's address can't put
+requests on your setup page.
+
 ## Versioning
 
 `protocol` in the challenge must equal the app's. If not, the app shows
@@ -328,4 +369,7 @@ says the bridge can answer. Milestone 6 added `relay` and `role` to `hello`
 and the optional `r`, `ri` and `t` link fields, again without a new version:
 older phones ignore them, an older bridge's `hello` has no `relay` (so a
 phone keeps whatever it had saved), and older phones' links simply have no
-relay.
+relay. Milestone 7 added the pairing messages, again without a new version:
+an older bridge hangs up on `pair_hello` after its challenge (the app then
+says to update it or use the QR code) and doesn't advertise `pair=approve`,
+so the app offers the QR code instead.

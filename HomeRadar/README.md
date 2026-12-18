@@ -7,14 +7,55 @@ locally: no cloud, no accounts, no analytics. Seeing it away from home is
 optional, through a relay you run on your own free Cloudflare account that
 passes along messages it can't read.
 
-> **Status: milestone 6.** Built: a live map of every floor, one dot per
+> **Status: milestone 7.** Built: a live map of every floor, one dot per
 > person from Bermuda and the radars, "?" dots for anyone without a phone,
-> an Activity tab with the rooms everyone was in over the last 30 days, and
-> now remote access and a wall-screen dashboard for tablets and computers.
-> What's left is checking it with your real phone, Pi, radars and Cloudflare
-> account. See [`docs/PLAN.md`](docs/PLAN.md) for the full plan.
+> an Activity tab with the rooms everyone was in over the last 30 days,
+> remote access, a wall-screen dashboard, and now what the App Store and
+> Google Play need apart from your accounts: an icon and splash screen,
+> builds that don't need Expo Go, finding the bridge on your Wi-Fi by itself,
+> and the privacy answers. Next is subscriptions (milestone 8). What's left
+> is checking it with your real phone, Pi, radars and accounts. See
+> [`docs/PLAN.md`](docs/PLAN.md) for the full plan.
 
-## What's new in milestone 6
+## What's new in milestone 7
+
+- **A real icon and splash screen**: the house with radar rings you picked
+  (design A). iOS gets light, dark and tinted versions, Android an adaptive
+  icon with a themed (monochrome) layer, and both a splash screen in the
+  app's dark colour. The dashboard gets icons for **Add to Home Screen**,
+  and the Play Store its 512 px icon and 1024 × 500 feature graphic.
+  `pnpm --filter @homeradar/mobile icons` redraws them all from
+  `apps/mobile/scripts/render-icons.mjs`.
+- **Builds that don't need Expo Go**, made on Expo's build servers (EAS,
+  your answer) for the App Store and Google Play (your answers).
+  `apps/mobile/eas.json` has a development build (HomeRadar with Expo's
+  developer menu), one for the iOS Simulator on your Mac, a preview build to
+  share, and the store build. See
+  [Building for the App Store and Google Play](#building-for-the-app-store-and-google-play).
+- **The app finds the bridge by itself.** In those builds, **Pair with
+  bridge** lists the bridges on your Wi-Fi. Tap yours and the phone shows a
+  six-digit code; the setup page shows a request with the same code and
+  **Approve** / **Decline** (your answer). No camera, no link to copy. The
+  QR code still works (**Use a QR code instead**), and so does typing the
+  bridge's address, which is how Expo Go and the web build pair.
+- **Nobody else on the Wi-Fi can slip in.** It works like pairing a
+  Bluetooth device: both sides pick secret numbers before seeing each
+  other's, so a device in the middle can't make the two codes match, and
+  nothing is sent until you approve. Requests through the relay are refused,
+  at most three wait at once, and each expires after 3 minutes. The setup
+  page now also shows the bridge's address.
+- **It follows the bridge to a new address.** If your router gives the
+  bridge a new IP address, the app finds it on the Wi-Fi and saves it,
+  without pairing again (in those builds).
+- **Privacy answers for both stores.** [`docs/PRIVACY.md`](docs/PRIVACY.md#filling-in-the-store-forms-milestone-7)
+  has what to tick in App Store Connect's **App Privacy** and Google Play's
+  **Data safety**: "Data Not Collected" and "No data collected".
+  [`docs/PRIVACY-POLICY.md`](docs/PRIVACY-POLICY.md) is the privacy policy
+  both stores ask for.
+- The bridge is now 0.7.0 (update the add-on). An older bridge still pairs
+  with the QR code, and the app says so.
+
+## From milestone 6
 
 - **Away from home.** Turn on **Remote access** on the bridge's setup page
   and the app keeps working on mobile data or someone else's Wi-Fi: the map,
@@ -191,7 +232,10 @@ How it decides, and how well it did on simulated sensors, is in
 HomeRadar/
 ├── apps/
 │   ├── mobile/      Expo + Expo Router: the main app (iOS, Android, web preview),
-│   │                and the wall-screen dashboard (app/dashboard.tsx) in its web build
+│   │                and the wall-screen dashboard (app/dashboard.tsx) in its web build.
+│   │                modules/bridge-discovery: its own native code (Swift, Kotlin)
+│   │                that finds bridges with Bonjour. eas.json and release.json:
+│   │                store builds
 │   ├── bridge/      Node service + Home Assistant add-on (addon/)
 │   └── relay/       Cloudflare Worker for remote access (optional, your own account)
 ├── packages/
@@ -202,7 +246,8 @@ HomeRadar/
 └── docs/
     ├── PLAN.md      Architecture and milestones
     ├── PROTOCOL.md  How the app and bridge pair and talk (encryption included)
-    ├── PRIVACY.md   Every piece of data the app handles (for Apple's privacy label)
+    ├── PRIVACY.md   Every piece of data the app handles, and the store privacy answers
+    ├── PRIVACY-POLICY.md  The privacy policy for the store listings
     ├── sample-plan.png  The sample house's main floor (32 × 24 ft) the pretend Home Assistant plays
     └── sample-plan.svg  The same, as a drawing (pnpm --filter @homeradar/bridge sample-plan)
 ```
@@ -216,10 +261,11 @@ HomeRadar/
   newer Node versions no longer include Corepack.) On a Mac where Node came
   from the nodejs.org installer rather than nvm, you may need
   `sudo npm install -g pnpm`.
-- To run on a phone: **Expo Go for SDK 58** from the App Store or Play Store.
-  Pairing by QR code works in Expo Go. (Finding the bridge automatically with
-  Bonjour will need a development build later, because Expo Go can't declare
-  its own Bonjour services.)
+- To run on a phone: **Expo Go for SDK 58** from the App Store or Play Store,
+  or HomeRadar's own development build (see
+  [A development build](#a-development-build-finds-the-bridge-by-itself)).
+  Only the development build finds the bridge on your Wi-Fi by itself; in
+  Expo Go you type the bridge's address (or scan its QR code).
 - A Home Assistant **long-lived access token** for running the bridge on your
   computer (see below). The add-on doesn't need one.
 
@@ -321,15 +367,22 @@ computer running the bridge, so no one else on your Wi-Fi can add phones.)
 
 ### 4. Pair your phone
 
-1. On the setup page, click **Pair a phone**. A QR code appears. It works for
-   15 minutes and only for one phone.
-2. In HomeRadar on your phone (`pnpm mobile` and Expo Go, as in the next
-   section), tap **Pair with bridge** on the first screen.
-3. Allow the camera and point it at the code. Scan it **inside HomeRadar**:
-   the iPhone Camera app can't open these codes. You can also copy the link
-   under the code and paste it instead.
+1. In HomeRadar on your phone, tap **Pair with bridge** on the first screen.
+2. **Development or store build**: your bridge shows up under **Bridges on
+   your Wi-Fi** within a few seconds (on iPhone, allow Local Network when
+   asked). Tap it. **Expo Go**: type the address the setup page shows under
+   **Paired phones** (something like `192.168.1.20`) and tap **Ask to pair**.
+3. The phone shows a six-digit code, and a request appears on the setup page
+   under **Paired phones** ("iPhone wants to pair") with a code. If the two
+   are the same, click **Approve**. If they aren't, click **Decline**:
+   something else answered.
 4. The app opens your house with a green **Live** chip, and the setup page
-   says **Paired**.
+   lists the phone as "iPhone".
+
+Or with a QR code: click **Pair with a QR code** on the setup page (it works
+for 15 minutes and for one phone), tap **Use a QR code instead** in the app,
+and scan it **inside HomeRadar** (the iPhone Camera app can't open these
+codes), or paste the link under it.
 
 ### 5. Match your rooms to your areas
 
@@ -577,10 +630,62 @@ project uses a different SDK, note which SDK it asks for.
 Expo Go shows its own permission messages, not HomeRadar's. HomeRadar's own
 texts only appear in a development or App Store build.
 
+Since milestone 7, `pnpm mobile` starts in development build mode. To open
+the project in Expo Go instead, press **s** in the terminal, then scan.
+
+### A development build (finds the bridge by itself)
+
+Expo Go can't run HomeRadar's own native code, which finds the bridge on
+the Wi-Fi. A development build is HomeRadar itself plus Expo's developer
+menu. It's built once on Expo's servers; after that, `pnpm mobile` loads
+your latest code into it, the same way Expo Go does. Use the same free Expo
+account as for Expo Go.
+
+1. Sign in: `pnpm eas login`. (`pnpm eas` runs Expo's build tool with its
+   usage reports switched off; the first run downloads it.)
+2. Link the project once: `pnpm eas init`. It creates "homeradar" on your
+   Expo account and prints its project ID; it may say it can't edit
+   `app.config.ts`, which is expected. Put the ID and your Expo username in
+   `apps/mobile/release.json` as `easProjectId` and `expoOwner`.
+3. Build:
+   - **Android phone**: `pnpm eas build --profile development --platform android`.
+     When it's done, open the link it prints on the phone and install the
+     app (allow installs from your browser when asked).
+   - **iPhone Simulator on your Mac** (needs Xcode, no Apple account):
+     `pnpm eas build --profile development-simulator --platform ios`, then
+     `pnpm eas build:run --platform ios --latest`.
+   - **Your own iPhone**: needs the Apple Developer Program and your own
+     bundle ID in `release.json` (Expo registers it with Apple). Run
+     `pnpm eas device:create` once to add the iPhone, then
+     `pnpm eas build --profile development --platform ios`.
+4. Run `pnpm mobile` and open HomeRadar on the phone: it lists the computer
+   running the dev server. Tap it.
+
+Builds before you pick a bundle ID use `com.example.homeradar`, which is
+fine for testing. Only store builds refuse it.
+
 ### What to check
 
 These are the things that could only be tested on a real phone, tablet or
-account. Milestone 6 first:
+account. Milestone 7 first:
+
+- [ ] The Android development build (or the iOS Simulator one) finishes on
+      EAS. If it fails, paste me the error: HomeRadar's discovery code was
+      checked against Android's real API here, but Xcode never compiled the
+      iOS half.
+- [ ] **Pair with bridge** lists your bridge within a few seconds. On iPhone,
+      the Local Network question shows HomeRadar's own text.
+- [ ] Tap it: the same code on the phone and the setup page, **Approve**,
+      and **Live**. Try **Decline** and **Cancel** too.
+- [ ] Turn Local Network off for HomeRadar (iPhone **Settings → Privacy &
+      Security → Local Network**): the pair screen says so and has an
+      **Open Settings** button.
+- [ ] The home-screen icon (iOS: light, dark and tinted under **Edit →
+      Customize**; Android: with themed icons on) and the splash screen.
+- [ ] If your router ever gives the bridge a new address, the app goes back
+      to **Live** within a minute or so without pairing again.
+
+Milestone 6:
 
 - [ ] `pnpm relay:deploy` works and prints your `workers.dev` address, and
       the setup page says **On: connected to …** after **Turn on**.
@@ -894,9 +999,39 @@ bridge's address instead (its IP and its `.local` name, tried in turn).
 
 ## What was tested, and what wasn't
 
-Tested here (Linux, headless Chromium at phone, tablet and computer sizes):
-- 286 automated tests: 227 for the core, 50 for the bridge and 9 for the
-  relay (`pnpm test`). New in milestone 6: relay addresses in pairing links
+Tested here (Linux, headless Chromium at phone, tablet and computer sizes).
+Milestone 7 first:
+- 300 automated tests: 237 for the core, 54 for the bridge and 9 for the
+  relay (`pnpm test`). New: the pairing codes (both sides get the same one,
+  and swapping any key or number changes it), the bridge's commitment
+  check, sealed details refused when changed or sealed with another key,
+  strict message parsing, cleaning the name a phone gives itself, pairing by
+  approval end to end against the bridge (approve, decline, a flood of
+  requests, a bridge whose answer doesn't match its commitment), refusing
+  requests through the relay, telling an older bridge from an unreachable
+  one, and trying a newly found address straight away.
+- End to end in a browser with the pretend Home Assistant and the bridge:
+  16 checks, all passing. The setup page shows the bridge's address; the
+  app (web build) asked to pair by address, the setup page showed the same
+  code, and **Decline** reached the phone; **Cancel** took the request off
+  the setup page; a wrong address said so; **Approve** made it **Live**,
+  the setup page listed it as "Browser", and it stayed paired after a
+  reload; a fourth request was turned away while three waited. No page
+  errors. Milestone 6's 26 checks run again with the new pair screen and
+  pass.
+- The Android half of the discovery module compiled with Kotlin 2.1
+  against Android 14's real classes (from Robolectric, since Google's
+  Android SDK download is blocked here), with Expo's module functions
+  stubbed. Expo's autolinking finds the module for iOS and Android.
+- `expo prebuild` for both platforms: the icon sets (light, dark, tinted;
+  adaptive with monochrome), the splash image, the iOS Info.plist texts,
+  the privacy manifest and the removed Android permissions all land where
+  they should. `eas.json` checked with Expo's own parser.
+- The icons and the feature graphic, looked at as images at every size.
+
+Milestone 6:
+- 286 automated tests then: 227 for the core, 50 for the bridge and 9 for
+  the relay. New in milestone 6: relay addresses in pairing links
   (and rejecting bad ones), the relay's rules (a bridge claiming its relay
   id, wrong or missing tokens refused, a second bridge replacing the first,
   phones told when the bridge is offline, the 16-phone limit, envelopes in
@@ -945,8 +1080,21 @@ Tested here (Linux, headless Chromium at phone, tablet and computer sizes):
 - Milestone 5's 18 end-to-end checks, milestone 4's 17 and milestone 3's 31
   run again and pass.
 
-**Not tested** (no Mac, phone, tablet, radar, Home Assistant or Cloudflare
-account here):
+**Not tested** (no Mac, phone, tablet, radar, Home Assistant, Cloudflare,
+Expo, Apple or Google account here):
+- **Any native build.** No EAS build ran (no Expo account), Xcode never
+  compiled the Swift half of the discovery module (Swift needs a Mac), and
+  Gradle never built the Android app (Google's Android SDK download is
+  blocked here). The first EAS build is the real test; send me the error if
+  it fails.
+- **Bonjour on a real Wi-Fi**: the app listing your bridge, the Local
+  Network question on iPhone, routers that block multicast, and the app
+  re-finding the bridge at a new address (tested only with a fake
+  connection).
+- The icons on real home screens (dark and tinted on iOS 18, Android themed
+  icons) and the splash screen on a device.
+- App Store Connect, the Play Console, submitting, and whether reviewers
+  accept the privacy answers and the demo for review.
 - **A real Cloudflare deploy.** This machine has no Cloudflare account and
   its network can't reach Cloudflare, so `pnpm relay:deploy`, picking a
   `workers.dev` subdomain, real `https://` and `wss://` addresses, the free
@@ -1006,19 +1154,109 @@ account here):
 - How the app feels on an iPhone (gliding dots, VoiceOver reading the
   setting) and a native App Store build.
 
-## Shipping to the App Store (later)
+## Building for the App Store and Google Play
 
-- Set `APP_BUNDLE_ID` in `.env` to an identifier you own.
-- Add a real app icon and splash image (not included yet).
-- Build with EAS (`eas build -p ios`) or on a Mac with Xcode.
-- Apple reviewers won't have your Home Assistant, so point them to
-  **Try demo** in the review notes.
-- Privacy label: see [`docs/PRIVACY.md`](docs/PRIVACY.md). Today it's "Data
-  Not Collected", including remote access, because each person runs their
-  own relay. If you ever run one relay for everyone instead (simpler for
-  people who aren't developers), read the note there first.
+### What you need
+
+- **Apple Developer Program** membership (you're enrolling). It gives you
+  App Store Connect and lets builds run on real iPhones.
+- A **Google Play Console** developer account. New personal accounts must
+  run a closed test with a group of testers for two weeks before the app can
+  go to everyone; check Google's current numbers when you sign up.
+- Your free **Expo account** (the one Expo Go uses). The free plan includes a
+  limited number of cloud builds each month.
+- A **bundle ID**: a reverse domain name you control, like
+  `com.yourname.homeradar`. It's the same on both stores and can't be
+  changed after the first upload. Put it in `apps/mobile/release.json`.
+
+### 1. Set up once
+
+`apps/mobile/release.json` holds the three store settings Expo's build
+servers need (they don't see your `.env`): `bundleId`, `easProjectId` and
+`expoOwner`. None is secret; it's committed. Steps 1 and 2 of
+[A development build](#a-development-build-finds-the-bridge-by-itself) fill
+in the last two.
+
+### 2. Build
+
+```
+pnpm eas build --profile production --platform all
+```
+
+The app's version is `version` in `apps/mobile/app.config.ts` (1.0.0). EAS
+counts the build numbers itself (`appVersionSource: remote`) and adds one for
+each store build. For iOS it asks you to sign in with your Apple ID and makes
+the certificates and App ID. For Android it makes the upload key and keeps
+it on your Expo account (`pnpm eas credentials` lets you download a copy).
+
+### 3. Store listings
+
+- **App Store Connect**: create the app with your bundle ID. Screenshots
+  aren't made here: take them in the iPhone Simulator (and an iPad, since the
+  app runs on iPad).
+- **Play Console**: create the app. The icon is
+  `apps/mobile/assets/images/play-icon.png` and the feature graphic
+  `play-feature-graphic.png` next to it. Phone screenshots, as above.
+- **Privacy**: the answers are in
+  [`docs/PRIVACY.md`](docs/PRIVACY.md#filling-in-the-store-forms-milestone-7).
+  Both stores want a **privacy policy URL**: publish
+  [`docs/PRIVACY-POLICY.md`](docs/PRIVACY-POLICY.md). Once this branch is
+  merged, GitHub shows it at
+  `https://github.com/wackymallard/portafolio/blob/main/HomeRadar/docs/PRIVACY-POLICY.md`;
+  any page you control works too.
+- **Notes for the reviewers** (App Store "App Review Information", Play
+  "App access"). Reviewers won't have a bridge, so paste something like:
+  "HomeRadar shows a live floor plan using the user's own Home Assistant,
+  through a HomeRadar Bridge on their home network. To see every feature with
+  simulated people and sensors, tap **Try demo** on the first screen: the
+  live map, floors, plan editor and Activity tab. No account or sign-in is
+  needed."
+
+### 4. Encryption (export compliance)
+
+Apple asks whether the app uses encryption. HomeRadar does: standard,
+published algorithms (X25519, XChaCha20-Poly1305, HMAC-SHA256, SHA-256 and
+HKDF, from the open-source noble libraries) that protect the household's own
+data between their phone and their bridge, rather than only the
+encryption built into iOS. `app.config.ts` deliberately doesn't answer the
+question (`ITSAppUsesNonExemptEncryption`), so App Store Connect asks you at
+the first upload. Read Apple's "Complying with encryption export
+regulations" and answer for your situation: it's a legal declaration, and I
+can't make it for you. Afterwards, set `ios.config.usesNonExemptEncryption`
+in `app.config.ts` to your answer so it stops asking.
+
+### 5. Submit
+
+- **iOS**: `pnpm eas submit --platform ios --latest` uploads the last store
+  build to App Store Connect, where it shows up in TestFlight and can be
+  sent for review.
+- **Android**: Google requires the very first upload to be done by hand.
+  Download the `.aab` from the build's page on expo.dev and upload it to
+  **Testing → Internal testing** in the Play Console. After that,
+  `pnpm eas submit --platform android --latest` sends new builds to the
+  internal track as drafts. It needs a Google service account key: follow
+  Expo's "Submit to the Google Play Store" guide, and keep the key file out
+  of the repository (`.gitignore` already skips `*service-account*.json`,
+  keystores and Apple `.p8` keys).
 
 ## Troubleshooting
+
+- **Your bridge isn't under "Bridges on your Wi-Fi"**: is the phone on the
+  same Wi-Fi as the bridge (not a guest network)? Some routers keep devices
+  apart ("AP isolation" or "client isolation"); turn that off or type the
+  address. Check the bridge is running and wasn't started with
+  `BRIDGE_MDNS=false`. On iPhone, Local Network must be on for HomeRadar. The
+  list only exists in a development or store build, not in Expo Go.
+- **"This bridge can't pair this way yet"**: the bridge is older than 0.7.0.
+  Update it (or the add-on), or use **Use a QR code instead**.
+- **"Nobody approved the request in time"**: approve within 3 minutes, on
+  the setup page (on the bridge's computer, or HomeRadar in Home Assistant's
+  sidebar).
+- **"Something on the network changed the pairing messages"**: try again.
+  If it keeps happening, pair with the QR code, and look for a device or VPN
+  between the phone and the bridge.
+- **"Set your own bundle ID in apps/mobile/release.json"**: store builds
+  need your own ID; see [What you need](#what-you-need).
 
 - **Expo Go says the project needs a newer or older SDK**: install the Expo Go
   version for SDK 58, or use `pnpm --filter @homeradar/mobile web` in a
@@ -1067,7 +1305,7 @@ Bridge and pairing:
 - **"That isn't a HomeRadar pairing code"**: scan the code on the bridge's
   setup page, not Expo's. The link starts with `homeradar://pair`.
 - **"This code has expired"** on the setup page: codes last 15 minutes. Click
-  **Pair a phone** again.
+  **Pair with a QR code** again (or pair by approval instead).
 - **Someone shows "… · not on your plan"**: their Bermuda area has no room
   with that name. Rename the room, or link it to the area in the plan editor.
 - **"Phone sensor not found"**: the person's Bermuda entity doesn't exist
@@ -1098,7 +1336,8 @@ Remote access and wall screens:
   home](#away-from-home-remote-access).
 - **The dashboard says "That code is for a phone"** or the phone app says
   **"That code is for a wall screen"**: use **Pair a screen** for tablets and
-  computers, **Pair a phone** for the app.
+  computers, **Pair with bridge** in the app (or **Pair with a QR code** on
+  the setup page).
 - **The dashboard page is blank or says it wasn't built**: run
   `pnpm dashboard` (for the bridge's address; then restart the bridge) or
   `pnpm relay:deploy` (for the relay's address).

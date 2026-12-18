@@ -103,7 +103,7 @@ export default function Welcome() {
               <Button
                 label="Pair again"
                 kind="secondary"
-                icon="qr-code-outline"
+                icon="link-outline"
                 compact
                 onPress={() => router.push("/pair")}
               />
@@ -121,12 +121,13 @@ export default function Welcome() {
           <>
             <Txt muted>
               The HomeRadar Bridge reads Home Assistant for you and sends live positions to this phone over your home
-              network. Start it, open its setup page and scan the pairing code.
+              network. Start it and add yourself under People on its setup page. Then tap Pair: this phone asks, and you
+              approve on the setup page.
             </Txt>
             <Button
               label="Pair with bridge"
               kind="secondary"
-              icon="qr-code-outline"
+              icon="link-outline"
               onPress={() => router.push("/pair")}
               disabled={!session.pairingLoaded}
               testID="pair-bridge"

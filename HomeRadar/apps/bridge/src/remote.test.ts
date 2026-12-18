@@ -10,6 +10,7 @@ import {
   addRectRoom,
   createEmptyFloor,
   parsePairingLink,
+  requestPairing,
   toSharedFloors,
   type BridgeCredentials,
   type ConnectionEvent,
@@ -202,6 +203,22 @@ describe("remote access and wall screens (milestone 6)", () => {
 
     ha.setState("sensor.juan_phone_area", "Living Room");
     await waitFor(() => away.snapshot()?.tracks[0]?.roomId === "living-room");
+  });
+
+  it("refuses pairing requests that come through the relay", async () => {
+    await turnOnRemote();
+    // Anyone who learned the relay address could knock; only the home network may ask to pair.
+    const request = requestPairing({
+      host: "127.0.0.1",
+      port: server.port,
+      random,
+      socketFactory: () => new WebSocket(`${relay.url.replace(/^http/, "ws")}/phone/${store.remote!.relayId}`),
+      onCode: () => {
+        throw new Error("No code should be shown");
+      },
+    });
+    await expect(request.result).rejects.toMatchObject({ code: "not_here" });
+    expect(server.pairings.list()).toEqual([]);
   });
 
   it("tells phones at home about the relay when it's turned on, and when it's turned off", async () => {

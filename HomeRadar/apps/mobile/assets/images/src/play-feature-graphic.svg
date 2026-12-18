@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="500" viewBox="0 0 1024 500"><defs>
+      <radialGradient id="fbg" cx="30%" cy="40%" r="90%">
+        <stop offset="0" stop-color="#1F2B38"/>
+        <stop offset="1" stop-color="#0F1419"/>
+      </radialGradient>
+    </defs>
+    <rect width="1024" height="500" fill="url(#fbg)"/>
+    <g transform="translate(40 -14) scale(0.52)">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="50%" r="50%">
+           <stop offset="0" stop-color="#4C9EFF" stop-opacity="0.55"/>
+           <stop offset="1" stop-color="#4C9EFF" stop-opacity="0"/>
+         </radialGradient>
+    <clipPath id="inside"><path d="M262 470 L512 270 L762 470 L762 770 L262 770 Z"/></clipPath>
+    <mask id="dotGap" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect width="1024" height="1024" fill="#fff"/>
+      
+    </mask>
+  </defs>
+  <g transform="translate(512 516) scale(1) translate(-512 -516)">
+    <g clip-path="url(#inside)" mask="url(#dotGap)" fill="none" stroke="#4C9EFF" stroke-linecap="round">
+      <circle cx="300" cy="740" r="150" stroke-width="22" stroke-opacity="0.85"/>
+      <circle cx="300" cy="740" r="270" stroke-width="22" stroke-opacity="0.5"/>
+      <circle cx="300" cy="740" r="390" stroke-width="22" stroke-opacity="0.25"/>
+    </g>
+    <circle cx="590" cy="560" r="120" fill="url(#glow)"/>
+    <circle cx="590" cy="560" r="52" fill="#4C9EFF"/>
+    <circle cx="590" cy="560" r="52" fill="none" stroke="#0F1419" stroke-width="10"/>
+    <path d="M232 486 L512 262 L792 486 M262 470 L262 770 L762 770 L762 470" fill="none" stroke="#E8EDF2"
+      stroke-width="44" stroke-linecap="round" stroke-linejoin="round"/>
+  </g></g>
+    <text x="498" y="236" font-family="Space Grotesk" font-weight="700" font-size="76" fill="#E8EDF2">HomeRadar</text>
+    <text x="500" y="296" font-family="Inter" font-weight="500" font-size="30" fill="#9AA7B4">Who's home, room by room.</text></svg>
