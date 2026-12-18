@@ -1,7 +1,18 @@
 import { randomBytes } from "node:crypto";
 import { chmod, mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
-import { generateDeviceKey, isValidId, personPalette, randomId, slugify, uniqueId, type DeviceRole } from "@homeradar/core";
+import {
+  accountIdFor,
+  generateDeviceKey,
+  isValidId,
+  parsePlanRecord,
+  personPalette,
+  randomId,
+  slugify,
+  uniqueId,
+  type DeviceRole,
+  type PlanRecord,
+} from "@homeradar/core";
 
 /**
  * Everything the bridge remembers, in one JSON file in its data folder
@@ -35,7 +46,7 @@ export interface StoredRemote {
   url: string;
   /** Random; names this bridge's room on the relay. Phones get it with their pairing. */
   relayId: string;
-  /** Random; proves to the relay that this bridge owns the room. Secret, never sent to phones. */
+  /** Proves to the relay that this bridge owns the room: the account secret. Never sent to phones. */
   token: string;
   enabled: boolean;
 }
@@ -46,6 +57,13 @@ interface StoreData {
   people: StoredPerson[];
   devices: StoredDevice[];
   remote?: StoredRemote;
+  /**
+   * Random and secret (milestone 8): the bridge's account ID is worked out
+   * from it, and it is the token the bridge gives the relay. Never sent to phones.
+   */
+  accountSecret?: string;
+  /** The household's paid plan, as a phone or the relay last described it. */
+  plan?: PlanRecord | null;
 }
 
 /** An unscanned pairing code stops working after this long. */
@@ -73,8 +91,33 @@ export class BridgeStore {
       data = null;
     }
     const store = new BridgeStore(file, data ?? { version: 1, bridgeId: randomId(nodeRandom), people: [], devices: [] });
-    if (!data) await store.save();
+    let changed = !data;
+    // Milestone 8: a bridge that already uses a relay keeps its token as the account secret,
+    // so the relay works out the same account from what it is already sent.
+    const secret = store.data.remote?.token ?? store.data.accountSecret ?? randomId(nodeRandom, 32);
+    if (store.data.accountSecret !== secret) {
+      store.data.accountSecret = secret;
+      changed = true;
+    }
+    const plan = store.data.plan === undefined || store.data.plan === null ? null : parsePlanRecord(store.data.plan);
+    if (plan === null && store.data.plan) changed = true;
+    store.data.plan = plan;
+    if (changed) await store.save();
     return store;
+  }
+
+  /** The "App User ID" this bridge's plan is filed under at RevenueCat. Phones learn it in hello. */
+  get accountId(): string {
+    return accountIdFor(this.data.accountSecret!);
+  }
+
+  get plan(): PlanRecord | null {
+    return this.data.plan ?? null;
+  }
+
+  async setPlan(plan: PlanRecord | null): Promise<void> {
+    this.data.plan = plan;
+    await this.save();
   }
 
   get bridgeId(): string {
@@ -172,7 +215,7 @@ export class BridgeStore {
       url,
       // The same room and token as before, so paired phones keep working.
       relayId: before?.relayId ?? randomId(nodeRandom, 16),
-      token: before?.token ?? randomId(nodeRandom, 32),
+      token: this.data.accountSecret!,
       enabled: true,
     };
     await this.save();

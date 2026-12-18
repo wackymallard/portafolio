@@ -23,6 +23,7 @@ describe("loadConfig", () => {
       BRIDGE_PUBLIC_HOST: "",
       BRIDGE_MDNS: "",
       HISTORY_DAYS: "",
+      RELAY_URL: "",
     });
     expect(config).toMatchObject({
       host: "0.0.0.0",
@@ -30,7 +31,8 @@ describe("loadConfig", () => {
       port: 8099,
       publicHost: null,
       mdns: true,
-      historyDays: 30,
+      historyCapDays: null,
+      relayUrl: null,
       haWebSocketUrl: "ws://192.168.1.20:8123/api/websocket",
       haToken: "abc",
       insideHomeAssistant: false,
@@ -47,11 +49,18 @@ describe("loadConfig", () => {
     expect(config.warnings).toHaveLength(1);
   });
 
-  it("reads how many days of history to keep", () => {
-    expect(loadConfig({ HISTORY_DAYS: "7" }).historyDays).toBe(7);
+  it("reads the most days of history to keep, whatever the plan", () => {
+    expect(loadConfig({ HISTORY_DAYS: "7" }).historyCapDays).toBe(7);
     const bad = loadConfig({ HISTORY_DAYS: "forever" });
-    expect(bad.historyDays).toBe(30);
+    expect(bad.historyCapDays).toBeNull();
     expect(bad.warnings).toEqual([expect.stringContaining("HISTORY_DAYS")]);
-    expect(loadConfig({ HISTORY_DAYS: "0" }).historyDays).toBe(30);
+    expect(loadConfig({ HISTORY_DAYS: "0" }).historyCapDays).toBeNull();
+  });
+
+  it("reads the relay to offer for remote access", () => {
+    expect(loadConfig({ RELAY_URL: "https://relay.example.com/" }).relayUrl).toBe("https://relay.example.com");
+    const bad = loadConfig({ RELAY_URL: "relay.example.com" });
+    expect(bad.relayUrl).toBeNull();
+    expect(bad.warnings).toEqual([expect.stringContaining("RELAY_URL")]);
   });
 });

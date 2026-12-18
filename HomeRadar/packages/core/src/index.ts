@@ -20,6 +20,6 @@ export * from "./home/index";
 export * from "./secure/index";
 export * from "./protocol/index";
 export * from "./connection/index";
-export * from "./entitlements/index";
+export * from "./subscription/index";
 export * from "./theme/index";
 export { sampleHouse } from "./fixtures/sampleHouse";

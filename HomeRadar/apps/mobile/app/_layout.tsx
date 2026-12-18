@@ -5,6 +5,7 @@ import { DarkTheme, SplashScreen, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useEffect } from "react";
 import { SafeAreaProvider } from "react-native-safe-area-context";
+import { PlanWatcher } from "@/purchases/PlanWatcher";
 import { SessionProvider } from "@/session/SessionProvider";
 import { colors, fontFamily } from "@/theme";
 
@@ -44,6 +45,7 @@ export default function RootLayout() {
       <ThemeProvider value={theme}>
         <SessionProvider>
           <StatusBar style="light" />
+          <PlanWatcher />
           <Stack
             screenOptions={{
               headerStyle: { backgroundColor: colors.background },
@@ -58,6 +60,7 @@ export default function RootLayout() {
             <Stack.Screen name="plan/index" options={{ title: "Floor plans" }} />
             <Stack.Screen name="plan/[floorId]" options={{ title: "Edit floor plan" }} />
             <Stack.Screen name="pair" options={{ title: "Pair with bridge" }} />
+            <Stack.Screen name="plans" options={{ title: "Plans" }} />
             <Stack.Screen name="dashboard" options={{ headerShown: false, title: "HomeRadar" }} />
           </Stack>
         </SessionProvider>

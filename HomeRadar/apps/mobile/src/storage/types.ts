@@ -1,4 +1,4 @@
-import type { Floor, HaArea, ImageMime, PlanSyncRecord, UnitSystem } from "@homeradar/core";
+import type { Floor, HaArea, ImageMime, PlanSyncRecord, SubscriptionInfo, UnitSystem } from "@homeradar/core";
 
 /** Show radar dots nobody's phone accounts for, as "Person or pet", or hide them. */
 export type UnknownDots = "show" | "hide";
@@ -20,6 +20,11 @@ export interface StoredPlan {
    * reached, so rooms keep their area when the plan is edited away from home.
    */
   areas?: HaArea[];
+  /**
+   * The bridge's plan (milestone 8) the last time it was reached, so the
+   * start screen can show it and a plan can be bought away from home.
+   */
+  subscription?: SubscriptionInfo;
 }
 
 export interface PickedImage {

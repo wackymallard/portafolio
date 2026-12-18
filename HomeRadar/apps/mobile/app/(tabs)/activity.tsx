@@ -1,5 +1,6 @@
 import Ionicons from "@expo/vector-icons/Ionicons";
 import {
+  TIER_NAMES,
   activityTimeline,
   addLocalDays,
   startOfLocalDay,
@@ -7,6 +8,7 @@ import {
   visitsInRange,
   type HistoryAnswer,
   type Place,
+  type SubscriptionInfo,
 } from "@homeradar/core";
 import { router, useIsFocused } from "expo-router";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -20,11 +22,12 @@ import { EmptyState } from "@/components/EmptyState";
 import { Screen } from "@/components/Screen";
 import { Txt } from "@/components/Txt";
 import { Chip } from "@/editor/ui";
+import { dayWords } from "@/purchases/describe";
 import { useSession } from "@/session/SessionProvider";
 import { colors } from "@/theme";
 
-/** Days the bridge keeps until it says otherwise. */
-const DEFAULT_KEEP_DAYS = 30;
+/** Days the bridge shows until it says otherwise (the last 24 hours on Free). */
+const DEFAULT_KEEP_DAYS = 1;
 /** Someone unseen for this long gets an "Away or not seen" row. */
 const GAP_MS = 10 * 60_000;
 /** Today keeps growing: ask again this often while the tab is open. */
@@ -35,6 +38,42 @@ interface Shown {
   day: number;
   /** historyVersion when asked: a newer one (history deleted, another bridge) means it's stale. */
   version: number;
+}
+
+/** How many days back the day buttons go: to the day holding the oldest moment the bridge shows. */
+function oldestOffset(keepDays: number, shownFrom: number | null, today: number): number {
+  if (shownFrom === null) return -(keepDays - 1);
+  const first = startOfLocalDay(shownFrom);
+  let offset = 0;
+  while (offset > -400 && addLocalDays(today, offset) > first) offset--;
+  return offset;
+}
+
+/** What the plan means for this tab, when it limits what's shown; null with a plan on. */
+function PlanNote({ info, at }: { info: SubscriptionInfo; at: "top" | "bottom" }) {
+  if (info.status === "active") return null;
+  if (info.status === "ended" && info.plan && info.expiresAt !== null && info.deleteAt !== null) {
+    if (at !== "top") return null;
+    const name = TIER_NAMES[info.plan];
+    return (
+      <Card testID="history-plan-ended" style={styles.planEnded}>
+        <Txt variant="heading">{info.renews ? `${name} renewal not confirmed yet` : `${name} ended ${dayWords(info.expiresAt)}`}</Txt>
+        <Txt muted>
+          Showing the last 24 hours. Your older history stays on the bridge until {dayWords(info.deleteAt)}
+          {info.renews ? "; if you renewed, open Plans and tap Restore purchases." : ", then it's deleted. Subscribe again before then to keep it."}
+        </Txt>
+        <Button label="See plans" kind="secondary" icon="star-outline" compact onPress={() => router.push("/plans")} testID="history-plans" />
+      </Card>
+    );
+  }
+  if (at !== "bottom") return null;
+  return (
+    <Card testID="history-plan-free">
+      <Txt variant="heading">Free: the last 24 hours</Txt>
+      <Txt muted>Plus keeps 30 days of activity and Pro 90, and both add the map away from home. Everyone paired with your bridge gets it.</Txt>
+      <Button label="See plans" kind="secondary" icon="star-outline" compact onPress={() => router.push("/plans")} testID="history-plans" />
+    </Card>
+  );
 }
 
 function DayButton({
@@ -67,7 +106,7 @@ function DayButton({
 }
 
 export default function ActivityScreen() {
-  const { config, mode, source, status, history, clearHistory, historyVersion } = useSession();
+  const { config, mode, source, status, history, clearHistory, historyVersion, subscription } = useSession();
   const focused = useIsFocused();
   const [offset, setOffset] = useState(0);
   const [who, setWho] = useState("all");
@@ -76,6 +115,7 @@ export default function ActivityScreen() {
   const [shown, setShown] = useState<Shown | null>(null);
   const [loading, setLoading] = useState(false);
   const [keepDays, setKeepDays] = useState(DEFAULT_KEEP_DAYS);
+  const [shownFrom, setShownFrom] = useState<number | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [clearError, setClearError] = useState<string | null>(null);
   const askRef = useRef(0);
@@ -99,7 +139,10 @@ export default function ActivityScreen() {
     void history(day, nextDay).then((answer) => {
       if (askRef.current !== ask) return;
       setShown({ answer, day, version });
-      if (answer.ok) setKeepDays(answer.keepDays);
+      if (answer.ok) {
+        setKeepDays(answer.keepDays);
+        setShownFrom(answer.shownFrom ?? null);
+      }
       setLoading(false);
     });
   }, [focused, keepsHistory, live, day, nextDay, historyVersion, history, retry, todayTick]);
@@ -119,7 +162,7 @@ export default function ActivityScreen() {
         <EmptyState
           icon="time-outline"
           title="History is kept by your bridge"
-          body={`Once this phone is paired with the bridge, this tab shows which rooms everyone was in, day by day, for the last ${DEFAULT_KEEP_DAYS} days. The bridge keeps it at home; nothing goes to the cloud.`}
+          body="Once this phone is paired with the bridge, this tab shows which rooms everyone was in: the last 24 hours, or day by day for up to 90 days with a plan. The bridge keeps it at home; nothing goes to the cloud."
         >
           <Button label="Pair with bridge" kind="secondary" icon="qr-code-outline" onPress={() => router.push("/pair")} />
         </EmptyState>
@@ -132,7 +175,10 @@ export default function ActivityScreen() {
   const selected = multi && people.some((p) => p.id === who) ? who : "all";
   const current = shown && shown.version === historyVersion ? shown : null;
   const answer = current?.answer ?? null;
-  const oldest = -(keepDays - 1);
+  const oldest = oldestOffset(keepDays, shownFrom, today);
+  const plan = source === "bridge" ? subscription : null;
+  /** The oldest day shown starts before what the bridge shows: say so. */
+  const partDay = shownFrom !== null && day < shownFrom && offset === oldest && offset < 0;
 
   const ids = new Set(people.map((p) => p.id));
   const visits =
@@ -259,6 +305,12 @@ export default function ActivityScreen() {
         {offset <= -2 ? <Button label="Back to today" kind="ghost" compact onPress={() => goTo(0)} testID="day-today" /> : null}
       </View>
 
+      {plan ? <PlanNote info={plan} at="top" /> : null}
+      {partDay ? (
+        <Txt variant="caption" testID="history-part-day">
+          Only the part of this day within the last {keepDays <= 1 ? "24 hours" : `${keepDays} days`} is shown.
+        </Txt>
+      ) : null}
       {answer?.ok && answer.truncated ? (
         <Txt variant="caption">This day had too many visits to send at once; the earliest ones are left out.</Txt>
       ) : null}
@@ -266,13 +318,15 @@ export default function ActivityScreen() {
 
       <View style={[styles.data, loading && answer ? styles.loading : null]}>{body}</View>
 
+      {plan ? <PlanNote info={plan} at="bottom" /> : null}
+
       {unsupported ? null : (
         <Card>
           <Txt variant="heading">About this history</Txt>
           <Txt muted>
             {mode === "demo"
               ? "The demo's past days are made up. Today is recorded from the simulation, kept in memory only, and forgotten when you leave the demo."
-              : `Your bridge records which room each person is in and keeps it for ${keepDays} days, then deletes it. Nothing is stored on this phone or sent to the cloud.`}
+              : `Your bridge records which room each person is in and ${keepWords(plan, keepDays)} Nothing is stored on this phone or sent to the cloud.`}
           </Txt>
           {confirming ? (
             <View style={styles.confirm}>
@@ -303,7 +357,18 @@ export default function ActivityScreen() {
   );
 }
 
+/** How long the bridge keeps history, from its plan (or what an older bridge said). */
+function keepWords(plan: SubscriptionInfo | null, keepDays: number): string {
+  if (!plan) return keepDays <= 1 ? "keeps the last 24 hours, then deletes it." : `keeps it for ${keepDays} days, then deletes it.`;
+  if (plan.status === "active") return `keeps it for ${plan.keepDays} days, then deletes it.`;
+  if (plan.status === "ended" && plan.deleteAt !== null) {
+    return `keeps it for ${plan.keepDays} days until ${dayWords(plan.deleteAt)}; after that, only the last 24 hours.`;
+  }
+  return "keeps the last 24 hours, then deletes it.";
+}
+
 const styles = StyleSheet.create({
+  planEnded: { borderWidth: 1, borderColor: colors.warn },
   filters: { gap: 12 },
   dayNav: { flexDirection: "row", alignItems: "center", gap: 8 },
   dayButton: {

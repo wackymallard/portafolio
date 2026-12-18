@@ -4,6 +4,8 @@ import QRCode from "qrcode";
 import {
   DEFAULT_BRIDGE_PORT,
   PAIR_APPROVAL_TTL_MS,
+  TIER_NAMES,
+  TIERS,
   colors,
   encodePairingLink,
   formatDuration,
@@ -20,6 +22,7 @@ import { pairingHosts } from "./network";
 import type { PlanStore } from "./plans";
 import type { RemoteAccess } from "./relay";
 import { PAIRING_TTL_MS, type BridgeStore, type StoredDevice } from "./store";
+import type { Subscriptions } from "./subscription";
 
 /**
  * The bridge's setup page: who is who, and pairing phones. It shows pairing
@@ -47,6 +50,10 @@ export interface AdminContext {
   dashboardAvailable: boolean;
   /** Phones asking to pair, waiting for Approve (milestone 7). */
   pairings: PairingDesk;
+  /** The household's plan (milestone 8); null in tests that don't use one. */
+  subscriptions: Subscriptions | null;
+  /** The relay offered when turning on remote access (RELAY_URL / relay_url); null: type one in. */
+  defaultRelayUrl: string | null;
 }
 
 const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
@@ -207,6 +214,7 @@ export function escapeHtml(text: unknown): string {
 }
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 function hidden(ctx: AdminContext, action: string, extra: Record<string, string> = {}): string {
   const fields = { csrf: ctx.csrf, action, ...extra };
@@ -362,6 +370,7 @@ ${discovery.areas.length ? `<p class="muted small">Areas: ${discovery.areas.map(
 <section class="card"><h2>Phone sensors found</h2>${phoneRows}</section>
 <section class="card" id="phones"><h2>Paired phones</h2>${pairRequests(ctx, now)}${deviceRows}
 <div class="row"><span class="muted small">To add a phone, open HomeRadar on it, tap <strong>Pair with bridge</strong> and choose this bridge (or type its address: ${bridgeAddresses(ctx)}). Its request shows up here with a code to compare. No luck? Pair with a QR code instead (one per phone; each works for 15 minutes).</span><form method="post" action="./">${hidden(ctx, "pair")}<button class="secondary">Pair with a QR code</button></form></div></section>
+${ctx.subscriptions ? `<section class="card" id="plan"><h2>Plan</h2>${subscriptionBody(ctx, ctx.subscriptions)}</section>` : ""}
 <section class="card" id="remote"><h2>Remote access</h2>${remoteBody(ctx)}</section>
 <section class="card" id="screens"><h2>Wall screens</h2>${screenRows}
 <div class="row"><span class="muted small">A browser on a tablet or computer showing every floor, who's home and today's activity. Screens can look but not change anything.${ctx.dashboardAvailable ? "" : ' <span class="warn">The dashboard isn\'t built yet: run <code>pnpm --filter @homeradar/mobile build:dashboard</code>, then restart the bridge.</span>'}</span><form method="post" action="./">${hidden(ctx, "pair-screen")}<button>Pair a screen</button></form></div></section>
@@ -406,13 +415,41 @@ function watchPairings(ctx: AdminContext): string {
 const WATCH_SCRIPT = `(function(){var seen=Number(document.getElementById("pairings").dataset.revision);setInterval(function(){fetch("./?pending",{cache:"no-store"}).then(function(r){return r.text()}).then(function(t){var a=document.activeElement;if(Number(t)!==seen&&!(a&&(a.tagName==="INPUT"||a.tagName==="TEXTAREA")))location.reload()}).catch(function(){})},2500)})();`;
 const WATCH_SCRIPT_HASH = createHash("sha256").update(WATCH_SCRIPT).digest("base64");
 
+/** The household's plan, what it gives, and what happens to history when it ends. */
+function subscriptionBody(ctx: AdminContext, subscriptions: Subscriptions): string {
+  const info = subscriptions.info();
+  const day = (ms: number) => dayFormat.format(ms);
+  const offer = `Plus (${TIERS.plus.historyDays} days of activity history, remote access) and Pro (${TIERS.pro.historyDays} days, remote access) are in the app: <strong>Plans</strong>, on its start screen. Whoever buys, everyone paired with this bridge gets it.`;
+  let line: string;
+  if (info.status === "active" && info.plan) {
+    const name = TIER_NAMES[info.plan];
+    const until = info.expiresAt === null ? "with no end date" : info.renews ? `renews ${day(info.expiresAt)}` : `ends ${day(info.expiresAt)} (won't renew)`;
+    line = `<p class="ok"><strong>${name}</strong>, ${until}.</p><p class="muted small">Activity history: ${info.keepDays} days. Remote access: included. Manage it in the app (Plans, on the start screen) or in your App Store or Google Play subscriptions.</p>`;
+  } else if (info.status === "ended" && info.plan && info.expiresAt !== null && info.deleteAt !== null) {
+    const name = TIER_NAMES[info.plan];
+    line = info.renews
+      ? `<p class="warn">${name} was due to renew ${day(info.expiresAt)}, and no phone has confirmed it yet.</p><p class="muted small">Open HomeRadar on a phone paired with this bridge to check. Until then phones see the last 24 hours; older history is kept until ${day(info.deleteAt)}.</p>`
+      : `<p class="warn">${name} ended ${day(info.expiresAt)}.</p><p class="muted small">Phones see the last 24 hours. Older history is kept until ${day(info.deleteAt)}, then deleted; renew before then to keep it. ${offer}</p>`;
+  } else {
+    line = `<p><strong>Free</strong>: the live map, and activity history for the last 24 hours.</p><p class="muted small">${offer}</p>`;
+  }
+  const cap = subscriptions.capDays
+    ? `<p class="muted small">${ctx.insideHomeAssistant ? "The add-on's <strong>history_days</strong> option" : "<code>HISTORY_DAYS</code> in .env"} keeps at most ${subscriptions.capDays} day${subscriptions.capDays === 1 ? "" : "s"}, whatever the plan.</p>`
+    : "";
+  return `${line}${cap}<p class="muted small">Account <code>${escapeHtml(info.accountId)}</code>: a random ID for this bridge that the app store's purchases are filed under (no name or email).</p>`;
+}
+
 function remoteBody(ctx: AdminContext): string {
   const remote = ctx.store.remote;
   const status = ctx.remote.status;
-  const explain = `<p class="muted small">See the map away from home. The bridge connects out to a relay on your own free Cloudflare account (README → Remote access): nothing on your network is opened up. Everything stays encrypted between your phones and this bridge, so the relay passes messages along without being able to read them.</p>`;
+  const shared = ctx.defaultRelayUrl !== null && (!remote || remote.url === ctx.defaultRelayUrl);
+  const explain = shared
+    ? `<p class="muted small">See the map away from home (comes with Plus and Pro). The bridge connects out to the HomeRadar relay: nothing on your network is opened up. Everything stays encrypted between your phones and this bridge, so the relay passes messages along without being able to read them.</p>`
+    : `<p class="muted small">See the map away from home. The bridge connects out to a relay (yours, on your own free Cloudflare account: README → Remote access): nothing on your network is opened up. Everything stays encrypted between your phones and this bridge, so the relay passes messages along without being able to read them.</p>`;
   if (!remote?.enabled) {
+    const url = remote?.url ?? ctx.defaultRelayUrl ?? "";
     return `<p>Off.</p>${explain}
-<form method="post" action="./" class="row">${hidden(ctx, "remote-on")}<input type="url" class="wide" name="url" placeholder="https://homeradar-relay.your-name.workers.dev" value="${escapeHtml(remote?.url ?? "")}" aria-label="Relay address" required><button>Turn on</button></form>`;
+<form method="post" action="./" class="row">${hidden(ctx, "remote-on")}<input type="url" class="wide" name="url" placeholder="https://homeradar-relay.your-name.workers.dev" value="${escapeHtml(url)}" aria-label="Relay address" required><button>Turn on</button></form>`;
   }
   const host = relayHost({ url: remote.url, relayId: remote.relayId });
   const line =
@@ -420,7 +457,9 @@ function remoteBody(ctx: AdminContext): string {
       ? `<span class="ok">On: connected to <strong>${escapeHtml(host)}</strong></span> · ${ctx.remote.phoneCount} connected through it`
       : status.state === "connecting"
         ? `<span class="warn">On, but not connected to ${escapeHtml(host)} yet${status.error ? `: ${escapeHtml(status.error)}` : "…"}</span> It keeps trying.`
-        : `<span class="warn">On, but stopped.</span>`;
+        : status.state === "needs_plan"
+          ? `<span class="warn">On, but waiting for a plan: ${escapeHtml(status.error)}</span> It tries again as soon as a phone reports one.`
+          : `<span class="warn">On, but stopped.</span>`;
   return `<p>${line}</p>${explain}
 <p class="muted small">Phones learn the relay the next time they connect at home (or pair again). Turning this off disconnects anyone connected through the relay.</p>
 <form method="post" action="./" class="row">${hidden(ctx, "remote-off")}<span class="muted small">Relay ID <code>${escapeHtml(remote.relayId)}</code></span><button class="danger">Turn off</button></form>`;
@@ -447,7 +486,7 @@ function historyBody(ctx: AdminContext): string {
       ? "Nothing recorded yet."
       : `${count} room visit${count === 1 ? "" : "s"} stored${oldest ? `, since ${dateFormat.format(oldest)}` : ""}.`;
   return `<p>${stored}</p>
-<p class="muted small">Which room each person was in, and when: no positions. Kept on this bridge for ${history.keepDays} day${history.keepDays === 1 ? "" : "s"} (change it with ${ctx.insideHomeAssistant ? "the add-on's <strong>history_days</strong> option" : "<code>HISTORY_DAYS</code> in .env"}), then deleted. Phones get a day at a time when you open the Activity tab, and don't store it.</p>
+<p class="muted small">Which room each person was in, and when: no positions. Kept on this bridge for ${history.keepDays === 1 ? "24 hours" : `${history.keepDays} days`}${ctx.subscriptions ? " (your plan decides: see Plan above)" : ` (change it with ${ctx.insideHomeAssistant ? "the add-on's <strong>history_days</strong> option" : "<code>HISTORY_DAYS</code> in .env"})`}, then deleted. Phones get a day at a time when you open the Activity tab, and don't store it.</p>
 <form method="post" action="./" class="row">${hidden(ctx, "clear-history")}<label class="small"><input type="checkbox" name="confirm" value="yes" required> Delete every visit now. This can't be undone.</label><button class="danger">Delete history</button></form>`;
 }
 

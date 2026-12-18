@@ -4,6 +4,7 @@ import type { Track } from "../plan/presence";
 import { parsePairPhoneMessage, type PairPhoneMessage } from "../secure/approval";
 import { isSealedFrame, type SealedFrame } from "../secure/handshake";
 import { isValidRelay, type RelayInfo } from "../secure/pairing";
+import { isAccountId, parsePlanReport, parseSubscriptionInfo, type PlanReport, type SubscriptionInfo } from "../subscription/index";
 import {
   IMAGE_CHUNK_BYTES,
   PLAN_LIMITS,
@@ -33,6 +34,8 @@ import {
  * the app can tell an older bridge from one that doesn't answer. Since
  * milestone 6, hello also says how to reach the bridge away from home
  * (`relay`) and whether this device is a phone or a read-only wall screen.
+ * Since milestone 8, hello also carries the bridge's plan (`subscription`),
+ * and the phone that buys one tells the bridge (subscription_report).
  */
 
 export const PROTOCOL_VERSION = 2;
@@ -89,9 +92,14 @@ export type BridgeFeature = "history";
 /** A phone can change the plan and delete history; a wall screen only shows them. */
 export type DeviceRole = "phone" | "screen";
 
-/** The bridge's answer to history_get. Ongoing visits have `end: null`. */
+/**
+ * The bridge's answer to history_get. Ongoing visits have `end: null`.
+ * keepDays is how many days phones can look back (milestone 8: the plan's
+ * days, or 1). shownFrom (milestone 8) is the oldest moment a phone may see:
+ * nothing before it is sent.
+ */
 export type HistoryResult =
-  | { type: "history"; requestId: string; ok: true; keepDays: number; now: number; visits: Visit[]; truncated: boolean }
+  | { type: "history"; requestId: string; ok: true; keepDays: number; now: number; visits: Visit[]; truncated: boolean; shownFrom?: number }
   | { type: "history"; requestId: string; ok: false; message: string };
 
 /** Messages from the bridge inside sealed frames. */
@@ -106,7 +114,11 @@ export type BridgeMessage =
       /** Remote access: the relay to use away from home, null when it's off. Older bridges leave it out. */
       relay?: RelayInfo | null;
       role?: DeviceRole;
+      /** The bridge's plan (milestone 8). Older bridges leave it out. */
+      subscription?: SubscriptionInfo;
     }
+  /** The plan changed (bought, renewed, ended): sent to everyone. */
+  | { type: "subscription"; subscription: SubscriptionInfo }
   | { type: "home"; home: BridgeHome }
   | { type: "live"; live: BridgeLive }
   | { type: "pong"; ts: number }
@@ -131,8 +143,15 @@ export type HistoryPhoneMessage =
   /** Delete all history on the bridge. */
   | { type: "history_clear" };
 
+/**
+ * What the store says about this bridge's account (milestone 8), from the
+ * phone that bought a plan or looked it up. accountId is the account the
+ * phone asked about; the bridge ignores reports about another one.
+ */
+export type SubscriptionReport = { type: "subscription_report"; accountId: string } & PlanReport;
+
 /** Messages from a phone inside sealed frames. */
-export type PhoneMessage = { type: "ping"; ts: number } | PlanPhoneMessage | HistoryPhoneMessage;
+export type PhoneMessage = { type: "ping"; ts: number } | PlanPhoneMessage | HistoryPhoneMessage | SubscriptionReport;
 
 const PLAN_TYPES = new Set(["plan", "plan_result", "image_stored", "image_failed", "image_data", "image_missing"]);
 
@@ -327,6 +346,7 @@ function toHistoryResult(value: Record<string, unknown>): HistoryResult | null {
     now: value.now,
     visits: (value.visits as Visit[]).map((v) => ({ personId: v.personId, floorId: v.floorId, roomId: v.roomId, areaId: v.areaId, name: v.name, start: v.start, end: v.end })),
     truncated: value.truncated === true,
+    ...(isNumber(value.shownFrom) ? { shownFrom: value.shownFrom } : {}),
   };
 }
 
@@ -347,7 +367,12 @@ export function toBridgeMessage(value: unknown): BridgeMessage | null {
         features: Array.isArray(value.features) ? value.features.filter((f): f is BridgeFeature => BRIDGE_FEATURES.has(f as BridgeFeature)) : [],
         ...(value.relay === null ? { relay: null } : isValidRelay(value.relay) ? { relay: { url: value.relay.url, relayId: value.relay.relayId } } : {}),
         ...(value.role === "screen" || value.role === "phone" ? { role: value.role } : {}),
+        ...(parseSubscriptionInfo(value.subscription) ? { subscription: parseSubscriptionInfo(value.subscription)! } : {}),
       };
+    case "subscription": {
+      const subscription = parseSubscriptionInfo(value.subscription);
+      return subscription ? { type: "subscription", subscription } : null;
+    }
     case "history":
       return toHistoryResult(value);
     case "history_cleared":
@@ -399,6 +424,10 @@ export function toPhoneMessage(value: unknown): PhoneMessage | null {
       return { type: "history_get", requestId: value.requestId, from: value.from, to: value.to };
     case "history_clear":
       return { type: "history_clear" };
+    case "subscription_report": {
+      const report = parsePlanReport(value);
+      return report && isAccountId(value.accountId) ? { type: "subscription_report", accountId: value.accountId, ...report } : null;
+    }
     default:
       return null;
   }

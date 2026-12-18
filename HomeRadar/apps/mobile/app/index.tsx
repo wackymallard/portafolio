@@ -7,6 +7,7 @@ import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
 import { Screen } from "@/components/Screen";
 import { Txt } from "@/components/Txt";
+import { planLine } from "@/purchases/describe";
 import { useSession } from "@/session/SessionProvider";
 import { colors } from "@/theme";
 
@@ -96,9 +97,15 @@ export default function Welcome() {
             </Txt>
             <Txt variant="caption" testID="remote-access">
               {paired.relay
-                ? `Away from home: through your relay ${relayHost(paired.relay)}`
+                ? `Away from home: through the relay ${relayHost(paired.relay)}`
                 : "Away from home: off (turn on Remote access on the bridge's setup page, then connect once at home)"}
             </Txt>
+            <View style={styles.planRow}>
+              <Txt variant="caption" style={styles.planText} testID="plan-line">
+                {planLine(session.subscription) ?? "Plans: longer activity history and the map away from home"}
+              </Txt>
+              <Button label="Plans" kind="secondary" icon="star-outline" compact onPress={() => router.push("/plans")} testID="open-plans" />
+            </View>
             <View style={styles.buttonRow}>
               <Button
                 label="Pair again"
@@ -137,7 +144,8 @@ export default function Welcome() {
       </Card>
 
       <Txt variant="caption" style={styles.footer}>
-        No accounts, no analytics, no cloud. Your plans and positions never leave your network.
+        No accounts, no analytics. Your floor plans and positions stay on your network; away from home they go through
+        the relay end-to-end encrypted, so it can't read them.
       </Txt>
     </Screen>
   );
@@ -158,4 +166,6 @@ const styles = StyleSheet.create({
   footer: { textAlign: "center", paddingHorizontal: 16 },
   paired: { flexDirection: "row", alignItems: "center", gap: 8 },
   buttonRow: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+  planRow: { flexDirection: "row", alignItems: "center", gap: 12, justifyContent: "space-between" },
+  planText: { flex: 1 },
 });

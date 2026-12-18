@@ -91,14 +91,15 @@ Bridge → phone:
 
 | Message | When |
 | --- | --- |
-| `{"type":"hello","bridgeId","bridgeName","version","protocol","features"?,"relay"?,"role"?}` | Right after the handshake, and again when remote access is turned on or off. `features` (milestone 5) lists what the bridge can do: `["history"]` when it keeps activity history. Missing means none. `relay` (milestone 6) is `{url, relayId}` while remote access is on, or `null` while it's off; the phone saves it with its pairing, so it can use the relay away from home. Missing (an older bridge) leaves the phone's saved relay alone. `role` (milestone 6) is `phone` or `screen`, what the bridge thinks this device is. |
+| `{"type":"hello","bridgeId","bridgeName","version","protocol","features"?,"relay"?,"role"?}` | Right after the handshake, and again when remote access is turned on or off. `features` (milestone 5) lists what the bridge can do: `["history"]` when it keeps activity history. Missing means none. `relay` (milestone 6) is `{url, relayId}` while remote access is on, or `null` while it's off; the phone saves it with its pairing, so it can use the relay away from home. Missing (an older bridge) leaves the phone's saved relay alone. `role` (milestone 6) is `phone` or `screen`, what the bridge thinks this device is. `subscription` (milestone 8) is the bridge's plan, see section 9. |
 | `{"type":"home","home":{people, areas, radars}}` | After hello, and whenever people, areas or radars change |
 | `{"type":"live","live":{ts, ha, haMessage?, people, radars, tracks?}}` | On every change (at most 5 per second), at least every 5 seconds, and when a dot expires (a lost body, a name's grace period, an unknown dot to hide) |
 | `{"type":"pong","ts"}` | Answer to a ping |
 | `{"type":"error","code","message"}` | Reserved |
 
 Phone → bridge: `{"type":"ping","ts"}` every 10 seconds, plus the plan
-messages in section 4 and the history messages in section 5. The phone reconnects if nothing arrives for 30
+messages in section 4, the history messages in section 5 and the
+subscription report in section 9. The phone reconnects if nothing arrives for 30
 seconds.
 
 The shapes of `home` and `live` are the `BridgeHome` and `BridgeLive` types
@@ -198,9 +199,9 @@ plan on the bridge and, through the `plan` broadcast, on every other phone.
 
 ### 5. Activity history (milestone 5)
 
-The bridge records room visits and keeps them for `keepDays` days (30 by
-default). A phone asks for them when the Activity tab shows a day; it
-doesn't keep them.
+The bridge records room visits and keeps them for `keepDays` days (from
+milestone 8, as long as its plan says: section 9). A phone asks for them
+when the Activity tab shows a day; it doesn't keep them.
 
 Phone → bridge:
 
@@ -213,7 +214,7 @@ Bridge → phone:
 
 | Message | When |
 | --- | --- |
-| `{"type":"history","requestId","ok":true,"keepDays","now","visits":[Visit…],"truncated"}` | The answer. `now` is the bridge's clock, for visits still going on. `truncated` is true when there were more than 3000 visits (or 600 KB) and the earliest were left out. |
+| `{"type":"history","requestId","ok":true,"keepDays","now","visits":[Visit…],"truncated","shownFrom"?}` | The answer. `now` is the bridge's clock, for visits still going on. `truncated` is true when there were more than 3000 visits (or 600 KB) and the earliest were left out. From milestone 8, `keepDays` is how many days phones may see (1 on Free or after a plan ended), and `shownFrom` the oldest moment they may see: the bridge cuts the request's `from` to it, and the Activity tab goes back to the day that holds it. |
 | `{"type":"history","requestId","ok":false,"message"}` | The bridge can't answer (it keeps no history) |
 | `{"type":"history_cleared","at"}` | To every phone after someone deleted the history, so screens showing it ask again |
 
@@ -354,6 +355,69 @@ Closing the socket takes the request off the setup page. A request through
 the relay is always refused, so someone with the relay's address can't put
 requests on your setup page.
 
+### 9. Plans (milestone 8)
+
+The household's plan belongs to the bridge. The bridge makes a random
+32-byte `accountSecret` (base64url, in `bridge.json`; bridges with remote
+access from milestones 6–7 reuse their relay token), and its account ID is
+
+```
+"hr_" + base64url(SHA-256("homeradar/account|" + accountSecret))[0..22]
+```
+
+which RevenueCat files purchases under (the App User ID). From milestone 8
+the relay token *is* the account secret, so the relay can work out the same
+ID and a bridge can't claim another's.
+
+Bridge → phone, in `hello` and on its own whenever it changes:
+
+```
+{"type":"subscription","subscription":{
+  "accountId":"hr_…", "status":"free|active|ended", "tier":"free|plus|pro",
+  "plan":"plus|pro"|null, "expiresAt":ms|null, "renews":bool,
+  "keepDays":n, "shownDays":n, "deleteAt":ms|null}}
+```
+
+`tier` is what applies now (free once a plan has ended); `plan` is the paid
+plan, active or recently ended. `keepDays` is what the bridge keeps,
+`shownDays` what phones see (1 unless a plan is active). `deleteAt` is when
+an ended plan's older history goes: `expiresAt` + 7 days, or + 30 days if it
+was due to renew and nobody has confirmed it. The rules are
+`subscriptionState` in `packages/core/src/subscription/index.ts`.
+
+Phone → bridge, after a purchase, a restore or a look-up:
+
+```
+{"type":"subscription_report","accountId":"hr_…","tier":"free|plus|pro","expiresAt":ms|null,"renews":bool}
+```
+
+The bridge ignores it from wall screens and for another account ID. A report
+of `free` while the bridge has a plan counts as the plan ending now (so the
+7 days still apply).
+
+**The shared relay** (a relay with `REVENUECAT_SECRET_KEY`) checks before it
+lets a bridge in:
+
+- It works out the account ID from the token, and asks RevenueCat
+  `GET /v1/subscribers/{accountId}` (entitlements `plus` and `pro`; Pro wins,
+  an entitlement past its date counts for one more day). It keeps the answer
+  in the relay id's storage: an active plan is asked about again after 6
+  hours or when its period ends, a missing one after 60 s. If RevenueCat
+  can't be reached, an answer up to 3 days old still counts.
+- No active plan: `402` (with a message). Couldn't check at all: `503`. The
+  bridge shows **waiting for a plan**, tries again every hour, and at once
+  when a phone reports a plan.
+- Let in: the relay sends the bridge `{"t":"plan","d":{"tier","expiresAt","renews"}}`
+  (an envelope like those in section 6, outside any phone's frames), and
+  again after each re-check. The bridge takes it like a phone's report.
+- If a re-check finds the plan over, it closes the phones with **4402** and
+  then the bridge with **4402**. Phones that connect while the bridge is
+  away because of its plan also get 4402, and the app says remote access
+  needs Plus or Pro.
+
+A relay without the key admits every bridge with the right token, as in
+milestone 6, and never sends `plan`.
+
 ## Versioning
 
 `protocol` in the challenge must equal the app's. If not, the app shows
@@ -372,4 +436,8 @@ phone keeps whatever it had saved), and older phones' links simply have no
 relay. Milestone 7 added the pairing messages, again without a new version:
 an older bridge hangs up on `pair_hello` after its challenge (the app then
 says to update it or use the QR code) and doesn't advertise `pair=approve`,
-so the app offers the QR code instead.
+so the app offers the QR code instead. Milestone 8 added `subscription` (in
+`hello` and as a message), `subscription_report`, `shownFrom`, the relay's
+`plan` envelope and close code 4402, again without a new version: older
+phones ignore them, a phone without `subscription` from the bridge says it
+needs updating for plans, and an older bridge ignores the report.

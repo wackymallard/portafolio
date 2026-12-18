@@ -35,7 +35,7 @@ network.
 | M4: naming rule | Strict (your answer): a body gets a person's name only in the room their phone says. Anyone else is a "?" dot. Leaving your phone in another room makes you "phone only" there and your body "?". |
 | M4: pets | A medium or large dog (your answer), which an LD2450 sees. Unknown dots are called "Person or pet", and the People tab has **Show as "Person or pet"** / **Hide** (stored on the phone). |
 | M4: sitting still | The dot stays where the radar last saw you, marked "Last seen by radar · Still for 12 min", while your phone says that room (your answer). |
-| M5: how long history is kept | 30 days (your answer), changeable with `HISTORY_DAYS` or the add-on's `history_days` (1–365). |
+| M5: how long history is kept | 30 days (your answer), changeable with `HISTORY_DAYS` or the add-on's `history_days` (1–365). From M8 the plan decides (24 hours, 30 or 90 days) and those settings are only a cap. |
 | M5: what is recorded | Room visits only (your answer): who, which room, from when to when. No positions, no paths. Stays under 30 s are walking through and aren't recorded. |
 | M5: who is recorded | Household members only (your answer): people with a phone on the bridge. "Person or pet" dots aren't recorded. |
 | M5: going up or down a floor | The map stays on the floor you picked, and the floor tabs show how many people are on each (your answer). |
@@ -47,14 +47,19 @@ network.
 | M6: dashboard screens | iPad on the wall, Android or Fire tablet, a computer at home, a computer away (your answers). The bridge serves the dashboard at home (`:8099/app/dashboard`), the relay serves it anywhere (`https://…/app/dashboard`). |
 | M6: screens are read-only | A screen is paired from **Wall screens → Pair a screen**, gets a key of its own like a phone, and can't change the plan, upload pictures or delete history. The phone app refuses a screen's code. |
 | M6: keeping a screen on | Over https (the relay's address) the dashboard asks the browser to keep the screen on (Wake Lock). Over the bridge's http address browsers don't allow that, so the tablet's own setting does it. From 11 PM to 6 AM the screen dims; a tap brightens it for 2 minutes. |
-| M6: subscriptions | Remote access isn't gated: it runs on your own Cloudflare account. The draft tiers below put it in Plus; that only makes sense if a relay run for everyone is added later. |
+| M6: subscriptions | Remote access wasn't gated in M6: it ran on your own Cloudflare account. M8 added the shared relay, which is gated; your own relay still isn't. |
 | M7: builds | Expo's build servers (EAS, your answer), for the App Store and Google Play (your answers). Store settings that the build servers need are in `apps/mobile/release.json` (committed, nothing secret), since they don't get `.env`. The bundle ID is picked later (your answer); only store builds refuse the placeholder. |
 | M7: Apple account | You're enrolling in the Apple Developer Program. Until then: Android development builds and the iOS Simulator build. |
 | M7: icon | Design A, the house with radar rings (your pick of three). Drawn from SVG by a script, so it can be redrawn. App Store icons have no transparency. |
 | M7: pairing | Approve on the setup page (your answer): numeric comparison like Bluetooth, with a commitment so a device in the middle can't force matching codes. The QR code and typing the address still work. Requests through the relay are refused. |
 | M7: discovery | An Expo module inside the app (`apps/mobile/modules/bridge-discovery`): NWBrowser on iOS, NsdManager on Android. Expo Go and the web build don't have it and pair by address. |
 | M7: privacy | Still "Data Not Collected" (Apple) and "No data collected" (Google): exact answers in `PRIVACY.md`, policy in `PRIVACY-POLICY.md`. Export compliance is left for you to answer at upload. |
-| M8 (answered, next) | Plus (30 days of history + remote access) and Pro (90 days + remote access) through RevenueCat; free keeps 24 hours. One relay run by you for everyone, which checks a bridge's subscription with RevenueCat and still can't read messages. A plan covers everyone on that bridge; no device caps; after a plan ends the bridge waits 7 days before trimming to 24 hours. Prices, periods and trials are set in the store consoles. |
+| M8: tiers | Free: live map, 24 hours of history. Plus: 30 days + remote access. Pro: 90 days + remote access (your answers). No device caps. Prices, periods and trials are set in the store consoles. |
+| M8: who's paid | Everyone on the bridge (your answer). The bridge makes a random account secret; its hash (`hr_…`) is the RevenueCat App User ID. No sign-up. |
+| M8: who checks | The phone that buys tells the bridge (encrypted); phones keep it current while connected. The shared relay asks RevenueCat's REST API with your secret key (a Cloudflare secret) and refuses unpaid bridges (HTTP 402, close code 4402). The relay works the account ID out from the bridge's token, so it can't be spoofed. |
+| M8: relay | One shared relay run by you for everyone (your answer), the same code as M6 with `REVENUECAT_SECRET_KEY` set. A relay without the key checks nothing (your own, or for development). |
+| M8: when a plan ends | Phones see 24 hours at once; the bridge keeps the rest 7 days (your answer), or up to 30 days if a renewal was due and hasn't been confirmed, then trims to 24 hours. A plan that disappears (refund, moved to another bridge) gets the same 7 days. |
+| M8: privacy | Purchase history and a user ID (the account ID), linked, not tracking, app functionality, on both stores. Exact answers in `PRIVACY.md`. RevenueCat's SDK is set to send no device identifiers, no diagnostics, no ad events, and is only set up when Plans is opened or the bridge has a plan. |
 
 ## Repository layout
 
@@ -270,29 +275,36 @@ interface HomeConnection {
   `NSCameraUsageDescription`; microphone removed; Android
   `usesCleartextTraffic` for the local `ws://` connection.
 
-## Subscriptions (later)
+## Subscriptions (milestone 8)
 
-`packages/core/src/entitlements` maps tiers to features, and the UI only ever
-asks `can(feature)`. Milestone 1 ships the layer with a "free" stub source.
-RevenueCat (`react-native-purchases`) replaces the stub later. Draft tiers
-(your call):
+`packages/core/src/subscription` holds the tiers and the rules, shared by the
+app, the bridge and the relay:
 
-| Feature | Free | Plus | Family |
+| Feature | Free | Plus | Pro |
 | --- | --- | --- | --- |
 | Live map, all floors | yes | yes | yes |
 | Activity history | 24 h | 30 days | 90 days |
-| Remote access through the relay | no | yes | yes |
-| Paired devices | 2 | 5 | 10 |
+| Remote access through the shared relay | no | yes | yes |
+| Paired devices | no limit | no limit | no limit |
+
+The bridge stores `{tier, expiresAt, renews, checkedAt}` and works out
+`subscriptionState` from it and the time: active, ended (between the end and
+the deletion date) or free; how many days it keeps; how many phones see.
+Phones get it in `hello` and a `subscription` message, and send
+`subscription_report` after a purchase. RevenueCat entitlements `plus` and
+`pro` become a report with `reportFromEntitlements` (Pro beats Plus, active
+beats ended). The draft's "Family" tier is Pro, and its device caps were
+dropped.
 
 ## Privacy
 
 `docs/PRIVACY.md` lists every piece of data, where it lives, and whether it
 leaves the house. By default nothing leaves the local network. Apple's label
 counts data the developer or third parties can access; data that only travels
-between your phone and your own bridge is not "collected". The milestone 6
-relay doesn't change that: it runs on your own Cloudflare account and only
-forwards encrypted frames (the reasoning is in `PRIVACY.md`). RevenueCat
-(purchase history, an app user id) or a relay run for everyone would.
+between your phone and your own bridge is not "collected", and neither are
+the encrypted frames the relay forwards (the reasoning is in `PRIVACY.md`).
+From milestone 8, RevenueCat's purchase history and the account ID are, and
+the label says so.
 
 ## Milestones
 
@@ -480,6 +492,27 @@ forwards encrypted frames (the reasoning is in `PRIVACY.md`). RevenueCat
 - Privacy: store answers and a privacy policy. Bridge 0.7.0.
 - Not done: any native build (needs EAS and your accounts), Bonjour on a
   real network, the store consoles.
+
+### 8. Subscriptions (done)
+
+- Core: `subscription/` (tiers, account ID, plan state, RevenueCat parsing),
+  protocol messages `subscription` and `subscription_report`, `shownFrom`
+  on history answers, close code 4402.
+- Bridge 0.8.0: account secret and plan in `bridge.json`, `Subscriptions`
+  (timers for the end of a plan and the deletion date), history kept and
+  shown by plan, the setup page's **Plan** card, `relay_url` / `RELAY_URL`,
+  waiting for a plan on the shared relay.
+- Relay: plan checks with RevenueCat when a bridge connects and every 6
+  hours (Durable Object alarm), stored answer reused if RevenueCat is down
+  (up to 3 days), 402 / 4402 for unpaid bridges. The Node twin does the
+  same with a timer, for tests.
+- App: `react-native-purchases`, the Plans screen, a watcher that keeps the
+  bridge's plan current, the plan on the start screen, the Activity tab
+  following the plan.
+- Privacy: store answers for purchases and the user ID, the privacy
+  manifest, the policy's Plans section.
+- Not done: anything with real stores, RevenueCat, a deployed shared relay or
+  a native build.
 
 ## What I'll ask before each later milestone
 

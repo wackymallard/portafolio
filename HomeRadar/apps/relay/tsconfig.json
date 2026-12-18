@@ -12,5 +12,5 @@
     "isolatedModules": true,
     "noEmit": true
   },
-  "include": ["src/room.ts", "src/worker.ts"]
+  "include": ["src/room.ts", "src/plans.ts", "src/worker.ts"]
 }

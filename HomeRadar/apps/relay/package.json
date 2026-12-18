@@ -1,18 +1,22 @@
 {
   "name": "@homeradar/relay",
-  "version": "0.6.0",
+  "version": "0.8.0",
   "private": true,
-  "description": "HomeRadar relay: passes encrypted messages between your bridge and your phones away from home. Runs on your own free Cloudflare account.",
+  "description": "HomeRadar relay: passes encrypted messages between a bridge and its phones away from home, and (as the shared relay) checks each bridge's plan with RevenueCat. Runs on Cloudflare's free plan.",
   "type": "module",
   "exports": {
     "./room": "./src/room.ts",
-    "./node": "./src/node.ts"
+    "./node": "./src/node.ts",
+    "./testing": "./src/testing/fakeRevenueCat.ts"
   },
   "scripts": {
     "dev": "node scripts/copy-dashboard.mjs && wrangler dev --port 8787 --ip 127.0.0.1",
     "deploy": "node scripts/copy-dashboard.mjs && wrangler deploy",
     "test": "vitest run",
     "typecheck": "tsc --noEmit -p tsconfig.json && tsc --noEmit -p tsconfig.node.json"
+  },
+  "dependencies": {
+    "@homeradar/core": "workspace:*"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261216.1",

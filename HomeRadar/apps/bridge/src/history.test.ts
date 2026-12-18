@@ -112,6 +112,34 @@ describe("HistoryStore", () => {
     expect(await readdir(join(dir, "history"))).toEqual(["2026-03-13.jsonl"]);
   });
 
+  it("trims to the last 24 hours when the plan says so, on disk too", async () => {
+    // 20:00 one day, then 09:00 the next: the evening visit is within 24 hours, the morning one isn't.
+    clock = Date.UTC(2026, 2, 7, 8, 0);
+    let store = await open();
+    stay(store, { juan: kitchen }, 60);
+    stay(store, { juan: null }, 180);
+    clock = Date.UTC(2026, 2, 7, 20, 0);
+    stay(store, { juan: loft }, 60);
+    stay(store, { juan: null }, 180);
+    clock = Date.UTC(2026, 2, 8, 9, 0);
+    stay(store, { juan: living }, 60);
+    stay(store, { juan: null }, 180);
+    expect(store.count).toBe(3);
+    await store.setKeepDays(1);
+    expect(store.keepDays).toBe(1);
+    expect(store.query(0, clock).visits.map((v) => v.name)).toEqual(["Loft", "Living room"]);
+    await store.close();
+    const yesterday = await readFile(join(dir, "history", "2026-03-07.jsonl"), "utf8");
+    expect(yesterday).toContain("Loft");
+    expect(yesterday).not.toContain("Kitchen");
+    store = await open(1);
+    expect(store.count).toBe(2);
+    // More days again (a plan bought): nothing comes back, nothing else goes.
+    await store.setKeepDays(30);
+    expect(store.count).toBe(2);
+    await store.close();
+  });
+
   it("forgets one person, or everyone", async () => {
     let store = await open();
     stay(store, { juan: kitchen, ana: living }, 60);

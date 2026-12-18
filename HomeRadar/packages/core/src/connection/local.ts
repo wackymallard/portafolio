@@ -12,6 +12,7 @@ import {
   type AuthMessage,
   type BridgeFeature,
   type PhoneMessage,
+  type SubscriptionReport,
 } from "../protocol/index";
 import type { RandomBytes } from "../secure/encoding";
 import {
@@ -24,6 +25,7 @@ import {
   type HandshakeContext,
 } from "../secure/handshake";
 import { decodeDeviceKey, relayHost, relaySocketUrl, type BridgeCredentials, type RelayInfo } from "../secure/pairing";
+import type { SubscriptionInfo } from "../subscription/index";
 import { BaseConnection, systemScheduler, type HistoryAnswer, type Scheduler } from "./base";
 
 /**
@@ -57,6 +59,8 @@ export type BridgeRoute = "local" | "relay";
 
 /** The relay closes a phone's socket with this code when the bridge isn't connected to it. */
 export const RELAY_BRIDGE_OFFLINE = 4004;
+/** The shared relay closes it with this when the bridge's plan doesn't include remote access (milestone 8). */
+export const RELAY_PLAN_REQUIRED = 4402;
 
 /** Everything the app shows about the bridge besides the map. */
 export interface BridgeState {
@@ -67,6 +71,8 @@ export interface BridgeState {
   bridgeVersion: string | null;
   /** What the bridge can do beyond the basics (from hello); null until it says. */
   features: BridgeFeature[] | null;
+  /** The bridge's plan (milestone 8, from hello); null until it says, or from an older bridge. */
+  subscription: SubscriptionInfo | null;
   home: BridgeHome | null;
   live: BridgeLive | null;
   /** Per person: their Bermuda state and the room it matched, if any. */
@@ -147,6 +153,8 @@ export class LocalBridgeConnection extends BaseConnection {
   private lastGoodUrl: string | null = null;
   /** The relay said the bridge isn't connected to it, this round. */
   private relaySaidOffline = false;
+  /** The relay said the bridge's plan doesn't include remote access, this round. */
+  private relaySaidPlan = false;
   private probeTimer: unknown = null;
   private probeSocket: WebSocketLike | null = null;
   private probeIndex = 0;
@@ -173,6 +181,7 @@ export class LocalBridgeConnection extends BaseConnection {
       route: null,
       bridgeVersion: null,
       features: null,
+      subscription: null,
       home: null,
       live: null,
       placements: new Map(),
@@ -255,6 +264,12 @@ export class LocalBridgeConnection extends BaseConnection {
     for (const done of [...this.helloWaiters]) done(arrived);
   }
 
+  /** Tells the bridge what the app store says about its account (milestone 8). False if it couldn't be sent. */
+  reportSubscription(report: Omit<SubscriptionReport, "type">): boolean {
+    if (!this.state.subscription) return false;
+    return this.send({ type: "subscription_report", ...report });
+  }
+
   /** Asks the bridge to delete all history. */
   clearHistory(): boolean {
     if (!this.state.features?.includes("history")) return false;
@@ -273,7 +288,14 @@ export class LocalBridgeConnection extends BaseConnection {
     this.settle(
       result.requestId,
       result.ok
-        ? { ok: true, visits: result.visits, keepDays: result.keepDays, now: result.now, truncated: result.truncated }
+        ? {
+            ok: true,
+            visits: result.visits,
+            keepDays: result.keepDays,
+            now: result.now,
+            truncated: result.truncated,
+            ...(result.shownFrom !== undefined ? { shownFrom: result.shownFrom } : {}),
+          }
         : { ok: false, reason: "failed", message: result.message },
     );
   }
@@ -302,10 +324,16 @@ export class LocalBridgeConnection extends BaseConnection {
     const last = routes.find((r) => r.url === this.lastGoodUrl);
     this.routeQueue = last ? [last, ...routes.filter((r) => r !== last)] : routes;
     this.relaySaidOffline = false;
+    this.relaySaidPlan = false;
     this.tryNextRoute();
   }
 
   private unreachableMessage(): string {
+    if (this.relaySaidPlan) {
+      return this.options.allowLan === false
+        ? "Away from home, HomeRadar needs a Plus or Pro plan for this bridge. A phone paired with it can buy one: Plans, on the start screen."
+        : "Can't reach the bridge at home, and away from home HomeRadar needs a Plus or Pro plan (Plans, on the start screen).";
+    }
     if (this.options.allowLan === false) {
       return this.relaySaidOffline
         ? "Your bridge isn't connected to the relay right now. Is it running, with remote access on?"
@@ -346,7 +374,9 @@ export class LocalBridgeConnection extends BaseConnection {
       if (socket === this.socket) this.handleRaw(event.data);
     };
     socket.onclose = (event) => {
-      if (route.kind === "relay" && (event as { code?: unknown } | null)?.code === RELAY_BRIDGE_OFFLINE) this.relaySaidOffline = true;
+      const code = (event as { code?: unknown } | null)?.code;
+      if (route.kind === "relay" && code === RELAY_BRIDGE_OFFLINE) this.relaySaidOffline = true;
+      if (route.kind === "relay" && code === RELAY_PLAN_REQUIRED) this.relaySaidPlan = true;
       this.socketEnded(socket);
     };
     socket.onerror = () => this.socketEnded(socket);
@@ -564,7 +594,13 @@ export class LocalBridgeConnection extends BaseConnection {
     }
     switch (msg.type) {
       case "hello":
-        this.state = { ...this.state, bridgeName: msg.bridgeName, bridgeVersion: msg.version, features: msg.features ?? [] };
+        this.state = {
+          ...this.state,
+          bridgeName: msg.bridgeName,
+          bridgeVersion: msg.version,
+          features: msg.features ?? [],
+          subscription: msg.subscription ?? null,
+        };
         if (msg.relay !== undefined) this.updateRelay(msg.relay);
         this.emit({ type: "bridge", bridge: this.state });
         this.helloSettled(true);
@@ -574,6 +610,10 @@ export class LocalBridgeConnection extends BaseConnection {
         break;
       case "history_cleared":
         this.emit({ type: "history_cleared" });
+        break;
+      case "subscription":
+        this.state = { ...this.state, subscription: msg.subscription };
+        this.emit({ type: "bridge", bridge: this.state });
         break;
       case "home":
         this.state = { ...this.state, home: msg.home };

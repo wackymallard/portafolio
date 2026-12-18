@@ -19,7 +19,14 @@ const release = JSON.parse(readFileSync(path.resolve(__dirname, "release.json"),
   bundleId: string;
   easProjectId: string;
   expoOwner: string;
+  /** RevenueCat's public SDK keys (milestone 8). Empty: the app can't sell plans (the Plans screen says so). */
+  revenueCat?: { appleApiKey?: string; googleApiKey?: string };
+  privacyPolicyUrl?: string;
+  termsUrl?: string;
 };
+if (/^sk_/.test(release.revenueCat?.appleApiKey ?? "") || /^sk_/.test(release.revenueCat?.googleApiKey ?? "")) {
+  throw new Error("apps/mobile/release.json has a RevenueCat secret key (sk_...). Put the public SDK keys there (appl_... and goog_...), and the secret one only in Cloudflare.");
+}
 const PLACEHOLDER_ID = "com.example.homeradar";
 const bundleId = release.bundleId || PLACEHOLDER_ID;
 // Test builds (an Android APK, the iOS Simulator) can use the placeholder; a
@@ -58,6 +65,9 @@ const config: ExpoConfig = {
   ...(release.expoOwner ? { owner: release.expoOwner } : {}),
   extra: {
     ...(release.easProjectId ? { eas: { projectId: release.easProjectId } } : {}),
+    revenueCat: { appleApiKey: release.revenueCat?.appleApiKey ?? "", googleApiKey: release.revenueCat?.googleApiKey ?? "" },
+    privacyPolicyUrl: release.privacyPolicyUrl ?? "",
+    termsUrl: release.termsUrl ?? "",
   },
   ios: {
     bundleIdentifier: bundleId,
@@ -78,7 +88,22 @@ const config: ExpoConfig = {
     privacyManifests: {
       NSPrivacyTracking: false,
       NSPrivacyTrackingDomains: [],
-      NSPrivacyCollectedDataTypes: [],
+      // Plans (milestone 8): purchases are kept by RevenueCat under the bridge's
+      // account ID. Matches the label in docs/PRIVACY.md.
+      NSPrivacyCollectedDataTypes: [
+        {
+          NSPrivacyCollectedDataType: "NSPrivacyCollectedDataTypePurchaseHistory",
+          NSPrivacyCollectedDataTypeLinked: true,
+          NSPrivacyCollectedDataTypeTracking: false,
+          NSPrivacyCollectedDataTypePurposes: ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
+        },
+        {
+          NSPrivacyCollectedDataType: "NSPrivacyCollectedDataTypeUserID",
+          NSPrivacyCollectedDataTypeLinked: true,
+          NSPrivacyCollectedDataTypeTracking: false,
+          NSPrivacyCollectedDataTypePurposes: ["NSPrivacyCollectedDataTypePurposeAppFunctionality"],
+        },
+      ],
     },
   },
   android: {

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { DemoConnection, type ConnectionEvent, type Scheduler } from "../connection";
 import { sampleHouse } from "../fixtures/sampleHouse";
 import { parseFromBridge, parseFromPhone, PROTOCOL_VERSION, toBridgeMessage, toPhoneMessage } from "../protocol";
-import { can, limit, staticEntitlements } from "../entitlements";
 
 function fakeScheduler() {
   let now = 50_000;
@@ -117,11 +116,3 @@ describe("protocol", () => {
   });
 });
 
-describe("entitlements", () => {
-  it("gates features by tier", async () => {
-    expect(can("free", "remoteAccess")).toBe(false);
-    expect(can("plus", "remoteAccess")).toBe(true);
-    expect(limit("family", "historyDays")).toBe(90);
-    expect(await staticEntitlements().getTier()).toBe("free");
-  });
-});

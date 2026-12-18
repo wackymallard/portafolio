@@ -16,6 +16,7 @@ import {
   parseFromPhone,
   randomToken,
   sealPairing,
+  shownFrom,
   toPhoneMessage,
   verifyProof,
   type AuthFailReason,
@@ -34,12 +35,15 @@ import {
   type PlanPhoneMessage,
   type RelayInfo,
   type SharedPlan,
+  type SubscriptionInfo,
+  type SubscriptionReport,
 } from "@homeradar/core";
 import type { PairingDesk } from "./approvals";
 import type { HistoryStore } from "./history";
 import type { HomeModel } from "./home";
 import type { PlanStore } from "./plans";
 import type { BridgeStore } from "./store";
+import type { Subscriptions } from "./subscription";
 
 const random = (n: number) => new Uint8Array(randomBytes(n));
 
@@ -111,6 +115,8 @@ export interface ClientHubOptions {
   maxConnections?: number;
   /** Remote access, as phones should use it: told to each phone in hello. */
   relay?: () => RelayInfo | null;
+  /** The household's plan (milestone 8): told to phones in hello; phones report purchases to it. */
+  subscriptions?: Subscriptions;
   /** Pairing by approval on the setup page. Without it, pair requests are turned away. */
   pairing?: {
     desk: PairingDesk;
@@ -247,7 +253,10 @@ export class ClientHub {
       this.sendSealed(session, { type: "pong", ts: phoneMessage.ts });
       return;
     }
-    if (session.role === "screen" && (phoneMessage.type === "plan_put" || phoneMessage.type === "image_put" || phoneMessage.type === "history_clear")) {
+    if (
+      session.role === "screen" &&
+      (phoneMessage.type === "plan_put" || phoneMessage.type === "image_put" || phoneMessage.type === "history_clear" || phoneMessage.type === "subscription_report")
+    ) {
       // Wall screens only look: changing the plan or deleting history needs a phone.
       if (phoneMessage.type === "plan_put") {
         this.sendSealed(session, { type: "plan_result", requestId: phoneMessage.requestId, ok: false, code: "invalid", message: "A wall screen can't change the plan." });
@@ -258,6 +267,10 @@ export class ClientHub {
     }
     if (phoneMessage.type === "history_get" || phoneMessage.type === "history_clear") {
       await this.onHistoryMessage(session, phoneMessage);
+      return;
+    }
+    if (phoneMessage.type === "subscription_report") {
+      await this.onSubscriptionReport(phoneMessage);
       return;
     }
     await this.onPlanMessage(session, phoneMessage);
@@ -340,8 +353,22 @@ export class ClientHub {
         this.sendSealed(session, { type: "history", requestId: message.requestId, ok: false, message: "This bridge keeps no history." });
         return;
       }
-      const { visits, truncated } = history.query(message.from, message.to);
-      this.sendSealed(session, { type: "history", requestId: message.requestId, ok: true, keepDays: history.keepDays, now: Date.now(), visits, truncated });
+      const now = Date.now();
+      // Phones see only what the plan shows (the last 24 hours on Free, or after a plan ended).
+      const state = this.options.subscriptions?.state();
+      const from = state ? Math.max(message.from, shownFrom(state, now)) : message.from;
+      const answer = from < message.to ? history.query(from, message.to) : { visits: [], truncated: false };
+      const visits = answer.visits.map((v) => (v.start < from ? { ...v, start: from } : v));
+      this.sendSealed(session, {
+        type: "history",
+        requestId: message.requestId,
+        ok: true,
+        keepDays: state?.shownDays ?? history.keepDays,
+        now,
+        visits,
+        truncated: answer.truncated,
+        ...(state ? { shownFrom: shownFrom(state, now) } : {}),
+      });
       return;
     }
     if (!history) return;
@@ -351,7 +378,21 @@ export class ClientHub {
     this.historyCleared();
   }
 
+  /** A phone says what the store has for this bridge's account. */
+  private async onSubscriptionReport(message: SubscriptionReport): Promise<void> {
+    const subscriptions = this.options.subscriptions;
+    // A report about another account (the phone was paired with another bridge) is no business of this one.
+    if (!subscriptions || message.accountId !== this.store.accountId) return;
+    await subscriptions.report({ tier: message.tier, expiresAt: message.expiresAt, renews: message.renews }, "phone");
+  }
+
+  /** The plan changed: tell everyone. */
+  subscriptionChanged(subscription: SubscriptionInfo): void {
+    this.broadcast({ type: "subscription", subscription });
+  }
+
   private hello(session: Session): BridgeMessage {
+    const subscription = this.options.subscriptions?.info();
     return {
       type: "hello",
       bridgeId: this.store.bridgeId,
@@ -361,6 +402,7 @@ export class ClientHub {
       features: this.history ? ["history"] : [],
       relay: this.options.relay?.() ?? null,
       role: session.role,
+      ...(subscription ? { subscription } : {}),
     };
   }
 

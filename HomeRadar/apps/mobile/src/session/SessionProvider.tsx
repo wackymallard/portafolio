@@ -7,6 +7,7 @@ import {
   EMPTY_SYNC_RECORD,
   LocalBridgeConnection,
   parsePairingLink,
+  parseSubscriptionInfo,
   PlanSync,
   sampleHouse,
   type BridgeCredentials,
@@ -20,8 +21,10 @@ import {
   type PairingInfo,
   type PlanSyncRecord,
   type PlanSyncStatus,
+  type PlanReport,
   type RelayInfo,
   type Snapshot,
+  type SubscriptionInfo,
   type UnitSystem,
 } from "@homeradar/core";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -65,6 +68,11 @@ export interface SessionValue {
    * time, so the plan can be edited away from home. Empty if never paired.
    */
   areas: HaArea[];
+  /**
+   * The bridge's plan (milestone 8): live from the bridge, or what it said
+   * last time. Null if never heard (not paired, or a bridge older than 0.8).
+   */
+  subscription: SubscriptionInfo | null;
   paused: boolean;
   /** Floors of your own house, saved on this phone. */
   homeFloors: Floor[];
@@ -107,6 +115,11 @@ export interface SessionValue {
    * is kept on the phone: each call asks again.
    */
   history(from: number, to: number): Promise<HistoryAnswer>;
+  /**
+   * Tells the bridge what the app store has for its account (milestone 8):
+   * after a purchase, a restore, or a look-up. False if it couldn't be sent.
+   */
+  reportSubscription(report: PlanReport): boolean;
   /** Deletes the activity history on the bridge (or in the demo). False if it couldn't be sent. */
   clearHistory(): boolean;
   /** Goes up whenever shown history may be out of date (deleted, or a new connection). */
@@ -150,6 +163,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<ConnectionStatus>("idle");
   const [bridge, setBridge] = useState<BridgeState | null>(null);
   const [savedAreas, setSavedAreas] = useState<HaArea[]>([]);
+  const [savedSubscription, setSavedSubscription] = useState<SubscriptionInfo | null>(null);
   const [paused, setPausedState] = useState(false);
   const [homeFloors, setHomeFloors] = useState<Floor[]>(defaultFloors);
   const [planLoaded, setPlanLoaded] = useState(false);
@@ -172,7 +186,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const modeRef = useRef(mode);
   modeRef.current = mode;
   /** Everything saved in plan.json, kept here so each save writes all of it. */
-  const storedRef = useRef<{ darkPlan: boolean; units?: UnitSystem; unknownDots?: UnknownDots; sync: PlanSyncRecord; areas?: HaArea[] }>({
+  const storedRef = useRef<{ darkPlan: boolean; units?: UnitSystem; unknownDots?: UnknownDots; sync: PlanSyncRecord; areas?: HaArea[]; subscription?: SubscriptionInfo }>({
     darkPlan: true,
     sync: EMPTY_SYNC_RECORD,
   });
@@ -191,6 +205,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       unknownDots: stored.unknownDots,
       sync: stored.sync,
       areas: stored.areas,
+      subscription: stored.subscription,
     };
     const next = saveChainRef.current.then(() => savePlan(plan));
     saveChainRef.current = next.catch((error: unknown) => console.warn("HomeRadar: couldn't save the plan", error));
@@ -209,6 +224,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         unknownDots: plan.unknownDots,
         sync: plan.sync ?? EMPTY_SYNC_RECORD,
         areas: plan.areas,
+        subscription: parseSubscriptionInfo(plan.subscription) ?? undefined,
       };
       // Pictures from before milestone 3 get their fingerprint, so they can be shared.
       const fingerprinted = await fingerprintImages(floors);
@@ -220,6 +236,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setUnitsSetting(plan.units);
       setUnknownDotsState(plan.unknownDots === "hide" ? "hide" : "show");
       setSavedAreas(plan.areas ?? []);
+      setSavedSubscription(storedRef.current.subscription ?? null);
       if (fingerprinted) await persist();
     })()
       .catch((error: unknown) => console.warn("HomeRadar: couldn't load the plan", error))
@@ -251,6 +268,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       if (before && JSON.stringify(before) === JSON.stringify(slim)) return;
       storedRef.current = { ...storedRef.current, areas: slim };
       setSavedAreas(slim);
+      void persist();
+    },
+    [persist],
+  );
+
+  /** Keeps the bridge's plan for when it can't be reached. */
+  const rememberSubscription = useCallback(
+    (info: SubscriptionInfo | null | undefined) => {
+      if (!info) return;
+      if (JSON.stringify(storedRef.current.subscription) === JSON.stringify(info)) return;
+      storedRef.current = { ...storedRef.current, subscription: info };
+      setSavedSubscription(info);
       void persist();
     },
     [persist],
@@ -294,6 +323,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
           case "bridge":
             setBridge(event.bridge);
             rememberAreas(event.bridge.home?.areas);
+            rememberSubscription(event.bridge.subscription);
             break;
           case "plan":
             sync?.handle(event.message);
@@ -322,7 +352,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       pendingRef.current = null;
       void connection.connect();
     },
-    [disconnect, rememberAreas, rememberRelay],
+    [disconnect, rememberAreas, rememberRelay, rememberSubscription],
   );
 
   useEffect(() => disconnect, [disconnect]);
@@ -492,12 +522,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         console.warn("HomeRadar: couldn't save the pairing", error);
         return { ok: false, error: "This phone couldn't save the pairing. Try again." };
       }
+      if (pairingRef.current?.bridgeId !== credentials.bridgeId && storedRef.current.subscription) {
+        // Another bridge: the plan we remembered was that one's.
+        storedRef.current = { ...storedRef.current, subscription: undefined };
+        setSavedSubscription(null);
+        void persist();
+      }
       setPairing(credentials);
       pairingRef.current = credentials;
       if (modeRef.current === "home") startHomeWith(credentials, homeFloorsRef.current);
       return { ok: true, bridgeName: credentials.bridgeName };
     },
-    [startHomeWith],
+    [persist, startHomeWith],
   );
 
   const pairBridge = useCallback(
@@ -542,8 +578,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     setPairing(null);
     pairingRef.current = null;
     // The area list came from that bridge's Home Assistant: don't keep it.
-    storedRef.current = { ...storedRef.current, areas: undefined };
+    storedRef.current = { ...storedRef.current, areas: undefined, subscription: undefined };
     setSavedAreas([]);
+    // So is its plan.
+    setSavedSubscription(null);
     void persist();
     if (modeRef.current === "home") startHomeWith(null, homeFloorsRef.current);
   }, [persist, startHomeWith]);
@@ -588,9 +626,18 @@ export function SessionProvider({ children }: { children: ReactNode }) {
 
   const clearHistory = useCallback(() => connectionRef.current?.clearHistory?.() ?? false, []);
 
+  const bridgeRef = useRef(bridge);
+  bridgeRef.current = bridge;
+  const reportSubscription = useCallback((report: PlanReport) => {
+    const accountId = bridgeRef.current?.subscription?.accountId;
+    if (!accountId) return false;
+    return connectionRef.current?.reportSubscription?.({ accountId, ...report }) ?? false;
+  }, []);
+
   const hasHomePlan = homeFloors.some((f) => Boolean(f.image) || f.drawn === true || f.rooms.length > 0);
 
   const areas = bridge?.home?.areas ?? savedAreas;
+  const subscription = (source === "bridge" ? bridge?.subscription : null) ?? (pairing ? savedSubscription : null);
 
   const value = useMemo<SessionValue>(
     () => ({
@@ -601,6 +648,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       status,
       bridge,
       areas,
+      subscription,
       paused,
       homeFloors,
       planLoaded,
@@ -628,6 +676,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       history,
       clearHistory,
       historyVersion,
+      reportSubscription,
     }),
     [
       mode,
@@ -637,6 +686,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       status,
       bridge,
       areas,
+      subscription,
       paused,
       homeFloors,
       planLoaded,
@@ -664,6 +714,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       history,
       clearHistory,
       historyVersion,
+      reportSubscription,
     ],
   );
 

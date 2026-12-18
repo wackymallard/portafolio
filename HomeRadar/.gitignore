@@ -26,3 +26,6 @@ dist-web/
 *.jks
 *.keystore
 *.mobileprovision
+
+# Wrangler dev secrets (RevenueCat secret key for the shared relay, milestone 8)
+.dev.vars

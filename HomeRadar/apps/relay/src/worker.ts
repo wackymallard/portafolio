@@ -14,21 +14,38 @@ import {
   sameHash,
   type RoomSockets,
 } from "./room";
+import {
+  PLAN_REQUIRED,
+  admitBridge,
+  nextCheckAt,
+  parseRoomPlan,
+  phoneCloseCode,
+  planMessage,
+  recheckPlan,
+  type PlanCheckOptions,
+  type PlanStorage,
+} from "./plans";
 
 /**
- * HomeRadar relay, deployed to your own free Cloudflare account.
+ * HomeRadar relay, on Cloudflare's free plan: the shared one that comes with
+ * Plus and Pro, or your own.
  *
- * - /bridge/<relay id>  your bridge's connection (WebSocket, with its token)
+ * - /bridge/<relay id>  a bridge's connection (WebSocket, with its token)
  * - /phone/<relay id>   phones and wall screens away from home (WebSocket)
  * - /app/...            the wall-screen dashboard (static files)
  *
- * Nothing is logged and nothing but the bridge token's hash is stored. See
- * docs/PRIVACY.md for what Cloudflare can see.
+ * Nothing is logged. Per room it stores the bridge token's hash and, when it
+ * checks plans (REVENUECAT_SECRET_KEY set), the account ID and RevenueCat's
+ * last answer: see plans.ts, and docs/PRIVACY.md for what Cloudflare can see.
  */
 
 interface Env {
   RELAY: DurableObjectNamespace<Relay>;
   ASSETS: Fetcher;
+  /** RevenueCat secret API key (`wrangler secret put REVENUECAT_SECRET_KEY`). Unset: no plan checks. */
+  REVENUECAT_SECRET_KEY?: string;
+  /** Only for trying things out against a fake RevenueCat. */
+  REVENUECAT_API_URL?: string;
 }
 
 interface Attachment {
@@ -56,6 +73,17 @@ export class Relay extends DurableObject<Env> {
 
   private attachment(ws: WebSocket): Attachment | null {
     return (ws.deserializeAttachment() as Attachment | null) ?? null;
+  }
+
+  private plans(): PlanCheckOptions {
+    return { secret: this.env.REVENUECAT_SECRET_KEY, apiUrl: this.env.REVENUECAT_API_URL ?? null };
+  }
+
+  private planStorage(): PlanStorage {
+    return {
+      get: async () => parseRoomPlan(await this.ctx.storage.get("plan")),
+      put: (plan) => this.ctx.storage.put("plan", plan),
+    };
   }
 
   private room(): RoomSockets<WebSocket> {
@@ -93,22 +121,50 @@ export class Relay extends DurableObject<Env> {
     const hash = await hashToken(token);
     const stored = await this.ctx.storage.get<string>("bridgeTokenHash");
     // The first bridge to use a relay ID claims it.
+    if (stored !== undefined && !sameHash(stored, hash)) return new Response("This relay ID belongs to another bridge", { status: 403 });
+    // The shared relay lets in bridges whose plan includes remote access (milestone 8).
+    const admission = await admitBridge(this.plans(), this.planStorage(), token);
+    if (!admission.ok) return new Response(admission.message, { status: admission.status });
     if (stored === undefined) await this.ctx.storage.put("bridgeTokenHash", hash);
-    else if (!sameHash(stored, hash)) return new Response("This relay ID belongs to another bridge", { status: 403 });
     bridgeJoining(this.room());
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     this.ctx.acceptWebSocket(server, ["bridge"]);
     server.serializeAttachment({ role: "bridge" } satisfies Attachment);
+    if (admission.plan) {
+      server.send(planMessage(admission.plan));
+      await this.ctx.storage.setAlarm(nextCheckAt(admission.plan));
+    }
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  private acceptPhone(): Response {
+  /** Time to look at the plan again (only set while a bridge is connected). */
+  override async alarm(): Promise<void> {
+    const room = this.room();
+    const bridge = room.bridge();
+    if (!bridge) return;
+    const result = await recheckPlan(this.plans(), this.planStorage());
+    if (!result) {
+      // RevenueCat didn't answer: try again in an hour.
+      await this.ctx.storage.setAlarm(Date.now() + 60 * 60_000);
+      return;
+    }
+    room.send(bridge, planMessage(result.plan));
+    if (result.active) {
+      await this.ctx.storage.setAlarm(nextCheckAt(result.plan));
+      return;
+    }
+    for (const phone of room.phones()) room.close(phone, PLAN_REQUIRED, "Plan required");
+    room.close(bridge, PLAN_REQUIRED, "Plan required");
+  }
+
+  private async acceptPhone(): Promise<Response> {
     const [client, server] = Object.values(new WebSocketPair()) as [WebSocket, WebSocket];
     const room = this.room();
     if (!room.bridge()) {
-      // Accept just to say why: the app tells the person the bridge isn't connected.
+      // Accept just to say why: the app tells the person the bridge isn't connected (or needs a plan).
+      const code = await phoneCloseCode(this.plans(), this.planStorage(), BRIDGE_OFFLINE);
       server.accept();
-      server.close(BRIDGE_OFFLINE, "Bridge offline");
+      server.close(code, code === PLAN_REQUIRED ? "Plan required" : "Bridge offline");
       return new Response(null, { status: 101, webSocket: client });
     }
     const connId = newConnId();

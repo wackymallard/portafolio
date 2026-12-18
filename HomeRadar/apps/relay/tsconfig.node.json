@@ -11,5 +11,5 @@
     "isolatedModules": true,
     "noEmit": true
   },
-  "include": ["src/room.ts", "src/node.ts", "src/__tests__/**/*.ts", "scripts/**/*.mjs"]
+  "include": ["src/room.ts", "src/plans.ts", "src/node.ts", "src/testing/**/*.ts", "src/__tests__/**/*.ts", "scripts/**/*.mjs"]
 }

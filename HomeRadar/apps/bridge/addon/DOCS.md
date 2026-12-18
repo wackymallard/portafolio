@@ -38,11 +38,16 @@ alone, the add-on works without it.
 
 ### Remote access (optional, off by default)
 
-1. On your computer, deploy the relay to your free Cloudflare account (see the
-   HomeRadar README: `pnpm relay:deploy`). It prints an address like
-   `https://homeradar-relay.<your-name>.workers.dev`.
-2. In the setup page under **Remote access**, paste that address and tap
-   **Turn on**. It should say **On: connected to …**.
+Remote access comes with the Plus and Pro plans, through the shared
+HomeRadar relay. You can also run your own relay on a free Cloudflare
+account (see the HomeRadar README: `pnpm relay:deploy`), which needs no plan.
+
+1. In the setup page under **Remote access**, the shared relay's address is
+   filled in (if the add-on has a `relay_url`); otherwise paste your own
+   relay's address, like `https://homeradar-relay.<your-name>.workers.dev`.
+2. Tap **Turn on**. It should say **On: connected to …**. On the shared
+   relay without a plan it says **On, but waiting for a plan**, and connects
+   as soon as a phone buys or restores Plus or Pro.
 3. Open HomeRadar on each phone once at home, so it learns the relay. Away
    from home it then shows **Live · remote**.
 
@@ -55,9 +60,19 @@ router. **Turn off** disconnects it at once.
 | --- | --- | --- |
 | `name` | `HomeRadar Bridge` | The name shown in the app. |
 | `public_host` | (detected) | Address to put in pairing codes if the detected one is wrong, e.g. `192.168.1.10`. |
-| `history_days` | `30` | How many days of activity history to keep (1–365). Older days are deleted every hour. |
+| `history_days` | (empty) | A limit on how many days of activity history to keep (1–365), whatever the plan. Empty: the plan decides (24 hours on Free, 30 days on Plus, 90 on Pro). If you set it before version 0.8.0, clear it so Pro can keep 90 days. |
+| `relay_url` | (empty) | The relay offered on the setup page when turning on remote access (an `https://` address). |
 
 Phones connect to port **8099** on your Home Assistant machine.
+
+## Plans
+
+The **Plan** card on the setup page shows Free, Plus or Pro, when it renews
+or ends, and the bridge's account ID: a random ID (no name or email) that
+purchases are filed under. Plans are bought in the HomeRadar app (**Plans** on
+its start screen); whoever buys, everyone paired with this bridge gets it.
+When a plan ends, phones see the last 24 hours, and older history is kept 7
+more days before it's deleted.
 
 ## Security
 
@@ -75,14 +90,17 @@ Phones connect to port **8099** on your Home Assistant machine.
 ## Privacy
 
 The bridge talks only to Home Assistant and to apps on your local network.
-With remote access turned on, it also keeps one connection to your own relay
-on Cloudflare, carrying only encrypted messages for phones and screens away
-from home. It makes no other network calls. Live positions are worked out in memory and
+With remote access turned on, it also keeps one connection to the relay on
+Cloudflare (the shared one, or your own), carrying only encrypted messages
+for phones and screens away from home. The shared relay also checks the
+bridge's plan with RevenueCat, using the account ID it works out from the
+bridge's token. The bridge itself makes no other network calls. Live positions are worked out in memory and
 not written to disk.
 
 The activity history records room visits of the people you added (not
 visitors or pets): the room, and when they went in and out. Stays under 30
 seconds aren't recorded, and positions within a room never are. It is kept
-in `/data/history`, one file per day, for `history_days` days. Delete all of
+in `/data/history`, one file per day, for as long as the plan says (or
+`history_days`, if shorter). Delete all of
 it under **Activity history** on the setup page (or from the app's Activity
 tab); removing a person deletes theirs.

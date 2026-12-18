@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import { relayHost, type RelayInfo } from "@homeradar/core";
+import { parsePlanReport, relayHost, type PlanReport, type RelayInfo } from "@homeradar/core";
 import WebSocket from "ws";
 import { RELAY_REMOTE, type ClientHub, type ClientSocket } from "./clients";
 import type { BridgeStore } from "./store";
@@ -10,12 +10,22 @@ import type { BridgeStore } from "./store";
  * to the relay from away arrives as a virtual socket handled exactly like a
  * phone on the home network: same handshake, same encryption. The relay only
  * ever sees the envelopes, never what's inside.
+ *
+ * Milestone 8: a relay that checks plans (the shared one) refuses a bridge
+ * without Plus or Pro (HTTP 402, or close code 4402 when a plan ends while
+ * connected), and tells a connected bridge what RevenueCat says about its
+ * plan: {"t":"plan","d":{"tier":"plus","expiresAt":…,"renews":true}}.
  */
+
+/** The relay closes the bridge's connection with this when its plan has ended. */
+export const PLAN_REQUIRED = 4402;
 
 export type RelayStatus =
   | { state: "off" }
   | { state: "connecting"; error: string | null }
-  | { state: "connected"; since: number };
+  | { state: "connected"; since: number }
+  /** The relay wants Plus or Pro; tried again now and then, and as soon as a phone reports a plan. */
+  | { state: "needs_plan"; error: string };
 
 /** One phone's connection, carried inside the relay connection. */
 class RelayedSocket extends EventEmitter implements ClientSocket {
@@ -71,7 +81,11 @@ export interface RelayClientOptions {
   /** Reconnect if the relay hasn't answered a keep-alive for this long. Default 70 s. */
   deadAfterMs?: number;
   maxRetryMs?: number;
+  /** How long to wait before asking again after the relay wanted a plan. Default 1 h. */
+  planRetryMs?: number;
   onStatus?: (status: RelayStatus) => void;
+  /** What the relay says RevenueCat has for this bridge's account. */
+  onPlan?: (report: PlanReport) => void;
 }
 
 const CONN_ID = /^[0-9a-f]{12}$/;
@@ -109,6 +123,15 @@ export class RelayClient {
     this.connect();
   }
 
+  /** Try again straight away if waiting after the relay wanted a plan (a phone just reported one). */
+  retryNow(): void {
+    if (this.stopped || this.current.state !== "needs_plan") return;
+    if (this.retryTimer) clearTimeout(this.retryTimer);
+    this.retryTimer = null;
+    this.attempt = 0;
+    this.connect();
+  }
+
   stop(): void {
     this.stopped = true;
     if (this.retryTimer) clearTimeout(this.retryTimer);
@@ -135,8 +158,8 @@ export class RelayClient {
   private connect(): void {
     if (this.stopped) return;
     const { url, relayId, token } = this.options;
-    const lastError = this.current.state === "connecting" ? this.current.error : null;
-    this.setStatus({ state: "connecting", error: lastError });
+    const lastError = this.current.state === "connecting" || this.current.state === "needs_plan" ? this.current.error : null;
+    if (this.current.state !== "needs_plan") this.setStatus({ state: "connecting", error: lastError });
     const ws = new WebSocket(`${url.replace(/^http/, "ws")}/bridge/${relayId}`, {
       headers: { "x-homeradar-token": token },
       // An encrypted picture piece, wrapped in an envelope.
@@ -145,6 +168,7 @@ export class RelayClient {
     });
     this.ws = ws;
     let error: string | null = null;
+    let needsPlan = false;
     ws.on("open", () => {
       if (ws !== this.ws) return;
       this.attempt = 0;
@@ -160,19 +184,30 @@ export class RelayClient {
     });
     ws.on("unexpected-response", (req, res) => {
       const code = res.statusCode ?? 0;
+      needsPlan = code === 402;
       error =
-        code === 403
-          ? "The relay says this relay ID belongs to another bridge."
-          : code === 404
-            ? "There's no HomeRadar relay at that address."
-            : `The relay answered with error ${code}.`;
+        code === 402
+          ? "Remote access through this relay needs a Plus or Pro plan (buy one in the app: Plans, on the start screen)."
+          : code === 403
+            ? "The relay says this relay ID belongs to another bridge."
+            : code === 404
+              ? "There's no HomeRadar relay at that address."
+              : code === 503
+                ? "The relay couldn't check this bridge's plan just now. Trying again."
+                : `The relay answered with error ${code}.`;
       req.destroy();
-      this.disconnected(ws, error);
+      this.disconnected(ws, error, needsPlan);
     });
     ws.on("error", (e: Error & { code?: string }) => {
       error ??= e.code === "ENOTFOUND" || e.code === "EAI_AGAIN" ? "Can't find the relay (no internet, or a mistyped address)." : `Can't reach the relay (${e.message}).`;
     });
-    ws.on("close", () => this.disconnected(ws, error ?? "The connection to the relay closed."));
+    ws.on("close", (code) => {
+      if (code === PLAN_REQUIRED) {
+        needsPlan = true;
+        error = "The plan for this bridge ended, so the relay closed remote access. Renew it in the app: Plans, on the start screen.";
+      }
+      this.disconnected(ws, error ?? "The connection to the relay closed.", needsPlan);
+    });
   }
 
   private keepAlive(ws: WebSocket): void {
@@ -192,6 +227,12 @@ export class RelayClient {
     } catch {
       return;
     }
+    if (typeof envelope !== "object" || envelope === null) return;
+    if (envelope.t === "plan") {
+      const report = parsePlanReport(envelope.d);
+      if (report) this.options.onPlan?.(report);
+      return;
+    }
     if (typeof envelope.c !== "string" || !CONN_ID.test(envelope.c)) return;
     const conn = envelope.c;
     if (envelope.t === "open") {
@@ -206,7 +247,7 @@ export class RelayClient {
     }
   }
 
-  private disconnected(ws: WebSocket | null, error?: string): void {
+  private disconnected(ws: WebSocket | null, error?: string, needsPlan = false): void {
     if (!ws || ws !== this.ws) return;
     this.ws = null;
     if (this.pingTimer) clearInterval(this.pingTimer);
@@ -215,6 +256,16 @@ export class RelayClient {
     this.conns.clear();
     if (this.stopped) return;
     const wasConnected = this.current.state === "connected";
+    if (needsPlan) {
+      if (this.current.state !== "needs_plan") this.options.log?.(`Remote access: ${error}`);
+      this.setStatus({ state: "needs_plan", error: error ?? "" });
+      this.attempt = 0;
+      this.retryTimer = setTimeout(() => {
+        this.retryTimer = null;
+        this.connect();
+      }, this.options.planRetryMs ?? 60 * 60_000);
+      return;
+    }
     if (wasConnected) this.options.log?.("Remote access: lost the relay connection, reconnecting");
     else if (error && this.attempt === 0) this.options.log?.(`Remote access: ${error}`);
     this.setStatus({ state: "connecting", error: error ?? null });
@@ -259,6 +310,11 @@ export class RemoteAccess {
     if (!remote?.enabled || this.client) return;
     this.client = new RelayClient({ ...this.clientOptions, url: remote.url, relayId: remote.relayId, token: remote.token, hub: this.hub, log: this.log });
     this.client.start();
+  }
+
+  /** A phone reported a plan: if the relay was waiting for one, try again now. */
+  retryNow(): void {
+    this.client?.retryNow();
   }
 
   async enable(url: string): Promise<void> {

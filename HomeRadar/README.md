@@ -3,21 +3,65 @@
 A live floor plan of your house that shows where each person is. It combines
 phone presence from [Bermuda BLE](https://github.com/agittins/bermuda) with
 mmWave radar targets (HLK-LD2450 on ESPHome) from Home Assistant. It runs
-locally: no cloud, no accounts, no analytics. Seeing it away from home is
-optional, through a relay you run on your own free Cloudflare account that
-passes along messages it can't read.
+locally: no accounts, no analytics. Free shows the live map at home and the
+last 24 hours of activity; Plus and Pro (subscriptions) keep 30 or 90 days
+and add the map away from home, through a relay that passes along messages it
+can't read.
 
-> **Status: milestone 7.** Built: a live map of every floor, one dot per
+> **Status: milestone 8.** Built: a live map of every floor, one dot per
 > person from Bermuda and the radars, "?" dots for anyone without a phone,
-> an Activity tab with the rooms everyone was in over the last 30 days,
-> remote access, a wall-screen dashboard, and now what the App Store and
-> Google Play need apart from your accounts: an icon and splash screen,
-> builds that don't need Expo Go, finding the bridge on your Wi-Fi by itself,
-> and the privacy answers. Next is subscriptions (milestone 8). What's left
-> is checking it with your real phone, Pi, radars and accounts. See
-> [`docs/PLAN.md`](docs/PLAN.md) for the full plan.
+> an Activity tab, remote access, a wall-screen dashboard, what the App Store
+> and Google Play need (icon, splash screen, builds without Expo Go, finding
+> the bridge on the Wi-Fi, the privacy answers), and now **Plus and Pro**
+> through RevenueCat. What's left is checking it with your real phone, Pi,
+> radars, store accounts and RevenueCat. See [`docs/PLAN.md`](docs/PLAN.md)
+> for the full plan.
 
-## What's new in milestone 7
+## What's new in milestone 8
+
+- **Plans: Free, Plus and Pro** (your answers). Free: the live map at home
+  and the last 24 hours of activity. **Plus**: 30 days of activity and the
+  map away from home. **Pro**: 90 days and the map away from home. No limits
+  on phones or screens. Prices, lengths and free trials are whatever you set
+  in App Store Connect and the Play Console; the app shows the store's own.
+- **A plan belongs to the bridge, not to a person** (your answer: everyone on
+  that bridge). The bridge makes a random account ID for itself
+  (`hr_…`, shown on its setup page under **Plan**); purchases are filed under
+  it at RevenueCat. Whoever buys, every phone and screen paired with that
+  bridge gets it. There's nothing to sign up for.
+- **Plans screen** in the app: **Plans** on the start screen (next to the
+  bridge). It shows the current plan, Plus and Pro with the store's prices,
+  **Subscribe**, **Restore purchases**, **Manage subscription**, the
+  auto-renewal terms and links to the privacy policy and terms of use. After
+  a purchase the phone tells the bridge straight away.
+- **When a plan ends, the bridge waits 7 days** (your answer). The app goes
+  back to the last 24 hours at once, and the older history stays on the
+  bridge for 7 more days in case you renew; then it's trimmed to 24 hours.
+  If a renewal was due but no phone or relay has confirmed it yet, the
+  bridge waits up to 30 days instead, so a phone that's been away doesn't
+  cost you your history. A refund (or moving the plan to another bridge)
+  gets the same 7 days.
+- **The shared relay** (your answer: you run one for everyone). Remote
+  access now normally goes through your HomeRadar relay on your Cloudflare
+  account, which checks each bridge's plan with RevenueCat (your secret key
+  stays a Cloudflare secret). A bridge without Plus or Pro is turned away
+  with a clear message on the setup page, and the relay disconnects it when
+  a plan ends. Anyone can still run their own relay, which checks nothing.
+- **The Activity tab follows the plan**: back as far as the plan allows, a
+  note on Free and when a plan has ended, with **See plans**.
+- **The privacy label changes** (purchase history, as you said): App Store
+  **Purchases → Purchase History** and **Identifiers → User ID**; Google
+  Play **Financial info → Purchase history** and **Personal info → User
+  IDs**. Everything else is still not collected. Step by step in
+  [`docs/PRIVACY.md`](docs/PRIVACY.md#filling-in-the-store-forms-milestone-8);
+  the privacy policy has a new **Plans** section.
+- The bridge is now 0.8.0 (update the add-on). The add-on's `history_days`
+  is now only a limit and empty by default; if you had set it, clear it so
+  Pro can keep 90 days.
+- Setting up RevenueCat and the stores:
+  [Subscriptions (Plus and Pro)](#subscriptions-plus-and-pro).
+
+## From milestone 7
 
 - **A real icon and splash screen**: the house with radar rings you picked
   (design A). iOS gets light, dark and tinted versions, Android an adaptive
@@ -47,9 +91,10 @@ passes along messages it can't read.
 - **It follows the bridge to a new address.** If your router gives the
   bridge a new IP address, the app finds it on the Wi-Fi and saves it,
   without pairing again (in those builds).
-- **Privacy answers for both stores.** [`docs/PRIVACY.md`](docs/PRIVACY.md#filling-in-the-store-forms-milestone-7)
+- **Privacy answers for both stores.** [`docs/PRIVACY.md`](docs/PRIVACY.md#filling-in-the-store-forms-milestone-8)
   has what to tick in App Store Connect's **App Privacy** and Google Play's
-  **Data safety**: "Data Not Collected" and "No data collected".
+  **Data safety**: "Data Not Collected" and "No data collected" until
+  milestone 8 added plans.
   [`docs/PRIVACY-POLICY.md`](docs/PRIVACY-POLICY.md) is the privacy policy
   both stores ask for.
 - The bridge is now 0.7.0 (update the add-on). An older bridge still pairs
@@ -528,11 +573,25 @@ in the phone app first; a screen always shows the bridge's plan.
 ## Away from home (remote access)
 
 Your phone normally talks straight to the bridge on your Wi-Fi. Away from
-home it can go through a relay: a small program on your own free Cloudflare
-account. The relay passes along encrypted messages between your phone and
-your bridge; it doesn't have the keys, so it can't read positions, names or
-your plan. It's off until you turn it on, and the bridge connects out to it,
-so there's nothing to open on your router.
+home it can go through a relay: a small program on Cloudflare. The relay
+passes along encrypted messages between your phone and your bridge; it
+doesn't have the keys, so it can't read positions, names or your plan. It's
+off until you turn it on, and the bridge connects out to it, so there's
+nothing to open on your router.
+
+From milestone 8 there are two kinds of relay:
+
+- **The shared HomeRadar relay**, which you run once for everyone who uses
+  the app (with RevenueCat's secret key, see
+  [Subscriptions](#subscriptions-plus-and-pro)). It only lets in bridges with
+  Plus or Pro. Its address is the default on every bridge's setup page once
+  you put it in `RELAY_URL` (computer) or the add-on's `relay_url`.
+- **Your own relay** on your own Cloudflare account, deployed the same way
+  but without the secret key. It checks no plans. That's how milestones 6
+  and 7 worked, and how you can try remote access before the stores are set
+  up.
+
+The steps below deploy a relay either way.
 
 ### Set it up (once, on your Mac)
 
@@ -559,11 +618,14 @@ so there's nothing to open on your router.
    relay's address, like `https://homeradar-relay.<your-subdomain>.workers.dev`.
    Opening it in a browser shows the dashboard's pairing page.
 4. On the bridge's setup page, under **Remote access**, paste that address
-   and click **Turn on**. After a moment (reload the page) it says
-   **On: connected to homeradar-relay.…workers.dev**.
+   (it's already there if `RELAY_URL` / `relay_url` is set) and click **Turn
+   on**. After a moment (reload the page) it says **On: connected to
+   homeradar-relay.…workers.dev**. With the shared relay and no plan yet, it
+   says **On, but waiting for a plan** instead, and connects within a few
+   seconds of a phone buying (or restoring) Plus or Pro.
 5. Open HomeRadar on your phone **at home once**, so it learns the relay
    from the bridge (phones paired from now on get it in their QR code).
-   The start screen says **Away from home: through your relay …**.
+   The start screen says **Away from home: through the relay …**.
 6. Try it: turn off your phone's Wi-Fi. Within half a minute (the app first
    has to notice the Wi-Fi connection is gone) the chip says **Live ·
    remote**. Turn Wi-Fi back on and, within a minute, it says **Live**
@@ -667,7 +729,33 @@ fine for testing. Only store builds refuse it.
 ### What to check
 
 These are the things that could only be tested on a real phone, tablet or
-account. Milestone 7 first:
+account. Milestone 8 first (after [Subscriptions](#subscriptions-plus-and-pro)
+steps 1–3, on a development or TestFlight build with a sandbox tester):
+
+- [ ] **Plans** (start screen) shows Plus and Pro with your prices, lengths
+      and any free trial, as the store has them. Tell me if anything says
+      "Not on sale in your store right now".
+- [ ] Buy Plus: the store's sheet, then **Thank you! Plus is on. … has it
+      now**. The setup page's **Plan** card says Plus and when it renews.
+- [ ] Remote access on the shared relay: **On, but waiting for a plan**
+      before buying, **On: connected** within a few seconds after.
+- [ ] Switch to Pro (iPhone: it should start at once; Android: the Plus
+      subscription should stop billing). The setup page says Pro, and the
+      Activity tab can go back further.
+- [ ] Turn off renewal (**Manage subscription**) and let the sandbox period
+      run out: the Activity tab says **Plus ended** (or Pro) and shows 24
+      hours, the setup page says when older history goes, and remote access
+      stops. In the sandbox that takes minutes, not a month.
+- [ ] A second phone paired with the same bridge shows the plan without
+      buying.
+- [ ] **Restore purchases** on a phone that didn't buy (same store account):
+      finds the plan.
+- [ ] In RevenueCat's dashboard, the customer is the `hr_…` ID from the
+      setup page, with no name, email or device identifiers.
+- [ ] App Store Connect accepts the privacy label and the privacy manifest
+      without warnings.
+
+Milestone 7:
 
 - [ ] The Android development build (or the iOS Simulator one) finishes on
       EAS. If it fails, paste me the error: HomeRadar's discovery code was
@@ -954,8 +1042,10 @@ gets a token; it only gets what the bridge sends it.
   and paired phones in `apps/bridge/data/bridge.json`, the shared floor plan
   in `apps/bridge/data/plan.json`, its pictures in `apps/bridge/data/plans/`
   and the activity history in `apps/bridge/data/history/`, one file per day
-  (all git-ignored, readable only by you). History is kept for
-  `HISTORY_DAYS` days (30 unless you set it in `.env`, 1 to 365).
+  (all git-ignored, readable only by you). History is kept for as long as
+  the plan says (24 hours on Free, 30 days on Plus, 90 on Pro, see
+  [Subscriptions](#subscriptions-plus-and-pro)); `HISTORY_DAYS` in `.env`
+  (1 to 365) can only make that shorter.
 - **As an add-on** (not tested yet, see below): build it with `pnpm addon`,
   which builds the dashboard and writes `apps/bridge/addon/app/index.mjs`
   with the dashboard next to it in `addon/app/web`. Then copy the `apps/bridge/addon` folder
@@ -981,8 +1071,9 @@ Security, in short:
   plan, upload pictures or delete history.
 
 The bridge also announces itself on your network with Bonjour
-(`_homeradar._tcp`). The app doesn't use that yet; pairing codes carry the
-bridge's address instead (its IP and its `.local` name, tried in turn).
+(`_homeradar._tcp`), which the store and development builds use to find it
+(milestone 7). Pairing codes also carry the bridge's address (its IP and its
+`.local` name, tried in turn).
 
 ## What is simulated
 
@@ -1000,7 +1091,49 @@ bridge's address instead (its IP and its `.local` name, tried in turn).
 ## What was tested, and what wasn't
 
 Tested here (Linux, headless Chromium at phone, tablet and computer sizes).
-Milestone 7 first:
+Milestone 8 first:
+- 334 automated tests: 254 for the core, 65 for the bridge and 15 for the
+  relay (`pnpm test`); typecheck clean in all four packages. New: account IDs (checked against an independent
+  SHA-256), plan states from bought to ended to trimmed, the 7- and 30-day
+  waits, a plan that disappears getting its 7 days, RevenueCat answers
+  (Pro beats Plus, grace periods, lifetime, unknown entitlements), the
+  bridge keeping and showing history by plan (on disk too), reports from
+  phones (and not from screens or for another account), and the shared
+  relay against a pretend RevenueCat: refused on Free, let in after a
+  purchase, the plan passed to the bridge, re-checked, closed when it ends,
+  and still working on a stored answer when RevenueCat is down.
+- End to end in a browser with the pretend Home Assistant, the bridge, the
+  shared relay (Node twin) and a pretend RevenueCat: 28 checks, all
+  passing. Setup page: Free with the account ID, the shared relay offered,
+  **waiting for a plan** on Free. App: **Plan: Free** on the start screen,
+  the Plans screen (web: "sold in the iPhone and Android app"), the Activity
+  tab back to yesterday only with its Free note and **See plans**. After a
+  pretend purchase: the relay let the bridge in and passed on Plus; setup
+  page, start screen, Plans and Activity (30 days) all followed. When the
+  plan ended: **Plus ended** with the deletion date in the app and on the
+  setup page, remote access closed. No page errors.
+- The Subscribe screen itself, with a pretend store swapped in for the web
+  build (then removed): prices, periods, the free-trial line, the renewal
+  terms, buying Pro, the phone telling the bridge (**Plan: Pro (from a
+  phone)** in its log, Pro on the setup page), **Your plan** on Pro and
+  **Switch to Plus** on Plus. 8 of 9 checks passed; the 9th was the check's
+  own text match (it also counted the "Your plan: Pro" heading), and the
+  screenshot shows the right thing.
+- `wrangler deploy --dry-run` bundles the relay with the plan checks.
+
+Not tested in milestone 8 (no store accounts or native build here):
+- Any real purchase, restore, upgrade, renewal or refund; RevenueCat's
+  dashboard, its real REST answers, and the SDK's real requests (that it
+  sends no device identifiers was set in code, from its documentation, not
+  watched on the wire).
+- The app's RevenueCat code on a phone at all: it typechecks against
+  `react-native-purchases` 12.4.0, but no native build was made.
+- The shared relay on Cloudflare: the secret, Durable Object alarms (the
+  Node twin uses a timer instead) and RevenueCat from Cloudflare's network.
+- App Review accepting the plans without a bridge (see the reviewer notes in
+  [Store listings](#3-store-listings)).
+
+Milestone 7:
 - 300 automated tests: 237 for the core, 54 for the bridge and 9 for the
   relay (`pnpm test`). New: the pairing codes (both sides get the same one,
   and swapping any key or number changes it), the bridge's commitment
@@ -1198,7 +1331,7 @@ it on your Expo account (`pnpm eas credentials` lets you download a copy).
   `apps/mobile/assets/images/play-icon.png` and the feature graphic
   `play-feature-graphic.png` next to it. Phone screenshots, as above.
 - **Privacy**: the answers are in
-  [`docs/PRIVACY.md`](docs/PRIVACY.md#filling-in-the-store-forms-milestone-7).
+  [`docs/PRIVACY.md`](docs/PRIVACY.md#filling-in-the-store-forms-milestone-8).
   Both stores want a **privacy policy URL**: publish
   [`docs/PRIVACY-POLICY.md`](docs/PRIVACY-POLICY.md). Once this branch is
   merged, GitHub shows it at
@@ -1211,6 +1344,16 @@ it on your Expo account (`pnpm eas credentials` lets you download a copy).
   simulated people and sensors, tap **Try demo** on the first screen: the
   live map, floors, plan editor and Activity tab. No account or sign-in is
   needed."
+
+  Plans need a bridge too (a plan belongs to the bridge), so reviewers can't
+  reach the Subscribe buttons without one. Apple accepts a video for features
+  that depend on hardware: record the Plans screen and a sandbox purchase on
+  your phone, attach it (or a link to it) in App Review Information, and
+  add: "Plus and Pro are bought from Plans on the start screen once the app
+  is paired with a HomeRadar Bridge; the attached video shows the purchase
+  in the sandbox." If Apple still asks to try it, the alternative is a demo
+  bridge reachable through the shared relay, with a pairing code in the
+  notes; tell me and I'll set that up.
 
 ### 4. Encryption (export compliance)
 
@@ -1229,7 +1372,9 @@ in `app.config.ts` to your answer so it stops asking.
 
 - **iOS**: `pnpm eas submit --platform ios --latest` uploads the last store
   build to App Store Connect, where it shows up in TestFlight and can be
-  sent for review.
+  sent for review. The first time, add the subscriptions to that version
+  (**In-App Purchases and Subscriptions** on the version page): Apple
+  reviews new subscriptions together with an app version.
 - **Android**: Google requires the very first upload to be done by hand.
   Download the `.aab` from the build's page on expo.dev and upload it to
   **Testing → Internal testing** in the Play Console. After that,
@@ -1238,6 +1383,146 @@ in `app.config.ts` to your answer so it stops asking.
   Expo's "Submit to the Google Play Store" guide, and keep the key file out
   of the repository (`.gitignore` already skips `*service-account*.json`,
   keystores and Apple `.p8` keys).
+
+## Subscriptions (Plus and Pro)
+
+Plans are sold by the App Store and Google Play, and RevenueCat keeps track
+of them so the app, the shared relay and the bridge can all ask "does this
+bridge have Plus or Pro?". You need the Apple Developer Program and a Play
+Console account first ([What you need](#what-you-need)). The steps below are
+the order that works; the stores' and RevenueCat's screens change now and
+then, so follow their current wording where it differs.
+
+How the pieces fit:
+
+```
+phone ──buys in──▶ App Store / Google Play ──▶ RevenueCat (filed under the bridge's account ID)
+  │                                                 ▲
+  └─ tells the bridge (encrypted) ─▶ bridge ◀─ shared relay asks RevenueCat ─┘
+```
+
+### 1. The products, in the stores
+
+**App Store Connect** (sign the **Paid Apps** agreement and fill in tax and
+banking under **Business** first; purchases don't work without it):
+
+1. Your app → **Subscriptions** → create one subscription group, e.g.
+   "HomeRadar plans". Both plans go in the same group, so switching between
+   them replaces the old one instead of charging twice.
+2. Add a subscription per plan and length, with **product IDs that contain
+   the word `plus` or `pro`**, e.g. `homeradar_plus_monthly`,
+   `homeradar_plus_yearly`, `homeradar_pro_monthly`, `homeradar_pro_yearly`.
+   The app tells Plus from Pro by that word.
+3. Rank **Pro above Plus** in the group (level 1 is the highest), so moving
+   from Plus to Pro is an upgrade (it starts straight away).
+4. Set prices, and an introductory offer (free trial) if you want one. The
+   Plans screen shows whatever you set.
+
+**Google Play Console** (Google only lets you create subscriptions after
+an app bundle with billing has been uploaded once: upload a store build to
+**Internal testing** first, see [Submit](#5-submit); you also need a payments
+profile):
+
+1. **Monetize with Play → Products → Subscriptions** → create one per plan,
+   e.g. `homeradar_plus` and `homeradar_pro` (again with `plus` or `pro` in
+   the ID), each with base plans like `monthly` and `yearly`.
+2. Set prices, and a free trial offer if you want one. Activate them.
+
+### 2. RevenueCat
+
+1. Make an account at [revenuecat.com](https://www.revenuecat.com) and a
+   project called HomeRadar.
+2. Add the **App Store** app (your bundle ID, and the In-App Purchase key
+   from App Store Connect → Users and Access → Integrations, a `.p8` file)
+   and the **Play Store** app (your package name, and a Google Cloud service
+   account's JSON key, following RevenueCat's guide). **Keep both key files
+   out of this repository**: `.gitignore` already skips `*.p8` and
+   `*service-account*.json`.
+3. **Product catalog → Entitlements**: create exactly two, with these
+   identifiers: **`plus`** and **`pro`**. Attach the Plus products (from both
+   stores) to `plus` and the Pro products to `pro`.
+4. **Offerings**: in the offering marked **Current** (usually `default`),
+   add one package per product, with identifiers like `plus_monthly`,
+   `plus_yearly`, `pro_monthly`, `pro_yearly`. The app lists the current
+   offering's packages, Plus first, shortest first.
+5. **Project settings → API keys**: copy the **public** app-specific keys
+   (`appl_…` for iOS, `goog_…` for Android) into
+   `apps/mobile/release.json` as `revenueCat.appleApiKey` and
+   `revenueCat.googleApiKey`. They're meant to ship inside the app, so
+   committing them is fine. The build refuses a secret `sk_…` key there.
+6. Also there, create a **secret** key that works with **REST API v1** (the
+   relay calls `GET /v1/subscribers/{id}`). This one is secret: it only goes
+   into Cloudflare (next step), never into the app, `.env` or git.
+7. **Project settings → Restore behavior**: keep **Transfer to new App User
+   ID** (the default). Then **Restore purchases** on a phone paired with a
+   new bridge (a new Pi, say) moves the plan to that bridge.
+
+### 3. The shared relay
+
+On your Mac, signed in to Wrangler on your Cloudflare account (as in
+[Away from home](#set-it-up-once-on-your-mac)):
+
+```bash
+pnpm relay:deploy
+```
+
+```bash
+cd apps/relay && npx wrangler secret put REVENUECAT_SECRET_KEY
+```
+
+The second command asks for the secret key from step 2.6 and stores it in
+Cloudflare (encrypted, never shown again). Then make the relay the default
+for bridges:
+
+- **The add-on** for everyone: in `apps/bridge/addon/config.yaml`, add
+  `relay_url: https://homeradar-relay.<your-subdomain>.workers.dev` under
+  `options:` (the schema already has `relay_url: str?`), then rebuild and
+  publish the add-on.
+- **A bridge on a computer**: `RELAY_URL=https://…` in `.env`.
+
+To try the relay with RevenueCat on your Mac, put
+`REVENUECAT_SECRET_KEY=sk_…` in `apps/relay/.dev.vars` (git-ignored) and run
+`pnpm relay:dev`.
+
+Keep the relay's logs off (they are in `wrangler.jsonc`): with logs on, the
+IP addresses it sees become data you collect, and the privacy label would
+have to say so.
+
+### 4. Try a purchase (sandbox)
+
+Purchases need a development build or a TestFlight / internal testing build;
+Expo Go and the web can't buy (the Plans screen says so).
+
+- **iPhone**: on the phone, **Settings → Developer → Sandbox Apple
+  Account** (on some iOS versions it's under **Settings → App Store**), sign
+  in with a sandbox tester from App Store Connect (**Users
+  and Access → Sandbox**). In the sandbox a month lasts a few minutes, so you
+  can watch a plan renew, and end (turn off renewal under **Manage
+  subscription**).
+- **Android**: add your Google account under **Play Console → Settings →
+  License testing**, and install the app from the internal testing link.
+  Test subscriptions renew every few minutes too.
+
+What should happen is in [What to check](#what-to-check).
+
+### How the bridge decides
+
+- It keeps the plan it last heard about (`plan` in `bridge.json`): from a
+  phone that bought, restored, or looked it up (the app looks at most every
+  30 minutes while connected, and only if the bridge has or had a plan, or
+  that phone bought one), and from the shared relay, which asks RevenueCat
+  when the bridge connects and every 6 hours (sooner when a period ends).
+- History: Free 1 day, Plus 30, Pro 90. When the period ends without a
+  renewal, phones see 24 hours at once and the rest is deleted 7 days
+  later. If it was due to renew and nobody has confirmed it, the bridge
+  waits up to 30 days for a phone or the relay before deleting.
+- `HISTORY_DAYS` / `history_days` caps all of that (for a Pi with a small
+  SD card, say).
+- The plan can't be faked from outside: only paired phones (not wall
+  screens) can report one, only for this bridge's account, and the shared
+  relay checks RevenueCat itself. The bridge runs on your users' own
+  hardware, though, so someone who edits its code can keep more history on
+  their own bridge; what they can't get without paying is the shared relay.
 
 ## Troubleshooting
 

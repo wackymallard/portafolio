@@ -4,6 +4,7 @@ import type { Snapshot } from "../plan/presence";
 import type { HomeConfig } from "../plan/types";
 import type { PlanBridgeMessage } from "../protocol/index";
 import type { BridgeState } from "./local";
+import type { PlanReport } from "../subscription/index";
 
 /**
  * How an app gets live data. The UI only talks to this interface, so the
@@ -41,7 +42,8 @@ export type ConnectionEvent =
  * - failed: the bridge refused (the message says why)
  */
 export type HistoryAnswer =
-  | { ok: true; visits: Visit[]; keepDays: number; now: number; truncated: boolean }
+  /** keepDays: how many days back this phone may look; shownFrom (milestone 8 bridges): nothing older is sent. */
+  | { ok: true; visits: Visit[]; keepDays: number; now: number; truncated: boolean; shownFrom?: number }
   | { ok: false; reason: "offline" | "unsupported" | "timeout" | "failed"; message?: string };
 
 export type ConnectionListener = (event: ConnectionEvent) => void;
@@ -57,6 +59,8 @@ export interface HomeConnection {
   history?(from: number, to: number): Promise<HistoryAnswer>;
   /** Deletes all activity history. False if it couldn't be sent. */
   clearHistory?(): boolean;
+  /** Tells the bridge what the app store has for its account (milestone 8). False if it couldn't be sent. */
+  reportSubscription?(report: { accountId: string } & PlanReport): boolean;
 }
 
 /** Timer functions, injectable so tests can drive time by hand. */

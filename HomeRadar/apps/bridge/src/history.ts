@@ -4,7 +4,8 @@ import { HISTORY_LIMITS, VisitRecorder, isVisit, type OpenVisit, type Place, typ
 
 /**
  * Activity history: room visits by household members, kept on the bridge
- * for `keepDays` days and sent to a paired phone when it asks.
+ * for `keepDays` days and sent to a paired phone when it asks. Since
+ * milestone 8 the plan sets `keepDays`: 1 (the last 24 hours) on Free.
  *
  * On disk, in <data>/history:
  *   YYYY-MM-DD.jsonl  finished visits, one JSON object per line, by the UTC
@@ -72,6 +73,13 @@ export class HistoryStore {
     return this.options.keepDays;
   }
 
+  /** The plan changed: keep this many days from now on (fewer deletes older visits straight away). */
+  async setKeepDays(days: number): Promise<void> {
+    const before = this.options.keepDays;
+    this.options.keepDays = days;
+    if (days < before) await this.prune();
+  }
+
   /** Visits stored, finished or not. */
   get count(): number {
     return this.visits.length + this.recorder.ongoing().length;
@@ -126,15 +134,20 @@ export class HistoryStore {
     await this.checkpoint();
   }
 
-  /** Deletes visits that ended more than `keepDays` ago. */
+  /** Deletes visits that ended more than `keepDays` ago, from memory and from disk. */
   async prune(): Promise<void> {
     const cutoff = this.now() - this.options.keepDays * DAY_MS;
     const before = this.visits.length;
     this.visits = this.visits.filter((v) => v.end! > cutoff);
-    // Files from before the cutoff day can only hold old visits, unless a visit lasted for days.
+    const removed = before - this.visits.length;
+    // Files from before the cutoff day hold only old visits (unless a visit lasted for days);
+    // the cutoff day's own file is rewritten when some of its visits went, so they leave the disk too.
     const cutoffFile = dayFile(cutoff);
-    await this.rewriteFiles((name) => name < cutoffFile);
-    if (this.visits.length < before) this.options.log?.(`History: removed ${before - this.visits.length} visits older than ${this.options.keepDays} days`);
+    await this.rewriteFiles((name) => name < cutoffFile || (removed > 0 && name === cutoffFile));
+    if (removed > 0) {
+      const days = this.options.keepDays;
+      this.options.log?.(`History: removed ${removed} visits older than ${days === 1 ? "24 hours" : `${days} days`}`);
+    }
   }
 
   /** Saves visits going on now; call before stopping. */

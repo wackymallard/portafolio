@@ -16,6 +16,17 @@ import {
   sameHash,
   type RoomSockets,
 } from "./room";
+import {
+  PLAN_REQUIRED,
+  admitBridge,
+  nextCheckAt,
+  phoneCloseCode,
+  planMessage,
+  recheckPlan,
+  type PlanCheckOptions,
+  type PlanStorage,
+  type RoomPlan,
+} from "./plans";
 
 /**
  * The relay in plain Node, with the same rules as the Cloudflare version.
@@ -27,6 +38,8 @@ interface Room {
   tokenHash: string | null;
   bridge: WebSocket | null;
   phones: Map<string, WebSocket>;
+  plan: RoomPlan | null;
+  checkTimer: NodeJS.Timeout | null;
 }
 
 export interface NodeRelay {
@@ -37,15 +50,49 @@ export interface NodeRelay {
   dropBridge(relayId: string): void;
   bridgeConnected(relayId: string): boolean;
   phoneCount(relayId: string): number;
+  /** Plan checks: what the relay last heard from RevenueCat for this room. */
+  plan(relayId: string): RoomPlan | null;
+  /** Plan checks: look again now, as the timer would. */
+  recheck(relayId: string): Promise<void>;
   close(): Promise<void>;
 }
 
-export async function startNodeRelay(options: { port?: number; host?: string } = {}): Promise<NodeRelay> {
+export interface NodeRelayOptions {
+  port?: number;
+  host?: string;
+  /** Check plans with RevenueCat, like the shared relay (see plans.ts). */
+  plans?: PlanCheckOptions;
+}
+
+export async function startNodeRelay(options: NodeRelayOptions = {}): Promise<NodeRelay> {
   const rooms = new Map<string, Room>();
+  const plans: PlanCheckOptions = options.plans ?? { secret: null };
   const roomFor = (relayId: string): Room => {
     let room = rooms.get(relayId);
-    if (!room) rooms.set(relayId, (room = { tokenHash: null, bridge: null, phones: new Map() }));
+    if (!room) rooms.set(relayId, (room = { tokenHash: null, bridge: null, phones: new Map(), plan: null, checkTimer: null }));
     return room;
+  };
+  const storage = (room: Room): PlanStorage => ({
+    get: async () => room.plan,
+    put: async (plan) => {
+      room.plan = plan;
+    },
+  });
+  const schedule = (room: Room, at: number) => {
+    if (room.checkTimer) clearTimeout(room.checkTimer);
+    room.checkTimer = setTimeout(() => void recheck(room), Math.max(0, Math.min(at - Date.now(), 2 ** 31 - 1)));
+    room.checkTimer.unref();
+  };
+  /** The Durable Object's alarm, in Node. */
+  const recheck = async (room: Room) => {
+    const bridge = sockets(room).bridge();
+    if (!bridge) return;
+    const result = await recheckPlan(plans, storage(room));
+    if (!result) return schedule(room, Date.now() + 60 * 60_000);
+    sockets(room).send(bridge, planMessage(result.plan));
+    if (result.active) return schedule(room, nextCheckAt(result.plan));
+    for (const phone of sockets(room).phones()) phone.close(PLAN_REQUIRED, "Plan required");
+    bridge.close(PLAN_REQUIRED, "Plan required");
   };
   const sockets = (room: Room): RoomSockets<WebSocket> => ({
     bridge: (except) => (room.bridge && room.bridge !== except && room.bridge.readyState === room.bridge.OPEN ? room.bridge : null),
@@ -69,13 +116,22 @@ export async function startNodeRelay(options: { port?: number; host?: string } =
     if (route.role === "bridge") {
       const token = String(req.headers["x-homeradar-token"] ?? "");
       if (!isBridgeToken(token)) return socket.end("HTTP/1.1 401 Unauthorized\r\n\r\n");
-      void hashToken(token).then((hash) => {
-        if (room.tokenHash === null) room.tokenHash = hash;
-        else if (!sameHash(room.tokenHash, hash)) return socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+      void hashToken(token).then(async (hash) => {
+        if (room.tokenHash !== null && !sameHash(room.tokenHash, hash)) return socket.end("HTTP/1.1 403 Forbidden\r\n\r\n");
+        const admission = await admitBridge(plans, storage(room), token);
+        if (!admission.ok) {
+          const reason = admission.status === 402 ? "Payment Required" : "Service Unavailable";
+          return socket.end(`HTTP/1.1 ${admission.status} ${reason}\r\nContent-Type: text/plain\r\n\r\n${admission.message}`);
+        }
+        room.tokenHash ??= hash;
         wss.handleUpgrade(req, socket, head, (ws) => {
           bridgeJoining(sockets(room));
           room.phones.clear();
           room.bridge = ws;
+          if (admission.plan) {
+            ws.send(planMessage(admission.plan));
+            schedule(room, nextCheckAt(admission.plan));
+          }
           ws.on("message", (data, isBinary) => {
             if (isBinary) return ws.close(1003, "Text only");
             const text = data.toString();
@@ -91,8 +147,11 @@ export async function startNodeRelay(options: { port?: number; host?: string } =
       });
       return;
     }
-    wss.handleUpgrade(req, socket, head, (ws) => {
-      if (!sockets(room).bridge()) return ws.close(BRIDGE_OFFLINE, "Bridge offline");
+    wss.handleUpgrade(req, socket, head, async (ws) => {
+      if (!sockets(room).bridge()) {
+        const code = await phoneCloseCode(plans, storage(room), BRIDGE_OFFLINE);
+        return ws.close(code, code === PLAN_REQUIRED ? "Plan required" : "Bridge offline");
+      }
       const connId = newConnId();
       room.phones.set(connId, ws);
       const refused = phoneJoined(sockets(room), connId);
@@ -121,7 +180,13 @@ export async function startNodeRelay(options: { port?: number; host?: string } =
     dropBridge: (relayId) => rooms.get(relayId)?.bridge?.terminate(),
     bridgeConnected: (relayId) => Boolean(rooms.get(relayId)?.bridge),
     phoneCount: (relayId) => rooms.get(relayId)?.phones.size ?? 0,
+    plan: (relayId) => rooms.get(relayId)?.plan ?? null,
+    recheck: async (relayId) => {
+      const room = rooms.get(relayId);
+      if (room) await recheck(room);
+    },
     close: async () => {
+      for (const room of rooms.values()) if (room.checkTimer) clearTimeout(room.checkTimer);
       for (const ws of wss.clients) ws.terminate();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     },

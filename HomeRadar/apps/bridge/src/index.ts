@@ -7,6 +7,7 @@ import { advertise } from "./mdns";
 import { PlanStore } from "./plans";
 import { BRIDGE_VERSION, startBridgeServer } from "./server";
 import { BridgeStore } from "./store";
+import { Subscriptions } from "./subscription";
 
 const log = (message: string) => console.log(`[${new Date().toISOString().slice(11, 19)}] ${message}`);
 
@@ -15,7 +16,9 @@ for (const warning of config.warnings) log(`Warning: ${warning}`);
 
 const store = await BridgeStore.open(config.dataDir);
 const plans = await PlanStore.open(config.dataDir);
-const history = await HistoryStore.open(config.dataDir, { keepDays: config.historyDays, log });
+// The plan decides how long history is kept (HISTORY_DAYS, if set, is the most).
+const subscriptions = new Subscriptions(store, { capDays: config.historyCapDays, log });
+const history = await HistoryStore.open(config.dataDir, { keepDays: subscriptions.state().keepDays, log });
 
 let source: HomeSource;
 if (config.haWebSocketUrl && config.haToken) {
@@ -43,6 +46,8 @@ const server = await startBridgeServer({
   haLabel: config.haLabel,
   webDir,
   log,
+  subscriptions,
+  defaultRelayUrl: config.relayUrl,
 });
 
 const stopAdvertising = config.mdns ? advertise({ name: config.bridgeName, port: server.port, bridgeId: store.bridgeId, log }) : null;
@@ -55,7 +60,8 @@ log(
 );
 // The token is never printed, only whether there is one.
 log(`Home Assistant: ${config.haLabel}; token ${config.haToken ? "present" : "absent"}`);
-log(`Activity history: kept for ${config.historyDays} days`);
+const plan = subscriptions.state();
+log(`Plan: ${plan.plan ? `${plan.plan}${plan.status === "ended" ? " (ended)" : ""}` : "free"}; activity history kept for ${plan.keepDays === 1 ? "24 hours" : `${plan.keepDays} days`}`);
 log(webDir ? `Wall-screen dashboard: http://<this computer>:${server.port}/app/dashboard` : "Wall-screen dashboard: not built (pnpm --filter @homeradar/mobile build:dashboard)");
 log(store.remote?.enabled ? `Remote access: on (${store.remote.url})` : "Remote access: off");
 

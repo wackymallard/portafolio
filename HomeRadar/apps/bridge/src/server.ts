@@ -1,7 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
-import { BRIDGE_WS_PATH, PROTOCOL_VERSION, placesFromLive } from "@homeradar/core";
+import { BRIDGE_WS_PATH, PROTOCOL_VERSION, placesFromLive, type SubscriptionInfo } from "@homeradar/core";
 import { WebSocketServer } from "ws";
 import { handleAdmin, type AdminContext } from "./admin";
 import { PairingDesk } from "./approvals";
@@ -13,8 +13,9 @@ import type { PlanStore } from "./plans";
 import { pairingHosts } from "./network";
 import { RemoteAccess, type RelayClientOptions } from "./relay";
 import type { BridgeStore } from "./store";
+import type { Subscriptions } from "./subscription";
 
-export const BRIDGE_VERSION = "0.7.0";
+export const BRIDGE_VERSION = "0.8.0";
 
 export interface BridgeServerOptions {
   port: number;
@@ -36,6 +37,10 @@ export interface BridgeServerOptions {
   webDir?: string | null;
   /** For tests: relay connection timing. */
   relayClient?: Partial<RelayClientOptions>;
+  /** The household's plan (milestone 8). Without it, history isn't limited by a plan (older tests). */
+  subscriptions?: Subscriptions;
+  /** Relay offered on the setup page (RELAY_URL / relay_url). */
+  defaultRelayUrl?: string | null;
 }
 
 export interface BridgeServer {
@@ -71,18 +76,31 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
   let remote: RemoteAccess | null = null;
   const pairings = new PairingDesk();
   let actualPort = options.port;
+  const subscriptions = options.subscriptions ?? null;
   const hub = new ClientHub(options.store, model, options.plans, history, {
     bridgeName: options.bridgeName,
     version: BRIDGE_VERSION,
     log,
     relay: () => remote?.info() ?? null,
+    ...(subscriptions ? { subscriptions } : {}),
     pairing: {
       desk: pairings,
       hosts: () => pairingHosts(options.publicHost ?? null),
       port: () => actualPort,
     },
   });
-  remote = new RemoteAccess(options.store, hub, log, options.relayClient);
+  remote = new RemoteAccess(options.store, hub, log, {
+    ...options.relayClient,
+    // The relay asks RevenueCat about this bridge's plan, and says what it found.
+    ...(subscriptions ? { onPlan: (report) => void subscriptions.report(report, "relay") } : {}),
+  });
+  const onSubscription = (info: SubscriptionInfo) => {
+    void history?.setKeepDays(info.keepDays);
+    hub.subscriptionChanged(info);
+    // A plan arrived: if the relay was waiting for one, don't make it wait an hour.
+    if (info.status === "active") remote?.retryNow();
+  };
+  subscriptions?.on("change", onSubscription);
   const webDir = options.webDir ?? null;
   const admin: Omit<AdminContext, "port"> = {
     store: options.store,
@@ -99,6 +117,8 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
     remote,
     dashboardAvailable: webDir !== null,
     pairings,
+    subscriptions,
+    defaultRelayUrl: options.defaultRelayUrl ?? null,
   };
 
   const http = createServer((req, res) => {
@@ -142,6 +162,7 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
   });
   actualPort = (http.address() as AddressInfo).port;
   remote.start();
+  subscriptions?.start();
 
   return {
     port: actualPort,
@@ -150,6 +171,8 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
     remote,
     pairings,
     close: async () => {
+      subscriptions?.stop();
+      subscriptions?.off("change", onSubscription);
       remote.stop();
       model.stop();
       hub.closeAll();
