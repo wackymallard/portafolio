@@ -40,7 +40,7 @@ final class SessionViewModel {
     var canUndo: Bool { phase == .reviewing && !session.entries.isEmpty }
     var photoIDsToDelete: [String] { session.photosToDelete.map(\.id) }
 
-    func load(from library: PhotoLibraryService, excluding reviewedIDs: Set<String>) async {
+    func load(from library: PhotoLibraryService, excluding reviewedIDs: Set<String>, includeVideos: Bool) async {
         guard phase == .loading else { return }
         let items = await library.loadPhotoItems()
         let mode = self.mode
@@ -49,6 +49,7 @@ final class SessionViewModel {
                 from: items,
                 mode: mode,
                 excluding: reviewedIDs,
+                includeVideos: includeVideos,
                 now: .now,
                 limit: AppConfig.maxPhotosPerSession
             )

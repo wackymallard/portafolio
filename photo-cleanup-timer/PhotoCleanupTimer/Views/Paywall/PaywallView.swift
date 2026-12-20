@@ -54,7 +54,7 @@ struct PaywallView: View {
             Text("Keep cleaning, five minutes at a time")
                 .font(.title.bold())
                 .multilineTextAlignment(.center)
-            Text("Subscribe for unlimited sessions and keep your camera roll tidy all year.")
+            Text("Subscribe for unlimited sessions and keep your photos and videos tidy all year.")
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
         }
@@ -63,9 +63,9 @@ struct PaywallView: View {
     private var features: some View {
         VStack(alignment: .leading, spacing: 18) {
             FeatureRow(systemImage: "infinity", title: "Unlimited sessions", detail: "Clean up as often as you like.")
-            FeatureRow(systemImage: "square.stack.3d.up", title: "Every way to review", detail: "Oldest first, this week years ago, random throwbacks and screenshots.")
+            FeatureRow(systemImage: "square.stack.3d.up", title: "Every way to review", detail: "Oldest first, this week years ago, random throwbacks, screenshots and videos.")
             FeatureRow(systemImage: "flame", title: "Streaks and reminders", detail: "A tiny daily habit that adds up.")
-            FeatureRow(systemImage: "lock.shield", title: "Private by design", detail: "Your photos never leave your device.")
+            FeatureRow(systemImage: "lock.shield", title: "Private by design", detail: "Your photos and videos never leave your device.")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

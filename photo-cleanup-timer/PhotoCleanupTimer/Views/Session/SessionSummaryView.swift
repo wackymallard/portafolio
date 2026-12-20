@@ -3,7 +3,7 @@ import SwiftUI
 import UIKit
 
 /// End of a session: what was reviewed, and one button to delete the photos
-/// marked for deletion. This is the only place the app deletes anything.
+/// and videos marked for deletion. This is the only place the app deletes anything.
 struct SessionSummaryView: View {
     let model: SessionViewModel
     let reason: SessionViewModel.EndReason
@@ -23,6 +23,7 @@ struct SessionSummaryView: View {
     }
 
     private var idsToDelete: [String] { model.photoIDsToDelete }
+    private var itemsToDelete: [PhotoItem] { model.session.photosToDelete }
 
     var body: some View {
         ScrollView {
@@ -43,7 +44,7 @@ struct SessionSummaryView: View {
         .alert("Nothing was deleted", isPresented: $showingDeleteFailed) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("iOS didn't delete the photos. You can try again, or keep everything.")
+            Text("iOS didn't delete anything. You can try again, or keep everything.")
         }
     }
 
@@ -74,7 +75,7 @@ struct SessionSummaryView: View {
         VStack(alignment: .leading, spacing: 10) {
             Text("Marked for deletion")
                 .font(.headline)
-            Text("Tap a photo to keep it after all.")
+            Text("Tap one to keep it after all.")
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
             LazyVGrid(columns: [GridItem(.adaptive(minimum: 96), spacing: 8)], spacing: 8) {
@@ -112,7 +113,7 @@ struct SessionSummaryView: View {
                         if isDeleting {
                             ProgressView().tint(.white)
                         } else {
-                            Text(idsToDelete.count == 1 ? "Delete 1 Photo" : "Delete \(idsToDelete.count) Photos")
+                            Text("Delete \(MediaCountFormatter.phrase(for: itemsToDelete, titleCase: true))")
                                 .font(.headline)
                         }
                     }
@@ -125,7 +126,7 @@ struct SessionSummaryView: View {
                 .disabled(isDeleting)
 
                 if estimatedBytes > 0 {
-                    Text("About \(ByteCountFormatter.string(fromByteCount: estimatedBytes, countStyle: .file)). Deleted photos stay in Recently Deleted for 30 days.")
+                    Text("About \(ByteCountFormatter.string(fromByteCount: estimatedBytes, countStyle: .file)). Deleted items stay in Recently Deleted for 30 days.")
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
@@ -148,7 +149,7 @@ struct SessionSummaryView: View {
         isDeleting = true
         defer { isDeleting = false }
 
-        // Measure first: once deleted, the photos can't be looked up any more.
+        // Measure first: once deleted, the items can't be looked up any more.
         let bytes = await library.estimatedFileSize(ofPhotoIDs: ids)
         do {
             try await library.deletePhotos(withIDs: ids)
@@ -187,7 +188,7 @@ struct SessionSummaryView: View {
     private var headlineMessage: String {
         switch reason {
         case .timeUp: return "Five minutes well spent. Here's how it went."
-        case .outOfPhotos: return "You've been through every photo in this set."
+        case .outOfPhotos: return "You've been through everything in this set."
         case .endedEarly: return "Every little bit helps. Here's what you did."
         }
     }
@@ -212,7 +213,8 @@ private struct SummaryStat: View {
     }
 }
 
-/// A square thumbnail with a badge saying whether it will be deleted.
+/// A square thumbnail with a badge saying whether it will be deleted,
+/// and the length for videos.
 private struct ThumbnailCell: View {
     let photo: PhotoItem
     let isMarkedForDeletion: Bool
@@ -239,6 +241,15 @@ private struct ThumbnailCell: View {
             .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
             .opacity(isMarkedForDeletion ? 1 : 0.5)
+            .overlay(alignment: .bottomLeading) {
+                if photo.isVideo {
+                    Label(DurationFormatter.string(for: photo.duration), systemImage: "video.fill")
+                        .font(.caption2.weight(.semibold).monospacedDigit())
+                        .foregroundStyle(.white)
+                        .shadow(color: .black.opacity(0.6), radius: 2)
+                        .padding(6)
+                }
+            }
             .overlay(alignment: .topTrailing) {
                 Image(systemName: isMarkedForDeletion ? "trash.circle.fill" : "checkmark.circle.fill")
                     .symbolRenderingMode(.palette)
@@ -253,7 +264,9 @@ private struct ThumbnailCell: View {
                 }
             }
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(isMarkedForDeletion ? "Marked for deletion" : "Will be kept")
+            .accessibilityLabel(
+                "\(photo.isVideo ? "Video" : "Photo"), \(isMarkedForDeletion ? "marked for deletion" : "will be kept")"
+            )
             .accessibilityHint("Double-tap to change")
     }
 }

@@ -8,6 +8,7 @@ struct SettingsView: View {
 
     @AppStorage("reminder.enabled") private var remindersEnabled = false
     @AppStorage("reminder.minutesAfterMidnight") private var reminderMinutes = 19 * 60
+    @AppStorage(AppConfig.includeVideosKey) private var includeVideos = true
     @AppStorage(AppConfig.debugPaywallKey) private var debugPreviewPaywall = false
 
     @State private var notificationsDenied = false
@@ -23,6 +24,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                sessionsSection
                 reminderSection
                 if isMonetizationOn {
                     subscriptionSection
@@ -41,7 +43,7 @@ struct SettingsView: View {
                 }
             }
             .confirmationDialog(
-                "Review all photos again?",
+                "Review everything again?",
                 isPresented: $showingStartOverConfirmation,
                 titleVisibility: .visible
             ) {
@@ -49,7 +51,7 @@ struct SettingsView: View {
                     progress.forgetReviewedPhotos()
                 }
             } message: {
-                Text("Photos you've already reviewed will show up in sessions again. Your stats and streak are kept.")
+                Text("Photos and videos you've already reviewed will show up in sessions again. Your stats and streak are kept.")
             }
             .manageSubscriptionsSheet(isPresented: $showingManageSubscriptions)
             .sheet(isPresented: $showingPaywall) {
@@ -75,6 +77,18 @@ struct SettingsView: View {
 
     // MARK: Sections
 
+    private var sessionsSection: some View {
+        Section {
+            Toggle("Include videos", isOn: $includeVideos)
+        } header: {
+            Text("Sessions")
+        } footer: {
+            Text(includeVideos
+                 ? "Videos are mixed in with your photos. The Videos mode always shows only videos."
+                 : "Sessions show photos only, except in the Videos mode.")
+        }
+    }
+
     private var reminderSection: some View {
         Section {
             Toggle("Daily reminder", isOn: $remindersEnabled)
@@ -86,7 +100,7 @@ struct SettingsView: View {
         } footer: {
             Text(notificationsDenied
                  ? "Notifications are turned off for Photo Cleanup Timer. You can turn them on in the Settings app."
-                 : "A gentle nudge to spend five minutes on your photos.")
+                 : "A gentle nudge to spend five minutes on your photos and videos.")
         }
     }
 
@@ -106,7 +120,7 @@ struct SettingsView: View {
 
     private var progressSection: some View {
         Section {
-            Button("Review All Photos Again", role: .destructive) {
+            Button("Review Everything Again", role: .destructive) {
                 showingStartOverConfirmation = true
             }
         } header: {
@@ -114,8 +128,8 @@ struct SettingsView: View {
         } footer: {
             let count = progress.snapshot.reviewedPhotoIDs.count
             Text(count == 1
-                 ? "1 photo is marked as reviewed and skipped in new sessions."
-                 : "\(count.formatted()) photos are marked as reviewed and skipped in new sessions.")
+                 ? "1 item is marked as reviewed and skipped in new sessions."
+                 : "\(count.formatted()) items are marked as reviewed and skipped in new sessions.")
         }
     }
 
@@ -126,7 +140,7 @@ struct SettingsView: View {
         } header: {
             Text("About")
         } footer: {
-            Text("Your photos never leave your device. Photo Cleanup Timer doesn't upload, collect or share anything from your library.")
+            Text("Your photos and videos never leave your device. Photo Cleanup Timer doesn't upload, collect or share anything from your library.")
         }
     }
 

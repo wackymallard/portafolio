@@ -2,8 +2,8 @@ import PhotoCleanupCore
 import SwiftUI
 import UIKit
 
-/// The swiping screen: countdown at the top, the photo in the middle,
-/// Delete / Undo / Keep at the bottom.
+/// The swiping screen: countdown at the top, the photo or video in the
+/// middle, Delete / Undo / Keep at the bottom.
 struct ReviewingView: View {
     let model: SessionViewModel
     let onClose: () -> Void
@@ -13,6 +13,8 @@ struct ReviewingView: View {
 
     @State private var dragOffset: CGSize = .zero
     @State private var exitingDecision: Decision?
+    /// Videos start muted. Once the user turns sound on it stays on for the session.
+    @State private var isMuted = true
 
     /// How far a card has to be dragged, as a share of the screen width, to count.
     private let swipeThreshold: CGFloat = 0.28
@@ -39,16 +41,27 @@ struct ReviewingView: View {
                             .allowsHitTesting(false)
                     }
                     if let photo = model.currentPhoto {
-                        PhotoCard(photo: photo, targetSize: pixelSize)
-                            .overlay(alignment: .top) { decisionStamp }
-                            .offset(x: dragOffset.width, y: dragOffset.height * 0.15)
-                            .rotationEffect(.degrees(Double(dragOffset.width / 22)))
-                            .gesture(dragGesture(cardWidth: proxy.size.width))
-                            .id(photo.id)
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel(accessibilityDescription(for: photo))
-                            .accessibilityAction(named: "Keep") { commit(.keep) }
-                            .accessibilityAction(named: "Delete") { commit(.delete) }
+                        PhotoCard(
+                            photo: photo,
+                            targetSize: pixelSize,
+                            playsVideo: true,
+                            isMuted: isMuted,
+                            onToggleMute: { toggleMute() }
+                        )
+                        .overlay(alignment: .top) { decisionStamp }
+                        .offset(x: dragOffset.width, y: dragOffset.height * 0.15)
+                        .rotationEffect(.degrees(Double(dragOffset.width / 22)))
+                        .gesture(dragGesture(cardWidth: proxy.size.width))
+                        .id(photo.id)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(accessibilityDescription(for: photo))
+                        .accessibilityAction(named: "Keep") { commit(.keep) }
+                        .accessibilityAction(named: "Delete") { commit(.delete) }
+                        .accessibilityActions {
+                            if photo.isVideo {
+                                Button(isMuted ? "Turn Sound On" : "Turn Sound Off") { toggleMute() }
+                            }
+                        }
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -191,46 +204,110 @@ struct ReviewingView: View {
         }
     }
 
+    private func toggleMute() {
+        isMuted.toggle()
+        if isMuted {
+            AudioSessionConfigurator.useForMutedPreviews()
+        } else {
+            AudioSessionConfigurator.useForSound()
+        }
+    }
+
     private func accessibilityDescription(for photo: PhotoItem) -> String {
-        guard let date = photo.creationDate else { return "Photo" }
-        return "Photo from \(date.formatted(date: .long, time: .omitted))"
+        var description = photo.isVideo ? "Video" : "Photo"
+        if photo.isVideo {
+            let length = Duration.seconds(photo.duration.rounded())
+                .formatted(.units(allowed: [.hours, .minutes, .seconds], width: .wide))
+            description += ", \(length)"
+        }
+        if let date = photo.creationDate {
+            description += ", from \(date.formatted(date: .long, time: .omitted))"
+        }
+        return description
     }
 }
 
 // MARK: - Small views used above
 
-/// One photo, letterboxed on a rounded card.
+/// One photo or video, letterboxed on a rounded card.
+///
+/// Videos show a still frame straight away. With `playsVideo` on, the video
+/// then plays on a loop over it, with a sound button.
 struct PhotoCard: View {
     let photo: PhotoItem
     let targetSize: CGSize
+    let playsVideo: Bool
+    let isMuted: Bool
+    let onToggleMute: () -> Void
 
     @Environment(PhotoLibraryService.self) private var library
     @State private var image: UIImage?
 
-    init(photo: PhotoItem, targetSize: CGSize) {
+    init(
+        photo: PhotoItem,
+        targetSize: CGSize,
+        playsVideo: Bool = false,
+        isMuted: Bool = true,
+        onToggleMute: @escaping () -> Void = {}
+    ) {
         self.photo = photo
         self.targetSize = targetSize
+        self.playsVideo = playsVideo
+        self.isMuted = isMuted
+        self.onToggleMute = onToggleMute
     }
 
     var body: some View {
         RoundedRectangle(cornerRadius: 24, style: .continuous)
             .fill(Color(.secondarySystemBackground))
             .overlay {
-                if let image {
-                    Image(uiImage: image)
-                        .resizable()
-                        .scaledToFit()
-                } else {
-                    ProgressView()
+                ZStack {
+                    if let image {
+                        Image(uiImage: image)
+                            .resizable()
+                            .scaledToFit()
+                    } else {
+                        ProgressView()
+                    }
+                    if photo.isVideo && playsVideo {
+                        VideoPreview(videoID: photo.id, isMuted: isMuted)
+                    }
                 }
             }
             .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+            .overlay(alignment: .bottom) {
+                if photo.isVideo {
+                    videoBar
+                }
+            }
             .shadow(color: .black.opacity(0.12), radius: 12, y: 6)
             .task(id: photo.id) {
                 for await loaded in library.images(for: photo.id, targetSize: targetSize) {
                     image = loaded
                 }
             }
+    }
+
+    private var videoBar: some View {
+        HStack {
+            Label(DurationFormatter.string(for: photo.duration), systemImage: "video.fill")
+                .font(.caption.weight(.semibold).monospacedDigit())
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(.ultraThinMaterial, in: Capsule())
+            Spacer()
+            if playsVideo {
+                Button(action: onToggleMute) {
+                    Image(systemName: isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.subheadline.weight(.semibold))
+                        .frame(width: 40, height: 40)
+                        .background(.ultraThinMaterial, in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(isMuted ? "Turn sound on" : "Turn sound off")
+            }
+        }
+        .padding(12)
     }
 }
 

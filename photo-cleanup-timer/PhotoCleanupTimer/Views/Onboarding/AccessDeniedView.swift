@@ -9,7 +9,7 @@ struct AccessDeniedView: View {
         ContentUnavailableView {
             Label("Photo access is off", systemImage: "photo.on.rectangle.angled")
         } description: {
-            Text("Photo Cleanup Timer needs access to your library to show you photos to review. Turn it on in Settings under Privacy & Security › Photos.")
+            Text("Photo Cleanup Timer needs access to your library to show you photos and videos to review. Turn it on in Settings under Privacy & Security › Photos.")
         } actions: {
             Button("Open Settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) {

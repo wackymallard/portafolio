@@ -1,19 +1,20 @@
 # Photo Cleanup Timer
 
-An iPhone app that helps you clear out old photos **five minutes at a time**. Start a session, swipe right to keep and left to delete, and when the timer runs out you confirm what goes. Short sessions, a daily streak and an optional reminder turn a dreaded chore into a small habit.
+An iPhone app that helps you clear out old photos and videos **five minutes at a time**. Start a session, swipe right to keep and left to delete, and when the timer runs out you confirm what goes. Short sessions, a daily streak and an optional reminder turn a dreaded chore into a small habit.
 
 Planned price: **$9.99/year** (3 free sessions first, optional 1-week free trial). The subscription code is built in but switched off, so the first release can ship free.
 
 ## What it does
 
 - **5-minute sessions** with a countdown ring. The clock pauses if you leave the app, so you always get the full five minutes.
-- **Swipe to decide**: right keeps a photo, left marks it for deletion, Undo takes back the last choice. Buttons and VoiceOver actions work too.
-- **Nothing is deleted mid-session.** The summary screen shows every photo you marked. Tap one to keep it after all, then delete the rest in one go. iOS asks for confirmation, and deleted photos stay in *Recently Deleted* for 30 days.
-- **Four ways to review**: oldest first, this week in past years, random throwback (photos over a year old) and screenshots.
-- **Picks up where you left off.** Reviewed photos are skipped in later sessions.
+- **Swipe to decide**: right keeps a photo or video, left marks it for deletion, Undo takes back the last choice. Buttons and VoiceOver actions work too.
+- **Videos play right on the card**, on a loop and muted, with their length shown. Tap the speaker to hear them; sound then stays on for the rest of the session. Muted previews don't stop music you're listening to.
+- **Nothing is deleted mid-session.** The summary screen shows everything you marked. Tap one to keep it after all, then delete the rest in one go. iOS asks for confirmation, and deleted items stay in *Recently Deleted* for 30 days.
+- **Five ways to review**: oldest first, this week in past years, random throwback (anything over a year old), screenshots, and videos (longest first, since they take the most space). Videos are mixed into the other modes too; turn off *Include videos* in Settings for photo-only sessions.
+- **Picks up where you left off.** Anything already reviewed is skipped in later sessions.
 - **Progress**: daily streak, photos reviewed and deleted, estimated space cleared, time spent.
 - **Daily reminder** notification at a time you choose.
-- **Private**: no accounts, no servers, no analytics. Photos never leave the device.
+- **Private**: no accounts, no servers, no analytics. Photos and videos never leave the device.
 
 ## Run it
 
@@ -23,7 +24,7 @@ Requires a Mac with **Xcode 16 or later**. The app runs on **iOS 17 or later**, 
 2. Select the **PhotoCleanupTimer** target → *Signing & Capabilities*, pick your team, and change the bundle identifier (`com.photocleanuptimer.app`) to one you own.
 3. Choose a simulator or your iPhone and press **⌘R**.
 
-The simulator only has a handful of sample photos. Drag more images onto the simulator window to add them, or run on a real phone to try it on your library.
+The simulator only has a handful of sample photos. Drag images or videos onto the simulator window to add them, or run on a real phone to try it on your library.
 
 ## Tests
 
@@ -41,11 +42,11 @@ In Xcode, **⌘U** runs the same tests.
 |---|---|
 | `PhotoCleanupTimer/App/AppConfig.swift` | **Settings you'll want to change**: session length, the monetization switch, free sessions, product ID, legal links |
 | `PhotoCleanupTimer/Views/Home` | Home screen: streak, start button, review mode picker, stats |
-| `PhotoCleanupTimer/Views/Session` | The session: swipe cards, countdown, summary and deletion |
+| `PhotoCleanupTimer/Views/Session` | The session: swipe cards, video previews, countdown, summary and deletion |
 | `PhotoCleanupTimer/Views/Paywall` | Subscription screen |
-| `PhotoCleanupTimer/Views/Settings` | Reminder, subscription, "review all photos again", about |
-| `PhotoCleanupTimer/Services` | Photo library access (PhotoKit), subscription (StoreKit 2), reminders |
-| `Packages/PhotoCleanupCore` | Logic with no Apple-only dependencies: `SessionClock`, `ReviewSession`, `ReviewQueueBuilder`, `ProgressSnapshot`, `MonetizationPolicy` |
+| `PhotoCleanupTimer/Views/Settings` | Include videos, reminder, subscription, "review everything again", about |
+| `PhotoCleanupTimer/Services` | Photo library access (PhotoKit), subscription (StoreKit 2), reminders, audio for video previews |
+| `Packages/PhotoCleanupCore` | Logic with no Apple-only dependencies: `SessionClock`, `ReviewSession`, `ReviewQueueBuilder`, `ProgressSnapshot`, `MonetizationPolicy`, duration and count formatting |
 | `PhotoCleanupTimer.storekit` | Local StoreKit test setup: the $9.99/year subscription with a 1-week free trial |
 
 Progress is saved as a small JSON file in the app's Application Support folder.
@@ -76,20 +77,19 @@ With Apple's Small Business Program (15% commission) each subscriber brings in a
 - [ ] Your own bundle ID and team.
 - [ ] A real privacy policy URL in `AppConfig.swift`, also entered in App Store Connect.
 - [ ] App Privacy answers: **Data Not Collected** (the app has no analytics or servers).
-- [ ] Screenshots: home screen, a session mid-swipe, the summary.
+- [ ] Screenshots: home screen, a session mid-swipe, a video playing, the summary.
 - [ ] The home-screen name "Photo Cleanup Timer" is long and iOS will shorten it under the icon. Set `INFOPLIST_KEY_CFBundleDisplayName` in the target's build settings if you'd rather pick the short name yourself, e.g. "Photo Cleanup".
 
 ## Known limits
 
-- Photos only. Videos aren't included yet.
 - iPhone only. It runs on iPad in iPhone mode.
-- Choices are held in memory until the summary screen. If iOS closes the app in the middle of a session, that session's choices are lost and those photos come back next time.
+- Videos preview at medium quality so they start quickly. Videos stored only in iCloud download when they come up, which takes a moment on slow connections.
+- Choices are held in memory until the summary screen. If iOS closes the app in the middle of a session, that session's choices are lost and those items come back next time.
 - "Space cleared" comes from PhotoKit's undocumented `fileSize` value, which many cleanup apps use. The app checks that it exists first and shows nothing if it doesn't.
 
 ## Ideas for later
 
 - Find duplicates and near-identical shots with the Vision framework.
-- Include videos (biggest space savings).
 - Home Screen widget showing the streak, and a Live Activity for the countdown.
 - iPad layout.
 - Sync progress across devices with iCloud.

@@ -1,18 +1,36 @@
 import Foundation
 
-/// The few facts about a library photo that the review logic needs.
-/// The app builds these from `PHAsset`s.
+public enum MediaKind: String, Codable, Sendable {
+    case photo
+    case video
+}
+
+/// The few facts about a photo or video in the library that the review
+/// logic needs. The app builds these from `PHAsset`s.
 public struct PhotoItem: Hashable, Sendable {
     /// `PHAsset.localIdentifier`
     public let id: String
     public let creationDate: Date?
     public let isScreenshot: Bool
+    public let kind: MediaKind
+    /// Length in seconds. Always 0 for photos.
+    public let duration: TimeInterval
 
-    public init(id: String, creationDate: Date?, isScreenshot: Bool = false) {
+    public init(
+        id: String,
+        creationDate: Date?,
+        isScreenshot: Bool = false,
+        kind: MediaKind = .photo,
+        duration: TimeInterval = 0
+    ) {
         self.id = id
         self.creationDate = creationDate
         self.isScreenshot = isScreenshot
+        self.kind = kind
+        self.duration = kind == .video ? max(0, duration) : 0
     }
+
+    public var isVideo: Bool { kind == .video }
 }
 
 /// Which photos a session shows, and in what order.
@@ -25,6 +43,8 @@ public enum ReviewMode: String, CaseIterable, Codable, Identifiable, Sendable {
     case randomThrowback
     /// Screenshots, oldest first. Usually the quickest wins.
     case screenshots
+    /// Videos only, longest first. They take up the most space.
+    case videos
 
     public var id: String { rawValue }
 }
@@ -40,27 +60,42 @@ public struct ReviewQueueBuilder: Sendable {
         self.anniversaryWindowDays = anniversaryWindowDays
     }
 
+    /// - Parameter includeVideos: When `false`, videos are left out of every
+    ///   mode except `.videos`, which always shows them.
     public func build(
         from items: [PhotoItem],
         mode: ReviewMode,
         excluding reviewedIDs: Set<String>,
+        includeVideos: Bool = true,
         now: Date,
         limit: Int
     ) -> [PhotoItem] {
         var generator = SystemRandomNumberGenerator()
-        return build(from: items, mode: mode, excluding: reviewedIDs, now: now, limit: limit, using: &generator)
+        return build(
+            from: items,
+            mode: mode,
+            excluding: reviewedIDs,
+            includeVideos: includeVideos,
+            now: now,
+            limit: limit,
+            using: &generator
+        )
     }
 
     public func build<Generator: RandomNumberGenerator>(
         from items: [PhotoItem],
         mode: ReviewMode,
         excluding reviewedIDs: Set<String>,
+        includeVideos: Bool = true,
         now: Date,
         limit: Int,
         using generator: inout Generator
     ) -> [PhotoItem] {
         guard limit > 0 else { return [] }
-        let candidates = items.filter { !reviewedIDs.contains($0.id) }
+        let skipVideos = !includeVideos && mode != .videos
+        let candidates = items.filter { item in
+            !reviewedIDs.contains(item.id) && !(skipVideos && item.isVideo)
+        }
 
         let ordered: [PhotoItem]
         switch mode {
@@ -77,7 +112,9 @@ public struct ReviewQueueBuilder: Sendable {
                 }
                 .shuffled(using: &generator)
         case .screenshots:
-            ordered = Self.oldestFirst(candidates.filter(\.isScreenshot))
+            ordered = Self.oldestFirst(candidates.filter { $0.isScreenshot && !$0.isVideo })
+        case .videos:
+            ordered = Self.longestFirst(candidates.filter(\.isVideo))
         }
         return Array(ordered.prefix(limit))
     }
@@ -96,6 +133,17 @@ public struct ReviewQueueBuilder: Sendable {
             case (.none, .none):
                 return lhs.id < rhs.id
             }
+        }
+    }
+
+    /// Sorts by length, longest first, then oldest first.
+    static func longestFirst(_ items: [PhotoItem]) -> [PhotoItem] {
+        let byAge = oldestFirst(items)
+        let position = Dictionary(uniqueKeysWithValues: byAge.enumerated().map { ($1.id, $0) })
+        return byAge.sorted { lhs, rhs in
+            lhs.duration == rhs.duration
+                ? position[lhs.id, default: 0] < position[rhs.id, default: 0]
+                : lhs.duration > rhs.duration
         }
     }
 

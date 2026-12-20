@@ -7,6 +7,7 @@ struct SessionView: View {
     @Environment(ProgressModel.self) private var progress
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(AppConfig.includeVideosKey) private var includeVideos = true
 
     @State private var model: SessionViewModel
 
@@ -21,7 +22,7 @@ struct SessionView: View {
 
             switch model.phase {
             case .loading:
-                ProgressView("Finding photos…")
+                ProgressView("Finding photos and videos…")
             case .reviewing:
                 ReviewingView(model: model, onClose: { dismiss() })
             case .finished(let reason):
@@ -38,7 +39,11 @@ struct SessionView: View {
             }
         }
         .task {
-            await model.load(from: library, excluding: progress.snapshot.reviewedPhotoIDs)
+            await model.load(
+                from: library,
+                excluding: progress.snapshot.reviewedPhotoIDs,
+                includeVideos: includeVideos
+            )
         }
         .task {
             while !Task.isCancelled {
@@ -53,7 +58,11 @@ struct SessionView: View {
                 model.pause()
             }
         }
-        .onDisappear { library.stopPreheating() }
+        .onAppear { AudioSessionConfigurator.useForMutedPreviews() }
+        .onDisappear {
+            library.stopPreheating()
+            AudioSessionConfigurator.finish()
+        }
         .sensoryFeedback(trigger: model.phase) { _, newPhase in
             if case .finished(.timeUp) = newPhase { return .success }
             return nil

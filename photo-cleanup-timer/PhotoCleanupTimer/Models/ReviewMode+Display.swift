@@ -7,15 +7,17 @@ extension ReviewMode {
         case .thisWeekInPastYears: return "This week, years ago"
         case .randomThrowback: return "Random throwback"
         case .screenshots: return "Screenshots"
+        case .videos: return "Videos"
         }
     }
 
     var subtitle: String {
         switch self {
         case .oldestFirst: return "Start at the very beginning of your library."
-        case .thisWeekInPastYears: return "Photos taken around today's date in past years."
-        case .randomThrowback: return "A shuffle of photos more than a year old."
+        case .thisWeekInPastYears: return "Taken around today's date in past years."
+        case .randomThrowback: return "A shuffle of anything more than a year old."
         case .screenshots: return "Old screenshots are the quickest wins."
+        case .videos: return "Longest first. Videos take up the most space."
         }
     }
 
@@ -25,6 +27,7 @@ extension ReviewMode {
         case .thisWeekInPastYears: return "calendar"
         case .randomThrowback: return "shuffle"
         case .screenshots: return "camera.viewfinder"
+        case .videos: return "video"
         }
     }
 
@@ -32,13 +35,15 @@ extension ReviewMode {
     var emptyMessage: String {
         switch self {
         case .oldestFirst:
-            return "You've reviewed every photo in your library. Impressive!"
+            return "You've reviewed everything in your library. Impressive!"
         case .thisWeekInPastYears:
-            return "There are no unreviewed photos from this week in past years. Try another mode, or check back tomorrow."
+            return "Nothing left to review from this week in past years. Try another mode, or check back tomorrow."
         case .randomThrowback:
-            return "You've reviewed every photo that's more than a year old."
+            return "You've reviewed everything that's more than a year old."
         case .screenshots:
             return "No unreviewed screenshots left. Nice and tidy."
+        case .videos:
+            return "No unreviewed videos left. Nice work."
         }
     }
 }

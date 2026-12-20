@@ -6,9 +6,12 @@ enum AppConfig {
     /// Length of one cleanup session.
     static let sessionLength: TimeInterval = 5 * 60
 
-    /// Most photos loaded into one session. Nobody gets through more than
+    /// Most photos and videos loaded into one session. Nobody gets through more than
     /// this in five minutes, and it keeps memory use small.
     static let maxPhotosPerSession = 500
+
+    /// UserDefaults key for Settings' "Include videos" switch.
+    static let includeVideosKey = "sessions.includeVideos"
 
     // MARK: Monetization
 

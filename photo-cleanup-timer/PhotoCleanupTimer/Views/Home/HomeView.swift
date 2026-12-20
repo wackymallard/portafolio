@@ -193,8 +193,8 @@ private struct StatsGrid: View {
 
     var body: some View {
         LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 12) {
-            StatTile(value: snapshot.photosReviewed.formatted(), label: "Photos reviewed", systemImage: "photo.stack")
-            StatTile(value: snapshot.photosDeleted.formatted(), label: "Photos deleted", systemImage: "trash")
+            StatTile(value: snapshot.photosReviewed.formatted(), label: "Reviewed", systemImage: "photo.stack")
+            StatTile(value: snapshot.photosDeleted.formatted(), label: "Deleted", systemImage: "trash")
             StatTile(
                 value: ByteCountFormatter.string(fromByteCount: snapshot.bytesCleared, countStyle: .file),
                 label: "Space cleared",
@@ -246,7 +246,7 @@ private struct LimitedAccessNote: View {
         VStack(alignment: .leading, spacing: 10) {
             Label("Only some photos are shared", systemImage: "photo.badge.checkmark")
                 .font(.subheadline.weight(.semibold))
-            Text("Sessions only include the photos you chose. To review your whole library, allow Full Access in Settings.")
+            Text("Sessions only include the photos and videos you chose. To review your whole library, allow Full Access in Settings.")
                 .font(.footnote)
                 .foregroundStyle(.secondary)
             Button("Open Settings") {

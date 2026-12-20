@@ -90,7 +90,8 @@ final class ReviewQueueBuilderTests: XCTestCase {
 
     func testEveryModeHasAStableRawValueForSettingsStorage() {
         XCTAssertEqual(ReviewMode(rawValue: "oldestFirst"), .oldestFirst)
-        XCTAssertEqual(ReviewMode.allCases.count, 4)
-        XCTAssertEqual(Set(ReviewMode.allCases.map(\.id)).count, 4)
+        XCTAssertEqual(ReviewMode(rawValue: "videos"), .videos)
+        XCTAssertEqual(ReviewMode.allCases.count, 5)
+        XCTAssertEqual(Set(ReviewMode.allCases.map(\.id)).count, 5)
     }
 }

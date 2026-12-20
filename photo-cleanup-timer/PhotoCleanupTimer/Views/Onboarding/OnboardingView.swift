@@ -16,7 +16,7 @@ struct OnboardingView: View {
                 Text("Photo Cleanup Timer")
                     .font(.largeTitle.bold())
                     .multilineTextAlignment(.center)
-                Text("Tidy years of photos without giving up a weekend.")
+                Text("Tidy years of photos and videos without giving up a weekend.")
                     .font(.title3)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -36,7 +36,7 @@ struct OnboardingView: View {
                 OnboardingRow(
                     systemImage: "checkmark.shield",
                     title: "You stay in control",
-                    detail: "Nothing is deleted until you confirm, and deleted photos stay in Recently Deleted for 30 days."
+                    detail: "Nothing is deleted until you confirm, and deleted items stay in Recently Deleted for 30 days."
                 )
             }
 
@@ -59,7 +59,7 @@ struct OnboardingView: View {
                 .controlSize(.large)
                 .disabled(isRequesting)
 
-                Text("Your photos never leave your device.")
+                Text("Your photos and videos never leave your device.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
