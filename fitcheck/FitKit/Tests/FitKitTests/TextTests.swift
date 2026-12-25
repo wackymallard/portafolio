@@ -123,7 +123,7 @@ import Testing
     @Test func namesTheDoorThatStopsIt() throws {
         let (report, piece) = report(doorWidth: 32)
         let check = try #require(report.deciding)
-        #expect(wording.headline(check.fit) == "Won't fit")
+        #expect(wording.headline(report) == "Won't fit")
         #expect(wording.reason(check) == "Front door is 2 in too narrow.")
         #expect(wording.badge(check) == "2 in over")
         #expect(wording.detail(check, for: piece).hasPrefix("Needs a doorway at least 34 in wide."))
@@ -132,6 +132,17 @@ import Testing
     @Test func listsEverySideThatIsTooBig() throws {
         let (report, _) = report(doorWidth: 40, spotWidth: 80)
         #expect(try wording.reason(#require(report.deciding)) == "It's 4 in too wide and 2 in too deep for Living room.")
+    }
+
+    @Test func onlySaysItFitsOnceEverythingIsChecked() {
+        let door = Opening(name: "Front door", shape: .doorway(width: 1000, height: 2000))
+        let spot = Spot(name: "Living room", width: 3000)
+        let loose = Piece(name: "Sofa", kind: .sofa, size: sofa)
+        let placed = Piece(name: "Sofa", kind: .sofa, size: sofa, spotID: spot.id)
+        #expect(wording.headline(Household().report(for: loose)) == nil)
+        #expect(wording.headline(Household(openings: [door]).report(for: loose)) == "It gets in")
+        #expect(wording.headline(Household(spots: [spot]).report(for: placed)) == "It fits the spot")
+        #expect(wording.headline(Household(openings: [door], spots: [spot]).report(for: placed)) == "It fits")
     }
 
     @Test func saysHowToCarryIt() {

@@ -17,6 +17,8 @@ public struct TurnFit: Hashable, Sendable {
     /// Negative when that much is missing from both.
     public let hallRoom: Double
     public let ceilingRoom: Double
+    /// Set when the piece goes around standing on its longest side.
+    public let standUp: StandUpFit?
 
     public var room: Double { min(hallRoom, ceilingRoom) }
 
@@ -32,6 +34,7 @@ public struct TurnFit: Hashable, Sendable {
             let length: Double
             let thickness: Double
             let turn: (room: Double, angle: Double?)
+            let standUp: StandUpFit?
             let ceilingRoom: Double
             var room: Double { min(turn.room, ceilingRoom) }
         }
@@ -42,14 +45,15 @@ public struct TurnFit: Hashable, Sendable {
             let length = footprint.max()!
             let thickness = footprint.min()!
             // Standing a piece on its longest side swings it past its own diagonal.
-            let isTall = !staysUpright && size[up] > length
-            let headroom = isTall ? hypotenuse(size[up], thickness) : size[up]
+            let standUp = !staysUpright && size[up] > length
+                ? StandUpFit(height: size[up], base: thickness, ceiling: ceiling) : nil
             return Option(
                 up: up,
                 length: length,
                 thickness: thickness,
                 turn: Self.tightest(length: length, thickness: thickness, before: before, after: after),
-                ceilingRoom: settled(ceiling - headroom)
+                standUp: standUp,
+                ceilingRoom: standUp?.room ?? settled(ceiling - size[up])
             )
         }
         let best = easiest(options, room: \.room)!
@@ -63,6 +67,7 @@ public struct TurnFit: Hashable, Sendable {
         angle = best.turn.angle
         hallRoom = best.turn.room
         ceilingRoom = best.ceilingRoom
+        standUp = best.standUp
     }
 
     static func tightest(

@@ -41,6 +41,9 @@ public struct Report: Hashable, Sendable {
     /// Nil when there's nothing to check against yet.
     public var fit: Fit? { checks.map(\.fit).min() }
 
+    public var checksSpot: Bool { checks.contains { $0.id == .spot } }
+    public var checksWayIn: Bool { checks.contains { $0.id != .spot } }
+
     /// The check that decides the answer. The first problem on the way in, or else the tightest squeeze.
     public var deciding: Check? {
         checks.first { $0.fit == .wontFit } ?? checks.min { $0.room < $1.room }

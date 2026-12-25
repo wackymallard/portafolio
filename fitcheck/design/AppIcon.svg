@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect width="1024" height="1024" fill="#1F4FD8"/>
+  <!-- the room behind the doorway -->
+  <path d="M232 860V196h560v664z" fill="#163A9F"/>
+  <!-- the sofa -->
+  <g fill="#FFC83D">
+    <rect x="322" y="470" width="380" height="220" rx="52"/>
+    <rect x="334" y="800" width="44" height="60" rx="10"/>
+    <rect x="646" y="800" width="44" height="60" rx="10"/>
+  </g>
+  <g fill="#FFC83D" stroke="#163A9F" stroke-width="16">
+    <path d="M340 734h344v84H340z"/>
+    <rect x="352" y="630" width="320" height="112" rx="30"/>
+    <rect x="282" y="590" width="112" height="236" rx="50"/>
+    <rect x="630" y="590" width="112" height="236" rx="50"/>
+  </g>
+  <!-- the door frame -->
+  <path d="M232 860V196h560v664" fill="none" stroke="#fff" stroke-width="52" stroke-linejoin="round"/>
+  <!-- the measurement across it -->
+  <g fill="none" stroke="#fff" stroke-width="26" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M308 350h408M356 302l-48 48 48 48M668 302l48 48-48 48"/>
+  </g>
+</svg>

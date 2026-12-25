@@ -33,6 +33,11 @@ public struct DoorwayFit: Hashable, Sendable {
     public let across: Double
     public let up: Double
     public let problem: Problem?
+    private var tippedSide: TippedSide?
+
+    private struct TippedSide: Hashable, Sendable {
+        var depth, height, diagonal: Double
+    }
 
     public var room: Double {
         switch problem {
@@ -70,6 +75,9 @@ public struct DoorwayFit: Hashable, Sendable {
             (pose, across, up) = lowest
             problem = .tooLow(by: lowest.up - doorHeight)
         }
+        if pose.isTipped, let diagonalDepth {
+            tippedSide = TippedSide(depth: size.depth, height: size.height, diagonal: diagonalDepth)
+        }
     }
 
     typealias Option = (pose: Pose, across: Double, up: Double)
@@ -86,6 +94,21 @@ public struct DoorwayFit: Hashable, Sendable {
             options.append(tipped)
         }
         return options
+    }
+
+    /// The outline seen through the doorway of a piece that's tipped back, starting from the
+    /// doorway's left side and the floor. Nil when it isn't tipped.
+    public var tippedCorners: [(x: Double, y: Double)]? {
+        guard pose.isTipped, let side = tippedSide else { return nil }
+        let cosine = side.diagonal / side.height
+        let sine = (1 - cosine * cosine).squareRoot()
+        // Where the slope from the top of the back comes out, at the front of the arms.
+        let front = max(0, side.height - side.depth * sine / cosine)
+        // From the side, with the back bottom edge at 0,0 and the back going up.
+        let corners: [(Double, Double)] = [(0, 0), (side.depth, 0), (side.depth, front), (0, side.height)]
+        return corners.map { depth, height in
+            (x: depth * sine + height * cosine, y: depth * cosine - height * sine + side.height * sine)
+        }
     }
 
     /// Tipped back, a sofa's sloping front runs up one side of the doorway and its back

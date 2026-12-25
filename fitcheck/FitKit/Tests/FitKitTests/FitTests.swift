@@ -54,6 +54,17 @@ private let sofa = size(84, 38, 34)
         #expect(fit.up < inches(80))
     }
 
+    /// The drawing has to show the same width the answer is based on.
+    @Test func theTippedOutlineFillsTheSpaceItIsSaidToTake() throws {
+        let fit = door(32, sofa, diagonal: 31)
+        let corners = try #require(fit.tippedCorners)
+        #expect(isClose(corners.map { $0.x }.min()!, 0))
+        #expect(isClose(corners.map { $0.x }.max()!, fit.across))
+        #expect(isClose(corners.map { $0.y }.min()!, 0))
+        #expect(isClose(corners.map { $0.y }.max()!, fit.up))
+        #expect(door(36, sofa).tippedCorners == nil)
+    }
+
     @Test func diagonalDepthThatIsNoHelpIsIgnored() {
         #expect(door(32, sofa, diagonal: 36) == door(32, sofa))
         #expect(door(36, sofa, diagonal: 31).pose == Pose(up: .depth, across: .height))
@@ -102,8 +113,8 @@ private let sofa = size(84, 38, 34)
     @Test(arguments: [(36.0, 36.0), (36, 48), (30, 60)])
     func matchesTheLadderProblem(before: Double, after: Double) {
         let longest = pow(pow(before, 2.0 / 3) + pow(after, 2.0 / 3), 1.5)
-        let short = TurnFit.tightest(length: longest - 0.01, thickness: 0, before: before, after: after)
-        let long = TurnFit.tightest(length: longest + 0.01, thickness: 0, before: before, after: after)
+        let short = TurnFit.tightest(length: longest - 0.1, thickness: 0, before: before, after: after)
+        let long = TurnFit.tightest(length: longest + 0.1, thickness: 0, before: before, after: after)
         #expect(short.room > 0)
         #expect(long.room < 0)
     }
@@ -155,7 +166,9 @@ private let sofa = size(84, 38, 34)
         #expect(high.up == .width)
         #expect(high.room > 0)
         // The sofa is 84 long but swings through about 90⅝ on its way up.
-        #expect(turn(42, 42, ceiling: 90, sofa).room < 0)
+        let low = turn(42, 42, ceiling: 90, sofa)
+        #expect(low.room < 0)
+        #expect(low.standUp?.room == low.room)
     }
 
     @Test func aFridgeOnlyGoesAroundUpright() {

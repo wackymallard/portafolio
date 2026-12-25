@@ -1,4 +1,4 @@
-/// Stands a tall piece up after it came in lying down.
+/// Swings a tall piece from lying down to standing.
 ///
 /// On the way up it's as tall as its diagonal, which is how a wardrobe that's shorter
 /// than the ceiling can still get stuck.
@@ -12,8 +12,12 @@ public struct StandUpFit: Hashable, Sendable {
     public var room: Double { settled(ceiling - needed) }
 
     public init(size: Dimensions, ceiling: Double) {
-        height = size.height
-        base = min(size.width, size.depth)
+        self.init(height: size.height, base: min(size.width, size.depth), ceiling: ceiling)
+    }
+
+    init(height: Double, base: Double, ceiling: Double) {
+        self.height = height
+        self.base = base
         self.ceiling = ceiling
     }
 

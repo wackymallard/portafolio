@@ -8,11 +8,16 @@ public struct Wording: Sendable {
 
     // MARK: The answer
 
-    public func headline(_ fit: Fit) -> String {
-        switch fit {
-        case .fits: "It fits"
-        case .tight: "Tight fit"
-        case .wontFit: "Won't fit"
+    /// Only says "It fits" once both the way in and the spot have been checked.
+    /// Nil when there's nothing to check against yet.
+    public func headline(_ report: Report) -> String? {
+        switch report.fit {
+        case .fits:
+            if !report.checksSpot { return "It gets in" }
+            return report.checksWayIn ? "It fits" : "It fits the spot"
+        case .tight: return "Tight fit"
+        case .wontFit: return "Won't fit"
+        case nil: return nil
         }
     }
 
@@ -20,7 +25,7 @@ public struct Wording: Sendable {
     public func reason(_ check: Check) -> String {
         switch check.fit {
         case .fits:
-            return "At least \(unit.spare(check.room)) to spare everywhere."
+            return "At least \(unit.spare(check.room)) to spare."
         case .tight:
             let moment = check.id == .standUp ? "while you stand it up" : "at \(check.place)"
             return "\(spare(check.room)) \(moment). Measure both again before you buy."
@@ -119,7 +124,10 @@ public struct Wording: Sendable {
     private func turn(_ fit: TurnFit, _ piece: Piece) -> String {
         if fit.room < 0 {
             if fit.ceilingRoom < fit.hallRoom {
-                return "Needs a ceiling at least \(unit.missing(fit.ceiling - fit.ceilingRoom)) high."
+                let ceiling = "a ceiling at least \(unit.missing(fit.ceiling - fit.ceilingRoom)) high"
+                return fit.standUp == nil
+                    ? "Needs \(ceiling)."
+                    : "It's too long to turn here lying down, and standing it on end needs \(ceiling)."
             }
             return "Both sides of the turn would have to be \(unit.missing(-fit.hallRoom)) wider."
         }
