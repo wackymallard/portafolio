@@ -4,8 +4,8 @@ import Foundation
 struct DateScanner {
     struct Match: Equatable {
         let day: CalendarDay
-        /// True for dates like 03/04/2027 that read as two different, equally plausible days.
-        let isAmbiguous: Bool
+        /// The other way to read a date like 03/04/2027, when that day is in range too.
+        let otherReading: CalendarDay?
         let position: Int
     }
 
@@ -22,7 +22,7 @@ struct DateScanner {
                 plausible.append(day)
             }
             guard let best = plausible.first else { return }
-            found.append(Match(day: best, isAmbiguous: plausible.count > 1,
+            found.append(Match(day: best, otherReading: plausible.dropFirst().first,
                                position: text.distance(from: text.startIndex, to: index)))
         }
 

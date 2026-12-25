@@ -103,6 +103,7 @@ final class ReceiptParserTests: XCTestCase {
         XCTAssertNil(StorePolicy.match("Bizarra"))
         XCTAssertEqual(StorePolicy.match("Apple Store, Fifth Avenue")?.name, "Apple")
         XCTAssertEqual(StorePolicy.match("H & M Hennes")?.name, "H&M")
+        XCTAssertEqual(parse("LIBRERIA SOL, S.A.").merchant, "Libreria Sol, S.A.")
         XCTAssertEqual(StorePolicy.match("MACY’S")?.name, "Macy's")
     }
 
@@ -127,9 +128,21 @@ final class ReceiptParserTests: XCTestCase {
 
     func testNumericDateIsNotAmbiguousWhenOnlyOneReadingWorks() {
         // Day 20 can't be a month.
-        XCTAssertEqual(parse("Shop\n12/20/2026", dayFirst: true).purchaseDay?.key, 2026_12_20)
-        // Dec 1, 2026 has happened; Jan 12, 2026 has too, so this stays ambiguous.
-        XCTAssertTrue(parse("Shop\n12/01/2026").purchaseDayIsAmbiguous)
+        let receipt = parse("Shop\n12/20/2026", dayFirst: true)
+        XCTAssertEqual(receipt.purchaseDay?.key, 2026_12_20)
+        XCTAssertFalse(receipt.purchaseDayIsAmbiguous)
+    }
+
+    func testRecentDateIsNotAmbiguousWhenTheOtherReadingIsMonthsOld() {
+        // Dec 2 was three weeks ago; Feb 12 was ten months ago.
+        XCTAssertFalse(parse("Shop\n12/02/2026").purchaseDayIsAmbiguous)
+
+        let european = parse("Shop\n12/02/2026", dayFirst: true)
+        XCTAssertEqual(european.purchaseDay?.key, 2026_02_12)
+        XCTAssertTrue(european.purchaseDayIsAmbiguous)
+
+        // Dec 11 and Nov 12 are both recent.
+        XCTAssertTrue(parse("Shop\n12/11/2026").purchaseDayIsAmbiguous)
     }
 
     func testFutureReadingOfPurchaseDateIsRejected() {
@@ -192,7 +205,8 @@ final class ReceiptParserTests: XCTestCase {
 
     func testReturnByPhrasings() {
         for text in ["Return by 01/20/2027", "Returns accepted through Jan 20, 2027", "Last day to return: 01/20/2027",
-                     "Items can be returned until\n01/20/2027", "Return deadline 20 Jan 2027", "Devoluciones hasta el 20 de enero de 2027"] {
+                     "Items can be returned until\n01/20/2027", "Return deadline 20 Jan 2027",
+                     "Return window closes on Jan 20, 2027", "Devoluciones hasta el 20 de enero de 2027"] {
             XCTAssertEqual(parse("Shop\n12/20/2026\n\(text)").printedDeadline?.key, 2027_01_20, text)
         }
     }

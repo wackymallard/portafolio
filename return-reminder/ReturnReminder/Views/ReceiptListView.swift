@@ -68,7 +68,7 @@ struct ReceiptListView: View {
         } else {
             List {
                 if reminders.authorization == .denied { RemindersOffRow() }
-                section("Return this week", active.filter { (0...7).contains(daysLeft($0)) })
+                section("Next 7 days", active.filter { (0...7).contains(daysLeft($0)) })
                 section("Later", active.filter { daysLeft($0) > 7 })
                 section("Window ended", active.filter { daysLeft($0) < 0 })
                 section("Done", receipts.filter { $0.status != .active }.reversed())

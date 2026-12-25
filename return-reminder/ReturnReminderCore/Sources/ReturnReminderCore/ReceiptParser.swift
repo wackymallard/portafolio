@@ -4,7 +4,7 @@ import Foundation
 public struct ParsedReceipt: Equatable, Sendable {
     public var merchant: String?
     public var purchaseDay: CalendarDay?
-    /// True when the date could be read as day/month or month/day.
+    /// True when the date could be read as day/month or month/day, and both are plausible.
     public var purchaseDayIsAmbiguous = false
     public var total: Decimal?
     public var currencyCode: String?
@@ -39,7 +39,7 @@ public struct ReceiptParser: Sendable {
         receipt.merchant = merchant(rows: rows, folded: folded)
         if let purchase = purchaseDate(folded) {
             receipt.purchaseDay = purchase.day
-            receipt.purchaseDayIsAmbiguous = purchase.isAmbiguous
+            receipt.purchaseDayIsAmbiguous = isAmbiguous(purchase)
         }
         receipt.total = total(folded)
         receipt.currencyCode = currency(rows)
@@ -81,6 +81,14 @@ public struct ReceiptParser: Sendable {
             .compactMap { row in scanner.matches(in: row, within: range).first.map { (row, $0) } }
         let labeled = candidates.first { $0.0.contains(#/\b(?:date|fecha)\b/#) }
         return (labeled ?? candidates.first)?.1
+    }
+
+    /// People scan receipts soon after buying. When the usual reading is recent and the other one is
+    /// months old, the usual one is right, and a warning would only be noise.
+    private func isAmbiguous(_ date: DateScanner.Match) -> Bool {
+        guard let other = date.otherReading else { return false }
+        let recent = today.adding(days: -60)
+        return date.day < recent || other >= recent
     }
 
     // MARK: Total
@@ -126,7 +134,7 @@ public struct ReceiptParser: Sendable {
         let scanner = DateScanner(dayFirst: dayFirst)
         let earliest = purchase ?? today.adding(days: -365)
         let range = earliest...earliest.adding(days: 2 * 365)
-        let phrase = #/return(?:s|ed|able)?\b.{0,40}\b(?:by|until|till|through|thru|before)\b|(?:last day|deadline)\b.{0,20}\breturn|return (?:deadline|end date|expires)|(?:devol\w*|cambi\w*)\b.{0,40}\b(?:hasta|antes del?)\b|fecha limite/#
+        let phrase = #/return(?:s|ed|able)?\b.{0,40}\b(?:by|until|till|through|thru|before)\b|(?:last day|deadline)\b.{0,20}\breturn|return (?:deadline|end date|expires)|return (?:window|period|policy)\b.{0,20}\b(?:closes|ends|expires)|(?:devol\w*|cambi\w*)\b.{0,40}\b(?:hasta|antes del?)\b|fecha limite/#
         // Some stores print a small table headed "POLICY EXPIRES ON", with one line per policy.
         let table = #/policy expires/#
 
@@ -187,7 +195,8 @@ private extension String {
     var readableCase: String {
         guard self == uppercased() else { return self }
         return split(separator: " ")
-            .map { $0.prefix(1) + $0.dropFirst().lowercased() }
+            // Abbreviations such as "S.A." stay as they are.
+            .map { $0.contains(".") ? $0 : $0.prefix(1) + $0.dropFirst().lowercased() }
             .joined(separator: " ")
     }
 }
