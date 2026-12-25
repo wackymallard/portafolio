@@ -38,7 +38,7 @@ jobs:
             -project FridgeRescue.xcodeproj -scheme FridgeRescue \
             -destination "id=$device" -resultBundlePath results.xcresult \
             -only-testing:${{ matrix.tests }} \
-            CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E "error:|warning:|Test [Cc]ase|Test run|✘|\*\* " || {
+            CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E "\.swift:[0-9]+.*(error|warning):|Test Case|Test run|✘|\*\* " || {
               tail -60 build.log
               exit 1
             }

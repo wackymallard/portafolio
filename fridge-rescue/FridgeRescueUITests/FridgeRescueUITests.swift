@@ -91,12 +91,11 @@ final class FridgeRescueUITests: XCTestCase {
         let salmon = row(startingWith: "Salmon", in: app)
         XCTAssertTrue(salmon.waitForExistence(timeout: 5))
         salmon.tap()
-        let delete = app.buttons["Delete"]
-        XCTAssertTrue(delete.waitForExistence(timeout: 5))
-        if !delete.isHittable { app.swipeUp() }
-        delete.tap()
+        XCTAssertTrue(app.navigationBars["Edit food"].waitForExistence(timeout: 5))
+        app.swipeUp()
+        app.buttons["Delete"].tap()
         XCTAssertTrue(app.staticTexts["Delete Salmon fillets?"].waitForExistence(timeout: 5))
-        app.buttons.matching(identifier: "Delete").allElementsBoundByIndex.last?.tap()
+        app.buttons["Delete food"].tap()
         XCTAssertTrue(salmon.waitForNonExistence(timeout: 5))
     }
 

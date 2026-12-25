@@ -155,7 +155,7 @@ struct FoodFormView: View {
                 .confirmationDialog(
                     "Delete \(item.name)?", isPresented: $isConfirmingDelete, titleVisibility: .visible
                 ) {
-                    Button("Delete", role: .destructive) {
+                    Button("Delete food", role: .destructive) {
                         onDelete()
                         dismiss()
                     }
