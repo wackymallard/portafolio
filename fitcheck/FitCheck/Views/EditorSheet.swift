@@ -3,6 +3,8 @@ import SwiftUI
 /// The frame every editor shares: a form with Cancel and Save.
 struct EditorSheet<Content: View>: View {
     let title: String
+    /// The labels of the main length fields, in the order people fill them in.
+    let lengths: [String]
     let canSave: Bool
     let save: () -> Void
     @ViewBuilder let content: Content
@@ -12,7 +14,7 @@ struct EditorSheet<Content: View>: View {
     var body: some View {
         NavigationStack {
             Form { content }
-                .lengthKeyboard()
+                .lengthKeyboard(order: lengths)
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {

@@ -35,7 +35,11 @@ struct OpeningEditor: View {
     }
 
     var body: some View {
-        EditorSheet(title: isNew ? "New Opening" : "Edit Opening", canSave: shape != nil, save: save) {
+        EditorSheet(
+            title: isNew ? "New Opening" : "Edit Opening",
+            lengths: kind == .doorway ? ["Width", "Height"] : ["Width before", "Width after", "Ceiling height"],
+            canSave: shape != nil, save: save
+        ) {
             Section {
                 Picker("Type", selection: $kind) {
                     Text("Doorway").tag(Kind.doorway)
@@ -48,6 +52,7 @@ struct OpeningEditor: View {
 
             Section {
                 TextField("Name", text: $name, prompt: Text(defaultName))
+                    .accessibilityLabel("Name")
                     .textInputAutocapitalization(.sentences)
             }
 

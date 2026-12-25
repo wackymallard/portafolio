@@ -40,10 +40,14 @@ struct PieceEditor: View {
     }
 
     var body: some View {
-        EditorSheet(title: isNew ? "Check Furniture" : "Edit Furniture", canSave: piece != nil, save: save) {
+        EditorSheet(
+            title: isNew ? "Check Furniture" : "Edit Furniture", lengths: ["Width", "Depth", "Height"],
+            canSave: piece != nil, save: save
+        ) {
             Section {
                 KindPicker(kind: $kind)
                 TextField("Name", text: $name, prompt: Text(kind.name))
+                    .accessibilityLabel("Name")
                     .textInputAutocapitalization(.sentences)
             }
             .onChange(of: kind) { staysUpright = kind.usuallyStaysUpright }

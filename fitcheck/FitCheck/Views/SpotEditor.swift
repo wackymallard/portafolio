@@ -28,9 +28,13 @@ struct SpotEditor: View {
     }
 
     var body: some View {
-        EditorSheet(title: isNew ? "New Spot" : "Edit Spot", canSave: width != nil, save: save) {
+        EditorSheet(
+            title: isNew ? "New Spot" : "Edit Spot", lengths: ["Width", "Depth", "Height"],
+            canSave: width != nil, save: save
+        ) {
             Section {
                 TextField("Name", text: $name, prompt: Text(defaultName))
+                    .accessibilityLabel("Name")
                     .textInputAutocapitalization(.sentences)
             }
 

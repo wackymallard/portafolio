@@ -9,6 +9,7 @@ struct LengthField: View {
     @Binding var length: Double?
 
     @Environment(\.lengthUnit) private var unit
+    @Environment(\.lengthFocus) private var focus
     @State private var text = ""
 
     init(_ label: String, prompt: String = "0", length: Binding<Double?>) {
@@ -21,11 +22,11 @@ struct LengthField: View {
         HStack {
             Text(label)
                 .accessibilityHidden(true)
-            TextField(label, text: $text, prompt: Text(prompt))
-                .keyboardType(.decimalPad)
-                .multilineTextAlignment(.trailing)
-                .foregroundStyle(text.isEmpty || length != nil ? Color.primary : Color(.wontFit))
-                .focusedValue(\.lengthText, $text)
+            if let focus {
+                field.focused(focus, equals: label)
+            } else {
+                field
+            }
             Text(unit.symbol)
                 .foregroundStyle(.secondary)
                 .accessibilityHidden(true)
@@ -43,6 +44,28 @@ struct LengthField: View {
 
 extension LengthField {
     private var shown: String { length.map(unit.number) ?? "" }
+
+    private var field: some View {
+        TextField(label, text: $text, prompt: Text(prompt))
+            .keyboardType(.decimalPad)
+            .multilineTextAlignment(.trailing)
+            .foregroundStyle(text.isEmpty || length != nil ? Color.primary : Color(.wontFit))
+            .focusedValue(\.lengthText, $text)
+            // Without this, VoiceOver only reads the prompt.
+            .accessibilityLabel(label)
+    }
+}
+
+/// The label of the length field being typed in, shared by the fields of one form.
+private struct LengthFocusKey: EnvironmentKey {
+    static var defaultValue: FocusState<String?>.Binding? { nil }
+}
+
+extension EnvironmentValues {
+    fileprivate var lengthFocus: FocusState<String?>.Binding? {
+        get { self[LengthFocusKey.self] }
+        set { self[LengthFocusKey.self] = newValue }
+    }
 }
 
 private struct LengthTextKey: FocusedValueKey {
@@ -57,18 +80,29 @@ extension FocusedValues {
 }
 
 extension View {
-    /// Adds tape measure fractions and a Done button above the keyboard for the length fields inside.
-    func lengthKeyboard() -> some View {
-        modifier(LengthKeyboard())
+    /// Adds tape measure fractions and a Next or Done button above the keyboard for the length fields inside.
+    /// - Parameter order: The labels of the fields that Next goes through.
+    func lengthKeyboard(order: [String]) -> some View {
+        modifier(LengthKeyboard(order: order))
     }
 }
 
 private struct LengthKeyboard: ViewModifier {
+    let order: [String]
+
+    @FocusState private var focus: String?
     @FocusedBinding(\.lengthText) private var text
     @Environment(\.lengthUnit) private var unit
 
+    /// Nil on the last field, and on fields that aren't part of the order.
+    private var next: String? {
+        guard let focus, let index = order.firstIndex(of: focus) else { return nil }
+        return order.dropFirst(index + 1).first
+    }
+
     func body(content: Content) -> some View {
         content
+            .environment(\.lengthFocus, $focus)
             .scrollDismissesKeyboard(.interactively)
             .toolbar {
                 ToolbarItemGroup(placement: .keyboard) {
@@ -82,12 +116,8 @@ private struct LengthKeyboard: ViewModifier {
                             }
                         }
                         Spacer()
-                        Button("Done") {
-                            UIApplication.shared.sendAction(
-                                #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil
-                            )
-                        }
-                        .fontWeight(.semibold)
+                        Button(next == nil ? "Done" : "Next") { focus = next }
+                            .fontWeight(.semibold)
                     }
                 }
             }
