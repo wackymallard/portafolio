@@ -21,8 +21,19 @@ struct DogRoutineApp: App {
     }
 }
 
-/// Invitation links reach the app through the scene delegate, which SwiftUI has no equivalent for.
 final class AppDelegate: NSObject, UIApplicationDelegate {
+    /// Also runs when a change from someone else's phone wakes the app in the background.
+    func application(
+        _ application: UIApplication,
+        didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil
+    ) -> Bool {
+        if let sharing = AppModel.shared.sharing {
+            sharing.start()
+            application.registerForRemoteNotifications()
+        }
+        return true
+    }
+
     func application(
         _ application: UIApplication, configurationForConnecting session: UISceneSession,
         options: UIScene.ConnectionOptions
@@ -33,6 +44,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     }
 }
 
+/// Invitation links arrive here. SwiftUI has no equivalent.
 final class SceneDelegate: NSObject, UIWindowSceneDelegate {
     /// The link opened the app.
     func scene(

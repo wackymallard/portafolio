@@ -18,7 +18,6 @@ final class AppModel {
         if LaunchOptions.usesDemoData { store.loadDemo() }
         #endif
         sharing = FamilySharing(store: store, folder: folder)
-        sharing?.start()
     }
 
     func receive(_ invitation: CKShare.Metadata) {

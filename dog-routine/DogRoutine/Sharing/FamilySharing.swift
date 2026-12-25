@@ -1,7 +1,6 @@
 import CloudKit
 import Observation
 import RoutineKit
-import UIKit
 
 /// Keeps the family's phones showing the same routine, through iCloud.
 ///
@@ -57,12 +56,11 @@ final class FamilySharing {
             self?.upload(saved: saved, removed: removed)
         }
         startEngine()
-        UIApplication.shared.registerForRemoteNotifications()
     }
 
     /// Checks for news right away, for when the app comes to the front.
     func refresh() async {
-        account = try? await container.accountStatus()
+        await checkAccount()
         guard account == .available else { return }
         try? await engine.fetchChanges()
     }
@@ -276,7 +274,11 @@ final class FamilySharing {
         @unknown default:
             break
         }
-        Task { account = try? await container.accountStatus() }
+        Task { await checkAccount() }
+    }
+
+    private func checkAccount() async {
+        account = (try? await container.accountStatus()) ?? .couldNotDetermine
     }
 }
 
