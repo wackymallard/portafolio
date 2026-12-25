@@ -49,7 +49,8 @@ struct ReceiptEditorView: View {
                 }
             }
         }
-        .interactiveDismissDisabled(draft != request.draft)
+        // A stray swipe shouldn't throw away edits or a fresh scan; Cancel still does.
+        .interactiveDismissDisabled(draft != request.draft || (request.receipt == nil && !request.pages.isEmpty))
     }
 
     private var alerts: some View {
