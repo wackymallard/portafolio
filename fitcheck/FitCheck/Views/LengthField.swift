@@ -104,22 +104,42 @@ private struct LengthKeyboard: ViewModifier {
         content
             .environment(\.lengthFocus, $focus)
             .scrollDismissesKeyboard(.interactively)
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    if text != nil {
-                        if unit == .inches {
-                            ForEach(Fractions.eighths, id: \.self) { fraction in
-                                Button(String(fraction)) {
-                                    text = LengthUnit.settingFraction(fraction, in: text ?? "")
-                                }
-                                .font(.title3)
-                            }
-                        }
-                        Spacer()
-                        Button(next == nil ? "Done" : "Next") { focus = next }
-                            .fontWeight(.semibold)
+            .safeAreaInset(edge: .bottom) {
+                if text != nil { keys }
+            }
+    }
+
+    // Not a keyboard toolbar: that doesn't fit its buttons to the screen, so the outer ones get cut off.
+    private var keys: some View {
+        HStack(spacing: 0) {
+            if unit == .inches {
+                ForEach(Fractions.eighths, id: \.self) { fraction in
+                    Button {
+                        text = LengthUnit.settingFraction(fraction, in: text ?? "")
+                    } label: {
+                        Text(String(fraction))
+                            .font(.title3)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(.rect)
                     }
                 }
             }
+            Button {
+                focus = next
+            } label: {
+                Text(next == nil ? "Done" : "Next")
+                    .fontWeight(.semibold)
+                    .frame(minWidth: 72, minHeight: 44)
+                    .contentShape(.rect)
+            }
+        }
+        .buttonStyle(.plain)
+        .lineLimit(1)
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .padding(.leading, unit == .inches ? 8 : 0)
+        .background(.regularMaterial, in: .capsule)
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(.horizontal, 8)
+        .padding(.bottom, 6)
     }
 }

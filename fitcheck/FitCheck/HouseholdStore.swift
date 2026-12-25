@@ -33,7 +33,10 @@ final class HouseholdStore {
     }
 
     func update(_ change: (inout Household) -> Void) {
-        change(&household)
+        // On a copy, because a change that reads `household` while it's being changed would crash.
+        var changed = household
+        change(&changed)
+        household = changed
         guard let file else { return }
         do {
             try FileManager.default.createDirectory(

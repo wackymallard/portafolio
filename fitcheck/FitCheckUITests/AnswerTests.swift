@@ -17,6 +17,9 @@ final class AnswerTests: FitCheckTestCase {
         type("84", into: "Width", on: "Check Furniture")
         app.buttons["½"].tap()
         screenshot("02 Typing a size")
+        for key in ["⅛", "⅞", "Next"] {
+            XCTAssertTrue(app.frame.contains(app.buttons[key].frame), "\(key) is cut off")
+        }
         app.buttons["Next"].tap()
         app.typeText("38")
         app.buttons["Next"].tap()
