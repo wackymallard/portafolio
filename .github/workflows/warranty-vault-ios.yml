@@ -25,31 +25,15 @@ jobs:
 
   app:
     runs-on: macos-26
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        candidate: [false, true]
+    timeout-minutes: 75
     defaults:
       run:
         working-directory: warranty-vault-ios
     steps:
       - uses: actions/checkout@v4
 
-      - name: Apply the candidate fix
-        if: matrix.candidate
-        run: |
-          python3 - <<'PY'
-          p = "WarrantyVault/Scanning/ReceiptImport.swift"
-          s = open(p).read()
-          a = "        let chosen = photos\n        photos = []\n"
-          b = "        case .photos: isPickingPhotos = true\n"
-          assert a in s and b in s
-          s = s.replace(a, "        let chosen = photos\n")
-          s = s.replace(b, "        case .photos:\n            photos = []\n            isPickingPhotos = true\n")
-          open(p, "w").write(s)
-          PY
-          git diff --stat
+      - name: Test the rules with Apple's Foundation
+        run: swift test --package-path VaultKit
 
       - name: Pick a simulator
         run: |
@@ -73,51 +57,51 @@ jobs:
 
       - name: Test
         run: |
-          run() {
-            xcodebuild test-without-building -project WarrantyVault.xcodeproj -scheme WarrantyVault \
-              -destination "id=$SIMULATOR" -derivedDataPath build -resultBundlePath "build/$1.xcresult" \
-              -only-testing:"WarrantyVaultUITests/WarrantyVaultUITests/$2" -test-iterations "$3" \
-              | grep -E "error:|failed|passed|skipped|TEST|BANNER" || true
-          }
-          run reminder testReminderArrivesAndOpensTheItem 2
-          run photo testChoosingAPhotoOpensTheForm 6
+          set -o pipefail
+          xcodebuild test-without-building -project WarrantyVault.xcodeproj -scheme WarrantyVault \
+            -destination "id=$SIMULATOR" -derivedDataPath build -resultBundlePath build/results.xcresult \
+            | grep -E "error:|failed|passed|skipped|TEST"
+
+      - name: Export screenshots
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path build/results.xcresult --output-path build/screenshots > /dev/null
 
       - name: Debug output
         if: always()
         run: |
-          for r in reminder photo; do
-            xcrun xcresulttool export attachments --path build/$r.xcresult --output-path build/screenshots/$r > /dev/null
-          done
           python3 -u - <<'PY'
           import base64, json, os, re, subprocess
-          for run in ("reminder", "photo"):
-              root = f"build/screenshots/{run}"
-              n = 0
-              for test in json.load(open(f"{root}/manifest.json")):
-                  for a in sorted(test["attachments"], key=lambda a: a.get("timestamp", 0)):
-                      name, path = a["suggestedHumanReadableName"], f"{root}/{a['exportedFileName']}"
-                      print("ATT", run, a.get("timestamp"), a.get("repetitionNumber"), name, os.path.getsize(path), flush=True)
-                      n += 1
-                      tag = f"{run}-{n:03d}-" + re.split(r"_0_|[.]", name)[0].replace(" ", "-")
-                      if name.startswith(("App UI hierarchy", "debug-tree")):
-                          for line in open(path, errors="replace").read().splitlines()[:260]:
-                              print("TREE", tag, line[:230])
-                      elif path.lower().endswith((".png", ".jpg", ".jpeg", ".heic")):
-                          out = f"s{n}.jpg"
-                          r = subprocess.run(["sips", "-Z", "700", "-s", "format", "jpeg", "-s", "formatOptions", "40", path, "--out", out], capture_output=True, text=True)
-                          if not os.path.exists(out):
-                              print("SIPS failed", name, r.stderr.strip()[:300])
-                              continue
-                          data = base64.b64encode(open(out, "rb").read()).decode()
-                          for i in range(0, len(data), 4000):
-                              print("IMG", tag, data[i:i + 4000])
+          root = "build/screenshots"
+          n = 0
+          for test in json.load(open(f"{root}/manifest.json")):
+              for a in sorted(test["attachments"], key=lambda a: a.get("timestamp", 0)):
+                  name, path = a["suggestedHumanReadableName"], f"{root}/{a['exportedFileName']}"
+                  if re.match("Synthesized|Debug desc", name): continue
+                  n += 1
+                  tag = f"{n:03d}-" + test["testIdentifier"].split("/")[-1][:-2] + "__" + re.split(r"_0_|[.]", name)[0].replace(" ", "-")
+                  if name.startswith("App UI hierarchy"):
+                      for line in open(path, errors="replace").read().splitlines()[:260]:
+                          print("TREE", tag, line[:230])
+                  elif path.lower().endswith((".png", ".jpg", ".jpeg", ".heic")):
+                      out = f"s{n}.jpg"
+                      r = subprocess.run(["sips", "-Z", "900", "-s", "format", "jpeg", "-s", "formatOptions", "45", path, "--out", out], capture_output=True, text=True)
+                      if not os.path.exists(out):
+                          print("SIPS failed", name, r.stderr.strip()[:300])
+                          continue
+                      data = base64.b64encode(open(out, "rb").read()).decode()
+                      for i in range(0, len(data), 4000):
+                          print("IMG", tag, data[i:i + 4000])
           PY
-          xcrun simctl spawn "$SIMULATOR" log show --last 40m --style compact --info \
-            --predicate 'eventMessage CONTAINS "warrantyvault" AND (subsystem CONTAINS "UserNotif" OR category CONTAINS[c] "notif" OR process == "usernotificationsd")' \
-            | cut -c1-420 | tail -150 | sed 's/^/NOTE /'
-          xcrun simctl spawn "$SIMULATOR" log show --last 40m --style compact --info \
-            --predicate 'process == "WarrantyVault" AND (subsystem CONTAINS[c] "photo" OR subsystem CONTAINS[c] "UserNotif" OR subsystem CONTAINS "coreservices.uti" OR category CONTAINS[c] "itemprovider" OR eventMessage CONTAINS[c] "itemprovider" OR eventMessage CONTAINS[c] "picker")' \
-            | cut -c1-360 | tail -500 | sed 's/^/PHOTO /'
+
+      - name: Repeat the slow ones
+        if: always()
+        run: |
+          xcodebuild test-without-building -project WarrantyVault.xcodeproj -scheme WarrantyVault \
+            -destination "id=$SIMULATOR" -derivedDataPath build -resultBundlePath build/repeat.xcresult \
+            -only-testing:WarrantyVaultUITests/WarrantyVaultUITests/testReminderArrivesAndOpensTheItem \
+            -only-testing:WarrantyVaultUITests/WarrantyVaultUITests/testChoosingAPhotoOpensTheForm -test-iterations 3 \
+            | grep -E "error:|failed|passed|skipped|TEST" || true
 
       - uses: actions/upload-artifact@v4
         if: always()

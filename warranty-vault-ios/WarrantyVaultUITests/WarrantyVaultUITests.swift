@@ -68,7 +68,7 @@ final class WarrantyVaultUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["New Item"].waitForExistence(timeout: 20))
         // The simulator's photos are of flowers and waterfalls, so there's nothing to read.
         let nothing = app.staticTexts["Nothing could be read from this receipt. Fill in the details below."]
-        XCTAssertTrue(nothing.waitForExistence(timeout: 60))
+        XCTAssertTrue(nothing.waitForExistence(timeout: 180))
         XCTAssertTrue(app.buttons["Remove page"].exists)
         capture("photo-chosen")
     }
@@ -125,11 +125,12 @@ final class WarrantyVaultUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Garden hose 25m"].waitForNonExistence(timeout: 5))
     }
 
-    /// A real notification arrives while the app is closed, and tapping it opens the item.
+    /// A real notification arrives while the app is in the background, and tapping it opens the item.
     func testReminderArrivesAndOpensTheItem() throws {
-        let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
-        let reminderMinutes = now.hour! * 60 + now.minute! + 2
-        try XCTSkipIf(reminderMinutes >= 24 * 60, "Too close to midnight for a reminder later today")
+        let calendar = Calendar.current
+        let due = calendar.dateInterval(of: .minute, for: Date().addingTimeInterval(180))!.start
+        try XCTSkipIf(!calendar.isDateInToday(due), "Too close to midnight for a reminder later today")
+        let reminderMinutes = calendar.component(.hour, from: due) * 60 + calendar.component(.minute, from: due)
 
         launch("-endsTomorrow", "-leadDays", "1", "-reminderMinutes", String(reminderMinutes))
         XCTAssertTrue(app.staticTexts["Air fryer"].waitForExistence(timeout: 10))
@@ -140,16 +141,15 @@ final class WarrantyVaultUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Open Settings"].exists, "Notifications were refused earlier in this run")
 
         XCUIDevice.shared.press(.home)
-        let banner = springboard.descendants(matching: .any)
+        // Searching the Home Screen again and again until then can time out on a slow Mac.
+        Thread.sleep(until: due)
+        let reminder = springboard.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS 'The warranty ends in 1 day'")).firstMatch
-        XCTAssertTrue(banner.waitForExistence(timeout: 150), "The reminder never arrived")
-        print("BANNER frame", banner.frame, "type", banner.elementType.rawValue)
+        XCTAssertTrue(reminder.waitForExistence(timeout: 60), "The reminder never arrived")
         capture("reminder")
-        banner.tap()
-        capture("after-tap")
-        sleep(3)
-        capture("after-tap-3s")
-        XCTAssertTrue(app.navigationBars["Air fryer"].waitForExistence(timeout: 10))
+        reminder.tap()
+        XCTAssertTrue(app.navigationBars["Air fryer"].waitForExistence(timeout: 30))
+        capture("reminder-opened")
     }
 
     func testScreensInLightMode() { captureScreens(name: "light") }

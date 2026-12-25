@@ -71,6 +71,7 @@ struct VaultView: View {
         }
         .onChange(of: store.itemToOpen, initial: true) {
             guard let item = store.itemToOpen else { return }
+            isShowingSettings = false
             path = [item]
             store.itemToOpen = nil
         }
