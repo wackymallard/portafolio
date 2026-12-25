@@ -40,7 +40,7 @@ struct ItemEditor: View {
                 Section("Item") {
                     TextField("Name", text: $draft.details.name)
                         .focused($nameIsFocused)
-                    if suggestions.contains(where: { $0.name != draft.details.name }) { suggestionRow }
+                    if !otherSuggestions.isEmpty { suggestionRow }
                 }
                 WarrantySection(details: $draft.details, today: store.today)
                 detailsSection
@@ -172,16 +172,18 @@ struct ItemEditor: View {
 
     // MARK: Fields
 
+    private var otherSuggestions: [ReceiptReading.Item] {
+        suggestions.filter { $0.name != draft.details.name }
+    }
+
     private var suggestionRow: some View {
         ScrollView(.horizontal) {
             HStack(spacing: 8) {
-                ForEach(suggestions, id: \.self) { suggestion in
-                    Button {
+                ForEach(otherSuggestions, id: \.self) { suggestion in
+                    Button("\(suggestion.name) · \(suggestion.price.price(in: draft.details.currency))") {
                         draft.details.name = suggestion.name
                         draft.details.category = ItemCategory.guess(from: suggestion.name) ?? draft.details.category
                         priceText = suggestion.price.editable
-                    } label: {
-                        Text("\(suggestion.name)  \(Text(suggestion.price.price(in: draft.details.currency)).foregroundStyle(.secondary))")
                     }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
@@ -197,14 +199,12 @@ struct ItemEditor: View {
             LabeledContent("Store") {
                 TextField("Optional", text: $draft.details.store)
                     .multilineTextAlignment(.trailing)
-                    .accessibilityLabel("Store")
             }
             LabeledContent("Price") {
                 HStack {
                     TextField("Optional", text: $priceText)
                         .keyboardType(.decimalPad)
                         .multilineTextAlignment(.trailing)
-                        .accessibilityLabel("Price")
                     Picker("Currency", selection: currency) {
                         ForEach(currencies, id: \.self) { Text($0) }
                     }
@@ -217,7 +217,6 @@ struct ItemEditor: View {
                     .multilineTextAlignment(.trailing)
                     .autocorrectionDisabled()
                     .textInputAutocapitalization(.characters)
-                    .accessibilityLabel("Serial number")
             }
             Picker("Category", selection: category) {
                 ForEach(ItemCategory.allCases, id: \.self) { Text($0.title) }

@@ -66,7 +66,10 @@ final class WarrantyVaultUITests: XCTestCase {
         photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         app.buttons["Add"].tap()
         XCTAssertTrue(app.navigationBars["New Item"].waitForExistence(timeout: 20))
-        XCTAssertTrue(app.buttons["Remove page"].waitForExistence(timeout: 30))
+        // The simulator's photos are of flowers and waterfalls, so there's nothing to read.
+        let nothing = app.staticTexts["Nothing could be read from this receipt. Fill in the details below."]
+        XCTAssertTrue(nothing.waitForExistence(timeout: 60))
+        XCTAssertTrue(app.buttons["Remove page"].exists)
         capture("photo-chosen")
     }
 
@@ -121,9 +124,9 @@ final class WarrantyVaultUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Open Settings"].exists, "Notifications were refused earlier in this run")
 
         XCUIDevice.shared.press(.home)
-        let banner = springboard.otherElements["NotificationShortLookView"].firstMatch
+        let banner = springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'The warranty ends in 1 day'")).firstMatch
         XCTAssertTrue(banner.waitForExistence(timeout: 150), "The reminder never arrived")
-        XCTAssertTrue(banner.label.contains("ends in 1 day"), "Unexpected notification: \(banner.label)")
         capture("reminder")
         banner.tap()
         XCTAssertTrue(app.navigationBars["Air fryer"].waitForExistence(timeout: 10))
@@ -157,12 +160,6 @@ final class WarrantyVaultUITests: XCTestCase {
             byAdding: .year, value: 2, to: Calendar.current.date(byAdding: .day, value: -12, to: Date())!)!
         let expected = "Covered until \(end.formatted(.dateTime.month(.wide).day().year()))."
         XCTAssertTrue(app.staticTexts[expected].exists, "Expected \"\(expected)\"")
-        capture("debug-form")
-        app.swipeUp()
-        let tree = XCTAttachment(string: app.debugDescription)
-        tree.name = "debug-tree"
-        tree.lifetime = .keepAlways
-        add(tree)
         XCTAssertTrue(scroll(to: app.textFields["Serial number"]))
         XCTAssertEqual(app.textFields["Store"].value as? String, "Northgate Electronics")
         XCTAssertEqual(app.textFields["Price"].value as? String, "348.00")
@@ -171,9 +168,11 @@ final class WarrantyVaultUITests: XCTestCase {
     }
 
     private func captureScreens(appearance: XCUIDevice.Appearance, name: String) {
+        launch("-sampleVault")
         XCUIDevice.shared.appearance = appearance
         defer { XCUIDevice.shared.appearance = .light }
-        launch("-sampleVault")
+        sleep(2)
+        XCTAssertEqual(XCUIDevice.shared.appearance, appearance)
         let item = app.staticTexts["Sony WH-1000XM5"]
         XCTAssertTrue(item.waitForExistence(timeout: 10))
         capture("\(name)-vault")

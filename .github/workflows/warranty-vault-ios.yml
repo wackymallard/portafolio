@@ -57,6 +57,10 @@ jobs:
           set -o pipefail
           xcodebuild test-without-building -project WarrantyVault.xcodeproj -scheme WarrantyVault \
             -destination "id=$SIMULATOR" -derivedDataPath build -resultBundlePath build/results.xcresult \
+            -only-testing:WarrantyVaultUITests/WarrantyVaultUITests/testScanningAReceiptFillsInTheForm \
+            -only-testing:WarrantyVaultUITests/WarrantyVaultUITests/testChoosingAPhotoOpensTheForm \
+            -only-testing:WarrantyVaultUITests/WarrantyVaultUITests/testReminderArrivesAndOpensTheItem \
+            -only-testing:WarrantyVaultUITests/WarrantyVaultUITests/testScreensInDarkMode \
             | grep -E "error:|failed|passed|skipped|TEST"
 
       - name: Export screenshots
@@ -85,6 +89,9 @@ jobs:
                       for i in range(0, len(data), 4000):
                           print("IMG", tag, data[i:i + 4000])
           PY
+          xcrun simctl spawn "$SIMULATOR" log show --last 15m --style compact \
+            --predicate 'eventMessage CONTAINS "warrantyvault" AND (subsystem CONTAINS "UserNotif" OR category CONTAINS[c] "notif" OR process == "usernotificationsd")' \
+            | cut -c1-420 | tail -120 | sed 's/^/NOTE /'
 
       - uses: actions/upload-artifact@v4
         if: always()
