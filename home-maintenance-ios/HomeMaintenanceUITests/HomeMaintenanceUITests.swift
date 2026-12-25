@@ -1,0 +1,163 @@
+import XCTest
+
+final class HomeMaintenanceUITests: XCTestCase {
+    private let app = XCUIApplication()
+    private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    /// First launch to a finished task: choose jobs, allow notifications, mark one done, undo it.
+    func testChoosingTasksThenCompletingAndUndoing() {
+        launch()
+        app.buttons["Choose Tasks"].tap()
+        tapTemplate("Test smoke and CO alarms")
+        tapTemplate("Replace air filter")
+        capture("add-tasks")
+        app.buttons["Add 2"].tap()
+        allowNotificationsIfAsked()
+
+        let markDone = app.buttons["Mark Test smoke and CO alarms done"]
+        XCTAssertTrue(markDone.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Due in 3 days"].exists)
+
+        markDone.tap()
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Due in 3 days"].exists)
+
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(app.staticTexts["Due in 3 days"].waitForExistence(timeout: 5))
+    }
+
+    /// The point of the app: a real notification arrives while the app is in the background,
+    /// and its Mark Done button works without opening the app.
+    func testReminderArrivesAndCanBeMarkedDone() throws {
+        let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        let reminderMinutes = now.hour! * 60 + now.minute! + 2
+        try XCTSkipIf(reminderMinutes >= 24 * 60, "Too close to midnight for a reminder later today")
+
+        launch("-oneTaskDueToday", "-reminderMinutes", String(reminderMinutes))
+        XCTAssertTrue(app.staticTexts["Due today"].waitForExistence(timeout: 10))
+        let turnOn = app.buttons["Turn On Reminders"]
+        if turnOn.waitForExistence(timeout: 3) { turnOn.tap() }
+        allowNotificationsIfAsked()
+        XCTAssertTrue(turnOn.waitForNonExistence(timeout: 5))
+
+        XCUIDevice.shared.press(.home)
+        let banner = springboard.otherElements["NotificationShortLookView"].firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 150), "The reminder never arrived")
+        XCTAssertTrue(banner.label.contains("Replace air filter"), "Unexpected notification: \(banner.label)")
+        capture("reminder")
+
+        banner.press(forDuration: 1.5)
+        let done = springboard.buttons["Mark Done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        capture("reminder-actions")
+        done.tap()
+
+        app.activate()
+        XCTAssertTrue(app.buttons["Mark Replace air filter done"].waitForExistence(timeout: 10))
+        XCTAssertFalse(app.staticTexts["Due today"].exists, "Mark Done on the notification had no effect")
+        app.tabBars.buttons["History"].tap()
+        XCTAssertTrue(app.staticTexts["Replace air filter"].waitForExistence(timeout: 5))
+    }
+
+    func testCreatingEditingAndDeletingATask() {
+        launch("-sampleHome")
+        app.buttons["Add Task"].tap()
+        app.buttons["Create Your Own"].tap()
+        let name = app.textFields["Name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Oil the gate")
+        capture("new-task")
+        app.buttons["Save"].tap()
+        allowNotificationsIfAsked()
+
+        let row = app.staticTexts["Oil the gate"]
+        XCTAssertTrue(scroll(to: row))
+        row.tap()
+        app.buttons["Edit"].tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(" hinges")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.navigationBars["Oil the gate hinges"].waitForExistence(timeout: 5))
+
+        let delete = app.buttons["Delete Task"].firstMatch
+        XCTAssertTrue(scroll(to: delete))
+        delete.tap()
+        let confirm = app.buttons.matching(identifier: "Delete Task")
+        XCTAssertTrue(app.staticTexts["Its history is deleted too. This can't be undone."].waitForExistence(timeout: 5))
+        confirm.element(boundBy: confirm.count - 1).tap()
+
+        XCTAssertTrue(app.navigationBars["Upcoming"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Oil the gate hinges"].exists)
+    }
+
+    func testScreensInLightMode() { captureScreens(appearance: .light, name: "light") }
+
+    func testScreensInDarkMode() { captureScreens(appearance: .dark, name: "dark") }
+
+    func testUpcomingAtTheLargestTextSize() {
+        launch("-sampleHome", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
+        XCTAssertTrue(app.staticTexts["4 days overdue"].waitForExistence(timeout: 10))
+        capture("largest-text-upcoming")
+    }
+
+    // MARK: Helpers
+
+    private func captureScreens(appearance: XCUIDevice.Appearance, name: String) {
+        XCUIDevice.shared.appearance = appearance
+        defer { XCUIDevice.shared.appearance = .light }
+        launch("-sampleHome")
+        XCTAssertTrue(app.staticTexts["4 days overdue"].waitForExistence(timeout: 10))
+        capture("\(name)-upcoming")
+
+        app.staticTexts["Replace air filter"].tap()
+        XCTAssertTrue(app.buttons["Mark Done"].waitForExistence(timeout: 5))
+        capture("\(name)-detail")
+        app.buttons["Mark Done"].tap()
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5))
+        capture("\(name)-done")
+
+        app.tabBars.buttons["History"].tap()
+        XCTAssertTrue(app.navigationBars["History"].waitForExistence(timeout: 5))
+        capture("\(name)-history")
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        capture("\(name)-settings")
+    }
+
+    private func launch(_ arguments: String...) {
+        app.launchArguments = ["-temporaryData"] + arguments
+        app.launch()
+    }
+
+    private func tapTemplate(_ title: String) {
+        let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
+        XCTAssertTrue(scroll(to: row), "\(title) isn't in the list")
+        row.tap()
+    }
+
+    private func scroll(to element: XCUIElement) -> Bool {
+        _ = element.waitForExistence(timeout: 3)
+        for _ in 0..<6 where !(element.exists && element.isHittable) {
+            app.swipeUp()
+        }
+        return element.exists && element.isHittable
+    }
+
+    private func allowNotificationsIfAsked() {
+        let allow = springboard.buttons["Allow"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+    }
+
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
