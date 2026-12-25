@@ -15,7 +15,15 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  test:
+  # The rules don't need a Mac, so this answers in about a minute.
+  rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path warranty-vault-ios/VaultKit
+
+  app:
     runs-on: macos-26
     timeout-minutes: 45
     defaults:

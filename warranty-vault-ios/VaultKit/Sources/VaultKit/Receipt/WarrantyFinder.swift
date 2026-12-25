@@ -18,7 +18,7 @@ enum WarrantyFinder {
     }
 
     private static let keywords: Set = [
-        "WARRANTY", "WARRANTIES", "GUARANTEE", "GUARANTEED", "PROTECTION", "WTY", "GARANTIA", "PROTECCION",
+        "WARRANTY", "WARRANTIES", "GUARANTEE", "GUARANTEED", "PROTECTION", "WTY", "SQTRADE", "SQUARETRADE", "APPLECARE", "ASURION", "GARANTIA", "PROTECCION",
     ]
 
     /// The length within six words of the keyword, so an unrelated "30 days" further along isn't picked up.

@@ -205,11 +205,13 @@ enum ProductName {
         // Quantity in front: "1", "2x".
         if words.count > 1, words[0].count == 1, words[0].allSatisfy(\.isNumber) { words.removeFirst() }
         if words.count > 1, words[0].lowercased().wholeMatch(of: /\d{1,2}x|x\d{1,2}/) != nil { words.removeFirst() }
-        // Product codes and barcodes.
-        words.removeAll { $0.count >= 5 && $0.allSatisfy(\.isNumber) }
+        // Product codes and barcodes, with the tax letter some stores print before them.
+        func isCode(_ word: String) -> Bool { word.count >= 5 && word.allSatisfy(\.isNumber) }
+        if words.count > 2, words[0].count == 1, isCode(words[1]) { words.removeFirst() }
+        words.removeAll(where: isCode)
         // Tax letters and quantities left at the end.
         while let last = words.last, words.count > 1, last.count == 1 { words.removeLast() }
-        return words.map(softenCapitals).joined(separator: " ")
+        return words.map { softenCapitals($0.repairingZeros(minimumLetters: 5)) }.joined(separator: " ")
     }
 
     /// Receipts shout. "DYSON" becomes "Dyson", but short words, model numbers
@@ -246,7 +248,7 @@ private enum Words {
         "DISCOUNT", "COUPON", "SAVINGS", "SAVED", "SAVE", "YOU SAVE", "REWARDS", "PROMO", "REG PRICE", "WAS", "REFUND",
         "CHANGE", "CASH", "VISA", "MASTERCARD", "AMEX", "DEBIT", "CREDIT", "GIFT CARD", "PAYMENT", "PAYPAL", "TENDER",
         "TENDERED", "BALANCE", "AMOUNT", "DEPOSIT", "SHIPPING", "DELIVERY", "HANDLING", "FEE", "TIP", "GRATUITY",
-        "PROTECTION PLAN", "PROTECTION", "WARRANTY", "GUARANTEE", "INSTALLATION",
+        "PROTECTION", "SQTRADE", "SQUARETRADE", "APPLECARE", "ASURION", "WARRANTY", "GUARANTEE", "INSTALLATION",
         "DESCUENTO", "CUPON", "AHORRO", "CAMBIO", "EFECTIVO", "TARJETA", "PAGO", "IMPORTE", "ENVIO", "PROPINA",
         "GARANTIA", "INSTALACION",
     ]

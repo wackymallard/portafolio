@@ -144,6 +144,9 @@ struct ItemDraft {
     init(sameReceiptAs item: WarrantyItem) {
         details.store = item.store
         details.purchaseDay = item.purchaseDay
+        details.currency = item.currency
+        // The other item's warranty may have been corrected by hand, so go by the receipt.
+        details.term = ReceiptParser.current(today: CalendarDay(Date())).read(text: item.receiptText).term
         pages = item.pages.map { Page(image: $0.image) }
         receiptText = item.receiptText
     }

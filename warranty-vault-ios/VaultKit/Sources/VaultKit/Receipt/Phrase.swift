@@ -7,6 +7,15 @@ extension String {
     }
 
     var letterCount: Int { count(where: \.isLetter) }
+
+    /// Text recognition often reads a printed O as a zero, as in "T0TAL". Words that are
+    /// mostly letters are repaired, while model numbers with other digits stay as they are.
+    func repairingZeros(minimumLetters: Int) -> String {
+        guard contains("0"), allSatisfy({ $0.isLetter || $0 == "0" }), letterCount >= minimumLetters else {
+            return self
+        }
+        return replacingOccurrences(of: "0", with: "O")
+    }
 }
 
 /// Text reduced to plain words, so labels match whatever their case, accents or punctuation.
@@ -15,7 +24,8 @@ struct Phrase {
     private let text: String
 
     init(_ source: String) {
-        words = source.folded.split { !$0.isLetter && !$0.isNumber }.map { Self.repairZeros(String($0)) }
+        words = source.folded.split { !$0.isLetter && !$0.isNumber }
+            .map { String($0).repairingZeros(minimumLetters: 3) }
         text = " " + words.joined(separator: " ") + " "
     }
 
@@ -26,13 +36,5 @@ struct Phrase {
 
     func containsAny(_ phrases: [String]) -> Bool {
         phrases.contains(where: contains)
-    }
-
-    /// Text recognition often reads a printed O as a zero, as in "T0TAL".
-    private static func repairZeros(_ word: String) -> String {
-        guard word.contains("0"), word.allSatisfy({ $0.isLetter || $0 == "0" }), word.letterCount >= 3 else {
-            return word
-        }
-        return word.replacingOccurrences(of: "0", with: "O")
     }
 }

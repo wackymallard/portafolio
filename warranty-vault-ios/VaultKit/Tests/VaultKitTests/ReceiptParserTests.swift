@@ -142,6 +142,60 @@ private func read(_ text: String, today: Int = 20261225, dayFirst: Bool = false)
         #expect(reading.term == .length(3, .year))
     }
 
+    @Test func warehouseStoreWithTaxLettersAndASeparateProtectionPlan() {
+        let reading = read(
+            """
+            COSTCO
+            WHOLESALE
+            Lakewood #1012
+            Member 111824455512
+            E 1475822 SAMSUNG 55Q70 697.99 A
+            E 1475822 /1475822 100.00-A
+            9988 2YR SQTRADE 49.99 A
+            SUBTOTAL 647.98
+            TAX 45.36
+            **** TOTAL 693.34
+            AMOUNT: $693.34
+            12/02/2026 17:40 1012 14 188 72
+            """)
+        #expect(reading.store == "Costco")
+        #expect(reading.purchaseDay == d(20261202))
+        #expect(reading.items == [.init(name: "Samsung 55Q70", price: money("697.99"))])
+        #expect(reading.total == money("693.34"))
+        #expect(reading.term == .length(2, .year))
+    }
+
+    @Test func britishStoreWithThePriceUnderTheName() {
+        let reading = read(
+            """
+            Currys
+            Unit 4, Retail Park, Leeds LS1 4AP
+            VAT No: 226 6599 33
+            Date: 03/12/2026 Time: 13:05
+            NINJA AF300UK AIR FRYER
+            649213 £179.99
+            Total £179.99
+            Guarantee: 2 years manufacturer
+            Items may be returned within 21 days
+            """, dayFirst: true)
+        #expect(reading.purchaseDay == d(20261203))
+        #expect(reading.items == [.init(name: "Ninja AF300UK AIR Fryer", price: money("179.99"))])
+        #expect(reading.currency == "GBP")
+        #expect(reading.term == .length(2, .year))
+    }
+
+    @Test func misreadCharacters() {
+        let reading = read(
+            """
+            Best Buy #0482
+            0482 011 3321 12/19/2026 11 :04
+            6525421 LG 27 M0NITOR 249. 99 N
+            T0TAL 270 .61
+            """)
+        #expect(reading.items == [.init(name: "LG 27 Monitor", price: money("249.99"))])
+        #expect(reading.total == money("270.61"))
+    }
+
     @Test func unknownStoreUsesTheLargestTextNearTheTop() {
         let rows = [
             ReceiptRow("Welcome to", height: 0.012), ReceiptRow("NORTHGATE ELECTRONICS", height: 0.03),
