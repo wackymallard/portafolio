@@ -15,11 +15,10 @@ private let sofa = size(84, 38, 34)
 
 @Suite struct DoorwayTests {
     private func door(
-        _ width: Double, _ height: Double = 80, _ size: Dimensions, diagonal: Double? = nil,
-        upright: Bool = false
+        _ width: Double, _ size: Dimensions, diagonal: Double? = nil, upright: Bool = false
     ) -> DoorwayFit {
         DoorwayFit(
-            size: size, doorWidth: inches(width), doorHeight: inches(height),
+            size: size, doorWidth: inches(width), doorHeight: inches(80),
             diagonalDepth: diagonal.map(inches), staysUpright: upright
         )
     }
