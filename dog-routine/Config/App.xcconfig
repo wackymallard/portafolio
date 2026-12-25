@@ -1,0 +1,22 @@
+// The two settings to look at before running the app on your own iPhone.
+
+// 1. Your app's unique identifier. Change it to something of your own.
+APP_BUNDLE_ID = com.wackymallard.dogroutine
+
+// 2. YES lets each family member use their own phone, through iCloud.
+//    It needs a paid Apple Developer account. NO works with any Apple Account,
+//    and everyone logs on the same device.
+FAMILY_SYNC = NO
+
+
+// Everything below follows from the settings above.
+
+PRODUCT_BUNDLE_IDENTIFIER = $(APP_BUNDLE_ID)
+
+FAMILY_SYNC_CONTAINER_YES = iCloud.$(APP_BUNDLE_ID)
+FAMILY_SYNC_CONTAINER_NO =
+FAMILY_SYNC_CONTAINER = $(FAMILY_SYNC_CONTAINER_$(FAMILY_SYNC))
+
+CODE_SIGN_ENTITLEMENTS_YES = Config/DogRoutine.entitlements
+CODE_SIGN_ENTITLEMENTS_NO =
+CODE_SIGN_ENTITLEMENTS = $(CODE_SIGN_ENTITLEMENTS_$(FAMILY_SYNC))

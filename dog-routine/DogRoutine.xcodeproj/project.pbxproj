@@ -1,0 +1,502 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		D36FC716FE2C733662D8B4B4 /* RoutineKit in Frameworks */ = {isa = PBXBuildFile; productRef = FB9CB5682B8028F454EA32F8 /* RoutineKit */; };
+		3CC70486DEA194FB9BA3247E /* RoutineKit in Frameworks */ = {isa = PBXBuildFile; productRef = DBC29CCE514ECCFF20DB85A3 /* RoutineKit */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		6EF697A9FE1436056C5BB980 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B78700A655317BBC3FBE5BD4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B2860BA4D1AD0F3996EE342F;
+			remoteInfo = DogRoutine;
+		};
+		FC315C34FE300195E89A92A1 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = B78700A655317BBC3FBE5BD4 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = B2860BA4D1AD0F3996EE342F;
+			remoteInfo = DogRoutine;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		0F67C0E7AFC171A810BE3B78 /* DogRoutine.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = DogRoutine.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		40ECEFE8D8EEF218285BABED /* DogRoutineTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DogRoutineTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		0630824F461D506F5CCDF9B8 /* DogRoutineUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = DogRoutineUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		1253C389256C508A127CC1F2 /* App.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = App.xcconfig; sourceTree = "<group>"; };
+		22068746BD334E5FA1A52F42 /* DogRoutine.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = DogRoutine.entitlements; sourceTree = "<group>"; };
+		DF00D3852B28C3E644CD0061 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		25A774260483BE43BEF1D617 /* README.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = README.md; sourceTree = "<group>"; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		A7AD662945439EB0AB772B69 /* DogRoutine */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DogRoutine;
+			sourceTree = "<group>";
+		};
+		EDB57448C8C6F2B0748D0E87 /* DogRoutineTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DogRoutineTests;
+			sourceTree = "<group>";
+		};
+		5D0C1F3954DC830020B54868 /* DogRoutineUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = DogRoutineUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		766DACEC6310573336D0766D /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				D36FC716FE2C733662D8B4B4 /* RoutineKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0FB313FA5CA90D89EC324F34 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				3CC70486DEA194FB9BA3247E /* RoutineKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A2D27A9C476F4E6D6AD28AAD /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		BAB56B6FBFC225DDDCDC1605 = {
+			isa = PBXGroup;
+			children = (
+				25A774260483BE43BEF1D617 /* README.md */,
+				59DEC148D646B73D32FD9026 /* Config */,
+				A7AD662945439EB0AB772B69 /* DogRoutine */,
+				EDB57448C8C6F2B0748D0E87 /* DogRoutineTests */,
+				5D0C1F3954DC830020B54868 /* DogRoutineUITests */,
+				D03DA201A6645F74E3BDA658 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		59DEC148D646B73D32FD9026 /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				1253C389256C508A127CC1F2 /* App.xcconfig */,
+				DF00D3852B28C3E644CD0061 /* Info.plist */,
+				22068746BD334E5FA1A52F42 /* DogRoutine.entitlements */,
+			);
+			path = Config;
+			sourceTree = "<group>";
+		};
+		D03DA201A6645F74E3BDA658 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				0F67C0E7AFC171A810BE3B78 /* DogRoutine.app */,
+				40ECEFE8D8EEF218285BABED /* DogRoutineTests.xctest */,
+				0630824F461D506F5CCDF9B8 /* DogRoutineUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		B2860BA4D1AD0F3996EE342F /* DogRoutine */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0C151C97F00C34A946AD0698 /* Build configuration list for PBXNativeTarget "DogRoutine" */;
+			buildPhases = (
+				0A9B47648EEDDA7B96AAC38B /* Sources */,
+				766DACEC6310573336D0766D /* Frameworks */,
+				E0D8BAF4DB6D30C1A57A2130 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				A7AD662945439EB0AB772B69 /* DogRoutine */,
+			);
+			name = DogRoutine;
+			packageProductDependencies = (
+				FB9CB5682B8028F454EA32F8 /* RoutineKit */,
+			);
+			productName = DogRoutine;
+			productReference = 0F67C0E7AFC171A810BE3B78 /* DogRoutine.app */;
+			productType = "com.apple.product-type.application";
+		};
+		F775D06544534F53364930AB /* DogRoutineTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C28E375D3D0FB325AFD633A4 /* Build configuration list for PBXNativeTarget "DogRoutineTests" */;
+			buildPhases = (
+				A411F9756911AE80CED54AB3 /* Sources */,
+				0FB313FA5CA90D89EC324F34 /* Frameworks */,
+				57F13F346D919515E337DC0E /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5E4A5D3AD40A4ED9EAE26460 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				EDB57448C8C6F2B0748D0E87 /* DogRoutineTests */,
+			);
+			name = DogRoutineTests;
+			packageProductDependencies = (
+				DBC29CCE514ECCFF20DB85A3 /* RoutineKit */,
+			);
+			productName = DogRoutineTests;
+			productReference = 40ECEFE8D8EEF218285BABED /* DogRoutineTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		FDDABBAD03F6CF1FE6A25E25 /* DogRoutineUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = FC8CD6FA3E0FC135C6F379F3 /* Build configuration list for PBXNativeTarget "DogRoutineUITests" */;
+			buildPhases = (
+				4C62E82E0319F616D5F13DC0 /* Sources */,
+				A2D27A9C476F4E6D6AD28AAD /* Frameworks */,
+				A7D52F60554B3A6E7C3DB102 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				ACF34823C7A2DAF6931D1FF5 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5D0C1F3954DC830020B54868 /* DogRoutineUITests */,
+			);
+			name = DogRoutineUITests;
+			packageProductDependencies = (
+			);
+			productName = DogRoutineUITests;
+			productReference = 0630824F461D506F5CCDF9B8 /* DogRoutineUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		B78700A655317BBC3FBE5BD4 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					B2860BA4D1AD0F3996EE342F = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					F775D06544534F53364930AB = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = B2860BA4D1AD0F3996EE342F;
+					};
+					FDDABBAD03F6CF1FE6A25E25 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = B2860BA4D1AD0F3996EE342F;
+					};
+				};
+			};
+			buildConfigurationList = 12D6A7DCD829C9960F61DDD8 /* Build configuration list for PBXProject "DogRoutine" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = BAB56B6FBFC225DDDCDC1605;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				40CC501A3109ADC7C950E6D4 /* XCLocalSwiftPackageReference "RoutineKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = D03DA201A6645F74E3BDA658 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				B2860BA4D1AD0F3996EE342F /* DogRoutine */,
+				F775D06544534F53364930AB /* DogRoutineTests */,
+				FDDABBAD03F6CF1FE6A25E25 /* DogRoutineUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		E0D8BAF4DB6D30C1A57A2130 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		57F13F346D919515E337DC0E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A7D52F60554B3A6E7C3DB102 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		0A9B47648EEDDA7B96AAC38B /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A411F9756911AE80CED54AB3 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		4C62E82E0319F616D5F13DC0 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5E4A5D3AD40A4ED9EAE26460 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B2860BA4D1AD0F3996EE342F /* DogRoutine */;
+			targetProxy = 6EF697A9FE1436056C5BB980 /* PBXContainerItemProxy */;
+		};
+		ACF34823C7A2DAF6931D1FF5 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = B2860BA4D1AD0F3996EE342F /* DogRoutine */;
+			targetProxy = FC315C34FE300195E89A92A1 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		DD4FCB4A82D26C98DE01D852 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		A734A8D2E9D00319EE073579 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 1253C389256C508A127CC1F2 /* App.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Dog Routine";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		76913C1D2B4EA8F4B7348313 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.dogroutine.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DogRoutine.app/DogRoutine";
+			};
+			name = Debug;
+		};
+		11DD11D1B50086AF8A2BF4E9 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.dogroutine.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = DogRoutine;
+			};
+			name = Debug;
+		};
+		AD650E45A687A3C2D3E6B6CB /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		47F4084819E4D3C82595210B /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 1253C389256C508A127CC1F2 /* App.xcconfig */;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_FILE = Config/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Dog Routine";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.lifestyle";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		BD3B81C72CD0A45FEFEFB69B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.dogroutine.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/DogRoutine.app/DogRoutine";
+			};
+			name = Release;
+		};
+		3D63C4C5EF4377CEBA0D66F9 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.dogroutine.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = DogRoutine;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		12D6A7DCD829C9960F61DDD8 /* Build configuration list for PBXProject "DogRoutine" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				DD4FCB4A82D26C98DE01D852 /* Debug */,
+				AD650E45A687A3C2D3E6B6CB /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		0C151C97F00C34A946AD0698 /* Build configuration list for PBXNativeTarget "DogRoutine" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A734A8D2E9D00319EE073579 /* Debug */,
+				47F4084819E4D3C82595210B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C28E375D3D0FB325AFD633A4 /* Build configuration list for PBXNativeTarget "DogRoutineTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				76913C1D2B4EA8F4B7348313 /* Debug */,
+				BD3B81C72CD0A45FEFEFB69B /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		FC8CD6FA3E0FC135C6F379F3 /* Build configuration list for PBXNativeTarget "DogRoutineUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				11DD11D1B50086AF8A2BF4E9 /* Debug */,
+				3D63C4C5EF4377CEBA0D66F9 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		40CC501A3109ADC7C950E6D4 /* XCLocalSwiftPackageReference "RoutineKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = RoutineKit;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		FB9CB5682B8028F454EA32F8 /* RoutineKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = RoutineKit;
+		};
+		DBC29CCE514ECCFF20DB85A3 /* RoutineKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = RoutineKit;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = B78700A655317BBC3FBE5BD4 /* Project object */;
+}

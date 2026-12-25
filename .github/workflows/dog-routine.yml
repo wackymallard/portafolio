@@ -1,0 +1,74 @@
+name: Dog Routine
+
+on:
+  push:
+    paths:
+      - dog-routine/**
+      - "!dog-routine/**.md"
+      - .github/workflows/dog-routine.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dog-routine-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.name }}
+    runs-on: macos-26
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: One device
+            sync: "NO"
+            tests: -skip-testing:DogRoutineUITests/DogRoutineUITests/testSharingAsksForICloudWhenSignedOut
+          - name: Family sharing
+            sync: "YES"
+            tests: >-
+              -only-testing:DogRoutineTests
+              -only-testing:DogRoutineUITests/DogRoutineUITests/testSharingAsksForICloudWhenSignedOut
+    defaults:
+      run:
+        working-directory: dog-routine
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Start a simulator
+        run: |
+          xcodebuild -version
+          device=$(xcrun simctl list devices available -j | jq -r \
+            '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | test("^iPhone [0-9]+$"))] | last | .udid')
+          xcrun simctl list devices | grep "$device"
+          xcrun simctl boot "$device"
+          echo "DEVICE=$device" >> "$GITHUB_ENV"
+
+      # The simulator accepts the iCloud entitlement with an ad hoc signature, so no Apple account is needed.
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project DogRoutine.xcodeproj -scheme DogRoutine \
+            -destination "id=$DEVICE" -derivedDataPath build \
+            FAMILY_SYNC=${{ matrix.sync }} CODE_SIGN_IDENTITY=- \
+            | tee build.log | grep -E "error:|warning:|\*\* " | sort -u || { tail -40 build.log; exit 1; }
+
+      - name: Test
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project DogRoutine.xcodeproj -scheme DogRoutine \
+            -destination "id=$DEVICE" -derivedDataPath build -resultBundlePath results.xcresult \
+            ${{ matrix.tests }} \
+            | tee test.log | grep -E "error:|Test [Cc]ase|Test run|✘|\*\* " || { tail -60 test.log; exit 1; }
+
+      - name: Export screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path results.xcresult --output-path screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots (${{ matrix.name }})
+          path: dog-routine/screenshots
