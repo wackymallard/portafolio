@@ -24,7 +24,7 @@ struct DogEditor: View {
                 store.update(dog)
             }
         }
-        .presentationDetents([.medium, .large])
+        .editorSheet()
     }
 }
 
@@ -75,7 +75,7 @@ struct MemberEditor: View {
             .navigationTitle(member == nil ? "Add someone" : "Edit person")
             .editorToolbar(canSave: !name.trimmed.isEmpty, save: save)
         }
-        .presentationDetents([.medium, .large])
+        .editorSheet()
     }
 
     private var colors: some View {
@@ -108,6 +108,14 @@ struct MemberEditor: View {
         member.name = name.trimmed
         member.colorIndex = colorIndex ?? member.colorIndex
         store.update(member)
+    }
+}
+
+extension View {
+    /// Half height, and solid so the form stays easy to read over a busy screen.
+    func editorSheet() -> some View {
+        presentationDetents([.medium, .large])
+            .presentationBackground(Color(uiColor: .systemGroupedBackground))
     }
 }
 

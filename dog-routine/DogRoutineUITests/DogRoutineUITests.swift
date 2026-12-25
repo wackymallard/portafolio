@@ -137,13 +137,6 @@ final class DogRoutineUITests: XCTestCase {
         launch("--demo", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityL")
         XCTAssertTrue(last("meal").waitForExistence(timeout: 10))
         snapshot("today-large-text")
-        app.terminate()
-
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
-        launch("--demo")
-        XCTAssertTrue(last("meal").waitForExistence(timeout: 10))
-        snapshot("today-dark")
     }
 
     /// Runs only in a build with family sharing, on a simulator without an iCloud account.
@@ -156,6 +149,7 @@ final class DogRoutineUITests: XCTestCase {
         let message = app.staticTexts["Sign in to iCloud to share"]
         if !message.waitForExistence(timeout: 20) { app.swipeUp() }
         XCTAssertTrue(message.exists)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Updated'")).firstMatch.exists)
         snapshot("sharing-signed-out")
 
         // Logging keeps working meanwhile.

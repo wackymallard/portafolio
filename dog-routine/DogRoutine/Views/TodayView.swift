@@ -106,7 +106,7 @@ private struct LoggingAsMenu: View {
                     .accessibilityHidden(true)
             }
             .font(.subheadline)
-            .foregroundStyle(.secondary)
+            .foregroundStyle(Color.accentColor)
             .frame(minHeight: 44)
         }
         .accessibilityIdentifier("loggingAs")
@@ -168,6 +168,10 @@ private struct LastTime: View {
     @Environment(RoutineStore.self) private var store
     @ScaledMetric(relativeTo: .title) private var avatarSize = 56
 
+    private var elapsed: String {
+        elapsedText(since: event.date, now: now)
+    }
+
     var body: some View {
         HStack(spacing: 14) {
             Avatar(member: store.routine.member(event.memberID), size: min(avatarSize, 88))
@@ -175,7 +179,7 @@ private struct LastTime: View {
                 Text(store.routine.name(of: event.memberID))
                     .font(.system(.title, design: .rounded, weight: .bold))
                     .lineLimit(2)
-                Text(elapsedText(since: event.date, now: now))
+                Text(elapsed.prefix(1).uppercased() + elapsed.dropFirst())
                     .font(.headline)
                 Text("\(event.date.dayText) at \(event.date.clockText)")
                     .font(.subheadline)
@@ -185,7 +189,7 @@ private struct LastTime: View {
         .accessibilityElement(children: .combine)
         .accessibilityLabel(
             "Last \(event.kind.verb) by \(store.routine.name(of: event.memberID)), "
-                + "\(elapsedText(since: event.date, now: now)), \(event.date.dayText) at \(event.date.clockText)")
+                + "\(elapsed), \(event.date.dayText) at \(event.date.clockText)")
         .accessibilityIdentifier("last-\(event.kind.rawValue)")
     }
 }

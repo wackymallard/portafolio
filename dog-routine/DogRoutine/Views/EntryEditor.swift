@@ -77,7 +77,7 @@ struct EntryEditor: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
+        .editorSheet()
         .onAppear {
             kind = original?.kind ?? .meal
             memberID = original?.memberID ?? store.me?.id

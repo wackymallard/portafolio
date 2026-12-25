@@ -112,7 +112,7 @@ private struct SharingSection: View {
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 Text(explanation)
-                if let lastUpdated = sharing.lastUpdated {
+                if sharing.account == .available, let lastUpdated = sharing.lastUpdated {
                     TimelineView(.everyMinute) { timeline in
                         Text("Updated \(elapsedText(since: lastUpdated, now: timeline.date)).")
                     }
