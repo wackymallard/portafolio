@@ -10,9 +10,6 @@
    <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES">
       <Testables>
          <TestableReference skipped="NO">
-            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="VaultKitTests" BuildableName="VaultKitTests" BlueprintName="VaultKitTests" ReferencedContainer="container:VaultKit"/>
-         </TestableReference>
-         <TestableReference skipped="NO">
             <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="6042829F686BB2038D7067FA" BuildableName="WarrantyVaultUITests.xctest" BlueprintName="WarrantyVaultUITests" ReferencedContainer="container:WarrantyVault.xcodeproj"/>
          </TestableReference>
       </Testables>

@@ -32,6 +32,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Test the rules with Apple's Foundation
+        run: swift test --package-path VaultKit
+
       - name: Pick a simulator
         run: |
           xcodebuild -version
@@ -57,10 +60,6 @@ jobs:
           set -o pipefail
           xcodebuild test-without-building -project WarrantyVault.xcodeproj -scheme WarrantyVault \
             -destination "id=$SIMULATOR" -derivedDataPath build -resultBundlePath build/results.xcresult \
-            -only-testing:WarrantyVaultUITests/WarrantyVaultUITests/testScanningAReceiptFillsInTheForm \
-            -only-testing:WarrantyVaultUITests/WarrantyVaultUITests/testChoosingAPhotoOpensTheForm \
-            -only-testing:WarrantyVaultUITests/WarrantyVaultUITests/testReminderArrivesAndOpensTheItem \
-            -only-testing:WarrantyVaultUITests/WarrantyVaultUITests/testScreensInDarkMode \
             | grep -E "error:|failed|passed|skipped|TEST"
 
       - name: Export screenshots

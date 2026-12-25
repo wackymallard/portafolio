@@ -11,6 +11,7 @@ struct WarrantyVaultApp: App {
             VaultView()
                 .environment(appDelegate.store)
                 .modelContainer(appDelegate.container)
+                .preferredColorScheme(LaunchOptions.colorScheme)
         }
     }
 }

@@ -132,9 +132,9 @@ final class WarrantyVaultUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Air fryer"].waitForExistence(timeout: 10))
     }
 
-    func testScreensInLightMode() { captureScreens(appearance: .light, name: "light") }
+    func testScreensInLightMode() { captureScreens(name: "light") }
 
-    func testScreensInDarkMode() { captureScreens(appearance: .dark, name: "dark") }
+    func testScreensInDarkMode() { captureScreens(name: "dark", options: ["-dark"]) }
 
     func testVaultAtTheLargestTextSize() {
         launch("-sampleVault", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
@@ -167,12 +167,8 @@ final class WarrantyVaultUITests: XCTestCase {
         app.swipeDown()
     }
 
-    private func captureScreens(appearance: XCUIDevice.Appearance, name: String) {
-        launch("-sampleVault")
-        XCUIDevice.shared.appearance = appearance
-        defer { XCUIDevice.shared.appearance = .light }
-        sleep(2)
-        XCTAssertEqual(XCUIDevice.shared.appearance, appearance)
+    private func captureScreens(name: String, options: [String] = []) {
+        launch(["-sampleVault"] + options)
         let item = app.staticTexts["Sony WH-1000XM5"]
         XCTAssertTrue(item.waitForExistence(timeout: 10))
         capture("\(name)-vault")
@@ -184,9 +180,16 @@ final class WarrantyVaultUITests: XCTestCase {
         app.buttons["Settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         capture("\(name)-settings")
+        app.buttons["Done"].tap()
+        app.buttons["Scan Receipt"].tap()
+        XCTAssertTrue(app.buttons["Remove page"].waitForExistence(timeout: 60))
+        sleep(3)
+        capture("\(name)-form")
     }
 
-    private func launch(_ arguments: String...) {
+    private func launch(_ arguments: String...) { launch(arguments) }
+
+    private func launch(_ arguments: [String]) {
         app.launchArguments = ["-temporaryData"] + arguments
         app.launch()
     }

@@ -52,7 +52,7 @@ Receipt wording varies a lot between stores, so expect to add to this. The word 
 swift test --package-path VaultKit
 ```
 
-In Xcode, **Product → Test** also runs the UI tests. One scans the sample receipt and checks every field, and another waits up to two and a half minutes for a real notification to arrive. The same tests run on GitHub for every push that changes this folder.
+That covers the rules. In Xcode, **Product → Test** runs the UI tests. One scans the sample receipt and checks every field, and another waits up to two and a half minutes for a real notification to arrive. Both sets run on GitHub for every push that changes this folder.
 
 ## Not included yet
 
