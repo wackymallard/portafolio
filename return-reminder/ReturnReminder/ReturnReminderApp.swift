@@ -28,6 +28,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
         #if DEBUG
         inMemory = DemoData.isRequested
         #endif
+        // A new install has no such folder yet. The store recovers on its own, but logs pages of errors first.
+        try? FileManager.default.createDirectory(at: .applicationSupportDirectory, withIntermediateDirectories: true)
         do {
             container = try ModelContainer(for: Receipt.self, ReceiptPage.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: inMemory))
