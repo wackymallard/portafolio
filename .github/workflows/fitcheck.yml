@@ -63,6 +63,14 @@ jobs:
             -destination "id=$SIMULATOR" -derivedDataPath build | tee build.log \
             | grep -E "error:|warning:|BUILD" | sort -u || { tail -60 build.log; exit 1; }
 
+      # The first launch on a new simulator can take minutes, longer than the tests wait.
+      - name: Open the app once
+        run: |
+          xcrun simctl bootstatus "$SIMULATOR"
+          xcrun simctl install "$SIMULATOR" build/Build/Products/Debug-iphonesimulator/FitCheck.app
+          xcrun simctl launch "$SIMULATOR" com.wackymallard.FitCheck -demo
+          sleep 60
+
       - name: Test
         run: |
           set -o pipefail
