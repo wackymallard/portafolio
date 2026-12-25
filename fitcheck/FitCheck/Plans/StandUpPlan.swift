@@ -12,7 +12,7 @@ struct StandUpPlan: View {
             let top = max(fit.ceiling, fit.needed)
             let world = CGRect(x: -top * 0.4, y: -top * 0.08, width: top * 0.8, height: top * 1.16)
             let scale = PlanScale(world, in: size)
-            let (left, right) = (scale.visible.minX, scale.visible.maxX)
+            let (left, right) = (scale.left, scale.right)
 
             context.fillAll(size, with: GraphicsContext.wall)
             context.fill(Path(scale.rect(left, 0, right - left, fit.ceiling)), with: .color(GraphicsContext.floor))

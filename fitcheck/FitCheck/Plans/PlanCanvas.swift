@@ -2,21 +2,24 @@ import SwiftUI
 
 /// Maps a plan in millimetres, with y going up, onto a canvas.
 struct PlanScale {
-    let visible: CGRect
+    /// The edges of what ends up on screen, in the plan's own measurements.
+    let left, right, bottom, top: Double
     private let scale: Double
 
-    /// Fits `world` into the canvas and centres it. `visible` is all that ends up on screen.
+    /// Fits `world` into the canvas and centres it.
     init(_ world: CGRect, in size: CGSize) {
-        scale = min(size.width / world.width, size.height / world.height)
-        let width = size.width / scale
-        let height = size.height / scale
-        visible = CGRect(
-            x: world.midX - width / 2, y: world.midY - height / 2, width: width, height: height
-        )
+        let scale = Double(min(size.width / world.width, size.height / world.height))
+        let halfWidth = Double(size.width) / scale / 2
+        let halfHeight = Double(size.height) / scale / 2
+        left = Double(world.midX) - halfWidth
+        right = Double(world.midX) + halfWidth
+        bottom = Double(world.midY) - halfHeight
+        top = Double(world.midY) + halfHeight
+        self.scale = scale
     }
 
     func point(_ x: Double, _ y: Double) -> CGPoint {
-        CGPoint(x: (x - visible.minX) * scale, y: (visible.maxY - y) * scale)
+        CGPoint(x: (x - left) * scale, y: (top - y) * scale)
     }
 
     func rect(_ x: Double, _ y: Double, _ width: Double, _ height: Double) -> CGRect {
@@ -51,6 +54,14 @@ extension GraphicsContext {
 
     func limit(_ path: Path) {
         stroke(path, with: .color(Self.ink), style: StrokeStyle(lineWidth: 1.5, dash: [5, 4]))
+    }
+
+    /// Says which way the plan is seen, in the top corner on the right.
+    func caption(_ text: String, in size: CGSize) {
+        draw(
+            Text(text).font(.system(size: 12, weight: .medium)).foregroundStyle(Self.ink),
+            at: CGPoint(x: size.width - 12, y: 10), anchor: .topTrailing
+        )
     }
 
     /// A measuring line with a tick at each end and the length in the middle.

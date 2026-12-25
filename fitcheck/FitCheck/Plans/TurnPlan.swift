@@ -14,11 +14,11 @@ struct TurnPlan: View {
         Canvas { context, size in
             // The outside corner sits at 0,0. The piece comes from the right and leaves upwards.
             let (reachX, reachY) = reach
-            let width = max(reachX, after * 1.6)
-            let height = max(reachY, before * 1.6)
+            let width = max(reachX * 1.3, after * 1.6)
+            let height = max(reachY * 1.3, before * 1.6)
             let world = CGRect(x: -width * 0.06, y: -height * 0.06, width: width * 1.12, height: height * 1.12)
             let scale = PlanScale(world, in: size)
-            let (right, top) = (scale.visible.maxX, scale.visible.maxY)
+            let (right, top) = (scale.right, scale.top)
 
             context.fillAll(size, with: GraphicsContext.wall)
             let hallway = Path { path in
@@ -35,10 +35,12 @@ struct TurnPlan: View {
                 hallway, with: .color(GraphicsContext.ink), style: StrokeStyle(lineWidth: 3, lineJoin: .miter)
             )
 
-            let x = max(after + (right - after) * 0.72, reachX * 0.9)
+            // Past the end of the piece, so the labels stay readable.
+            let x = max(after + (right - after) * 0.72, (reachX + right) / 2)
             context.measure(scale.point(x, 0), scale.point(x, before), beforeLabel)
-            let y = before + (top - before) * 0.8
+            let y = max(before + (top - before) * 0.8, (reachY + top) / 2)
             context.measure(scale.point(0, y), scale.point(after, y), afterLabel)
+            context.caption("From above", in: size)
         }
     }
 

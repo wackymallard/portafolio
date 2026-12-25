@@ -98,7 +98,7 @@ private struct PieceRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(piece.name)
                     .font(.headline)
-                    .foregroundStyle(.primary)
+                    .foregroundStyle(Color.primary)
                 Text(unit.text(piece.size))
                 if let spot {
                     Text(spot.name)

@@ -21,22 +21,25 @@ struct DoorwayPlan: View {
             let doorway = scale.rect(0, 0, width, height)
             context.fill(Path(doorway), with: .color(GraphicsContext.floor))
             context.fill(
-                Path(scale.rect(scale.visible.minX, scale.visible.minY, scale.visible.width, -scale.visible.minY)),
+                Path(scale.rect(scale.left, scale.bottom, scale.right - scale.left, -scale.bottom)),
                 with: .color(GraphicsContext.floor)
             )
-            context.piece(piece(scale), color: color)
 
-            // The frame goes on top so it's clear when a piece runs into it.
-            let frame = Path { path in
+            // The frame sits just outside the opening, so even a small gap or overlap shows.
+            let thickness = 4.0
+            let frame = doorway.insetBy(dx: -thickness / 2, dy: -thickness / 2)
+            let frameLine = Path { path in
                 path.addLines([
-                    scale.point(0, 0), scale.point(0, height),
-                    scale.point(width, height), scale.point(width, 0),
+                    CGPoint(x: frame.minX, y: doorway.maxY), CGPoint(x: frame.minX, y: frame.minY),
+                    CGPoint(x: frame.maxX, y: frame.minY), CGPoint(x: frame.maxX, y: doorway.maxY),
                 ])
             }
             context.stroke(
-                frame, with: .color(GraphicsContext.ink), style: StrokeStyle(lineWidth: 4, lineJoin: .miter)
+                frameLine, with: .color(GraphicsContext.ink),
+                style: StrokeStyle(lineWidth: thickness, lineJoin: .miter)
             )
-            context.line(scale.point(scale.visible.minX, 0), scale.point(scale.visible.maxX, 0))
+            context.line(scale.point(scale.left, 0), scale.point(scale.right, 0))
+            context.piece(piece(scale), color: color)
 
             if let unit { measure(context, scale, unit) }
         }
@@ -54,14 +57,14 @@ struct DoorwayPlan: View {
         let isHeightTighter = fit.doorHeight - fit.up < fit.doorWidth - fit.across
         let left = (fit.doorWidth - fit.across) / 2
         if isHeightTighter {
-            let x = fit.doorWidth + max(0, -left) + fit.doorWidth * 0.25
+            let x = fit.doorWidth + max(0, -left) + fit.doorWidth * 0.55
             context.measure(scale.point(x, 0), scale.point(x, fit.doorHeight), unit.text(fit.doorHeight))
             context.measure(
                 scale.point(fit.doorWidth / 2, 0), scale.point(fit.doorWidth / 2, fit.up),
                 unit.text(fit.up), color: color
             )
         } else {
-            let y = scale.visible.minY / 2
+            let y = scale.bottom / 2
             context.measure(scale.point(0, y), scale.point(fit.doorWidth, y), unit.text(fit.doorWidth))
             context.measure(
                 scale.point(left, fit.up / 2), scale.point(left + fit.across, fit.up / 2),

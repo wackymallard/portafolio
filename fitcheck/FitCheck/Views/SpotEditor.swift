@@ -61,7 +61,10 @@ struct SpotEditor: View {
     private func passes(_ opening: UUID) -> Binding<Bool> {
         Binding(
             get: { !skippedOpenings.contains(opening) },
-            set: { if $0 { skippedOpenings.remove(opening) } else { skippedOpenings.insert(opening) } }
+            set: { passes in
+                skippedOpenings.remove(opening)
+                if !passes { skippedOpenings.insert(opening) }
+            }
         )
     }
 

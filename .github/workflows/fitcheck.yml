@@ -24,8 +24,13 @@ jobs:
       - run: swift test --package-path fitcheck/FitKit
 
   app:
+    name: ${{ matrix.tests }}
     runs-on: macos-26
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: [AnswerTests, Screenshots]
     defaults:
       run:
         working-directory: fitcheck
@@ -58,6 +63,7 @@ jobs:
           set -o pipefail
           xcodebuild test-without-building -project FitCheck.xcodeproj -scheme FitCheck \
             -destination "id=$SIMULATOR" -derivedDataPath build -resultBundlePath build/results.xcresult \
+            -only-testing:FitCheckUITests/${{ matrix.tests }} \
             | grep -E "error:|failed|passed|skipped|TEST"
 
       - name: Export screenshots
@@ -67,6 +73,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots
+          name: ${{ matrix.tests }}
           path: fitcheck/build/screenshots
           if-no-files-found: ignore
