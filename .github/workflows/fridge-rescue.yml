@@ -1,0 +1,48 @@
+name: Fridge Rescue
+
+on:
+  push:
+    paths:
+      - "fridge-rescue/**"
+      - ".github/workflows/fridge-rescue.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fridge-rescue-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    defaults:
+      run:
+        working-directory: fridge-rescue
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and test in the iPhone simulator
+        run: |
+          set -o pipefail
+          xcodebuild -version
+          device=$(xcrun simctl list devices available -j \
+            | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))] | last | .udid')
+          xcodebuild test \
+            -project FridgeRescue.xcodeproj -scheme FridgeRescue \
+            -destination "id=$device" -resultBundlePath results.xcresult \
+            CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E "error:|warning:|Test [Cc]ase|Test run|✘|\*\* " || {
+              tail -60 build.log
+              exit 1
+            }
+
+      - name: Export screenshots
+        if: always()
+        run: xcrun xcresulttool export attachments --path results.xcresult --output-path screenshots
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: fridge-rescue/screenshots

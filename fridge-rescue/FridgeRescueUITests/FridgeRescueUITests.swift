@@ -1,0 +1,110 @@
+import XCTest
+
+final class FridgeRescueUITests: XCTestCase {
+    private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    @MainActor
+    func testAddingFoodSchedulesAndDeliversReminders() {
+        let app = launch("--empty")
+        app.buttons["Add your first food"].tap()
+
+        let name = app.textFields["Name, such as milk"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Save"].isEnabled, "A food needs a name")
+        name.tap()
+        name.typeText("Milk")
+        app.buttons["Expires in 3 days"].tap()
+        capture("Add food")
+        app.buttons["Save"].tap()
+        allowNotificationsIfAsked()
+
+        XCTAssertTrue(row(startingWith: "Milk, expires in 3 days", in: app).waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.staticTexts["Next reminder"].waitForExistence(timeout: 5))
+        let nothingScheduled = app.staticTexts["None scheduled"]
+        let isScheduled = expectation(for: NSPredicate(format: "exists == false"), evaluatedWith: nothingScheduled)
+        wait(for: [isScheduled], timeout: 10)
+
+        let test = app.buttons["Send a test reminder"]
+        if !test.isHittable { app.swipeUp() }
+        test.tap()
+        let banner = springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'Reminders are working'")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 20), "The notification never appeared")
+        capture("Reminder")
+    }
+
+    @MainActor
+    func testEatingFoodMovesItToTheLogAndCanBeUndone() {
+        let app = launch("--demo-data")
+        let milk = row(startingWith: "Milk, expires today", in: app)
+        XCTAssertTrue(milk.waitForExistence(timeout: 5))
+        capture("Food list")
+
+        milk.swipeRight()
+        app.buttons["Eaten"].tap()
+        XCTAssertTrue(app.staticTexts["Milk eaten"].waitForExistence(timeout: 5))
+        capture("Undo")
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(milk.waitForExistence(timeout: 5))
+
+        milk.tap()
+        XCTAssertTrue(app.navigationBars["Edit food"].waitForExistence(timeout: 5))
+        capture("Edit food")
+        let eaten = app.buttons["Mark as eaten"]
+        if !eaten.isHittable { app.swipeUp() }
+        eaten.tap()
+        XCTAssertTrue(app.staticTexts["Milk eaten"].waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Log"].tap()
+        XCTAssertTrue(app.staticTexts["You ate 83% of the food you logged."].waitForExistence(timeout: 5))
+        capture("Log")
+
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.staticTexts["Next reminder"].waitForExistence(timeout: 5))
+        capture("Settings")
+    }
+
+    @MainActor
+    func testDarkMode() {
+        XCUIDevice.shared.appearance = .dark
+        defer { XCUIDevice.shared.appearance = .light }
+        let app = launch("--demo-data")
+        XCTAssertTrue(row(startingWith: "Milk", in: app).waitForExistence(timeout: 5))
+        capture("Food list dark")
+        app.tabBars.buttons["Log"].tap()
+        capture("Log dark")
+    }
+
+    @MainActor
+    private func launch(_ argument: String) -> XCUIApplication {
+        let app = XCUIApplication()
+        app.launchArguments = [argument]
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    private func row(startingWith label: String, in app: XCUIApplication) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+    }
+
+    @MainActor
+    private func allowNotificationsIfAsked() {
+        let allow = springboard.buttons["Allow"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+    }
+
+    @MainActor
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}
