@@ -1,0 +1,206 @@
+import XCTest
+
+final class WarrantyVaultUITests: XCTestCase {
+    private let app = XCUIApplication()
+    private let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    /// The point of the app: scan a receipt, check what was read, save it. The simulator's
+    /// sample receipt goes through the same text recognition as a real one.
+    func testScanningAReceiptFillsInTheForm() {
+        launch()
+        capture("empty")
+        app.buttons["Scan a Receipt"].tap()
+        checkFormMatchesSampleReceipt()
+        capture("scanned")
+        app.swipeUp()
+        capture("scanned-details")
+        app.buttons["Save"].tap()
+        allowNotificationsIfAsked()
+
+        let row = app.staticTexts["Sony WH1000XM5 BLK"]
+        XCTAssertTrue(row.waitForExistence(timeout: 10))
+        row.tap()
+        let receipt = app.buttons["View receipt"]
+        XCTAssertTrue(receipt.waitForExistence(timeout: 5))
+        capture("scanned-item")
+
+        // The same receipt can cover a second item.
+        app.buttons["Add Another Item from This Receipt"].tap()
+        let cable = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'USB-C'")).firstMatch
+        XCTAssertTrue(cable.waitForExistence(timeout: 5))
+        capture("second-item")
+        cable.tap()
+        app.buttons["Save"].tap()
+        XCTAssertTrue(receipt.waitForExistence(timeout: 5))
+
+        receipt.tap()
+        sleep(3)
+        capture("receipt-full-screen")
+    }
+
+    func testImportedPDFIsReadToo() {
+        launch("-scanPDF")
+        app.buttons["Scan a Receipt"].tap()
+        checkFormMatchesSampleReceipt()
+    }
+
+    func testChoosingAPhotoOpensTheForm() {
+        launch()
+        app.buttons["Add Another Way"].tap()
+        app.buttons["Choose Photo"].tap()
+        let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
+        XCTAssertTrue(photo.waitForExistence(timeout: 30))
+        photo.tap()
+        app.buttons["Add"].tap()
+        XCTAssertTrue(app.navigationBars["New Item"].waitForExistence(timeout: 20))
+        XCTAssertTrue(app.buttons["Remove page"].waitForExistence(timeout: 30))
+        capture("photo-chosen")
+    }
+
+    func testAddingEditingAndDeletingByHand() {
+        launch("-sampleVault")
+        app.buttons["Add Another Way"].tap()
+        app.buttons["Enter by Hand"].tap()
+        let name = app.textFields["Name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText("Garden hose")
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Warranty'")).firstMatch.tap()
+        app.buttons["Lifetime"].tap()
+        XCTAssertTrue(app.staticTexts["Covered for life."].waitForExistence(timeout: 5))
+        app.buttons["Save"].tap()
+        allowNotificationsIfAsked()
+
+        search(for: "garden")
+        let row = app.staticTexts["Garden hose"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Air fryer"].exists)
+        row.tap()
+        XCTAssertTrue(app.staticTexts["Covered for life, This warranty doesn't end."].waitForExistence(timeout: 5))
+
+        app.buttons["Edit"].tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        name.tap()
+        name.typeText(" 25m")
+        app.buttons["Save"].tap()
+        XCTAssertTrue(app.navigationBars["Garden hose 25m"].waitForExistence(timeout: 5))
+
+        let delete = app.buttons["Delete Item"]
+        XCTAssertTrue(scroll(to: delete))
+        delete.tap()
+        app.alerts.buttons["Delete"].tap()
+        XCTAssertTrue(app.navigationBars["Garden hose 25m"].waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Garden hose 25m"].waitForNonExistence(timeout: 5))
+    }
+
+    /// A real notification arrives while the app is closed, and tapping it opens the item.
+    func testReminderArrivesAndOpensTheItem() throws {
+        let now = Calendar.current.dateComponents([.hour, .minute], from: Date())
+        let reminderMinutes = now.hour! * 60 + now.minute! + 2
+        try XCTSkipIf(reminderMinutes >= 24 * 60, "Too close to midnight for a reminder later today")
+
+        launch("-endsTomorrow", "-leadDays", "1", "-reminderMinutes", String(reminderMinutes))
+        XCTAssertTrue(app.staticTexts["Air fryer"].waitForExistence(timeout: 10))
+        let turnOn = app.buttons["Turn On Reminders"]
+        if turnOn.waitForExistence(timeout: 3) { turnOn.tap() }
+        allowNotificationsIfAsked()
+        XCTAssertTrue(turnOn.waitForNonExistence(timeout: 5))
+
+        XCUIDevice.shared.press(.home)
+        let banner = springboard.otherElements["NotificationShortLookView"].firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 150), "The reminder never arrived")
+        XCTAssertTrue(banner.label.contains("ends in 1 day"), "Unexpected notification: \(banner.label)")
+        capture("reminder")
+        banner.tap()
+        XCTAssertTrue(app.navigationBars["Air fryer"].waitForExistence(timeout: 10))
+    }
+
+    func testScreensInLightMode() { captureScreens(appearance: .light, name: "light") }
+
+    func testScreensInDarkMode() { captureScreens(appearance: .dark, name: "dark") }
+
+    func testVaultAtTheLargestTextSize() {
+        launch("-sampleVault", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
+        XCTAssertTrue(app.staticTexts["Sony WH-1000XM5"].waitForExistence(timeout: 10))
+        capture("largest-text-vault")
+        app.staticTexts["Sony WH-1000XM5"].tap()
+        XCTAssertTrue(app.buttons["Edit"].waitForExistence(timeout: 5))
+        capture("largest-text-item")
+        app.buttons["Edit"].tap()
+        XCTAssertTrue(app.textFields["Name"].waitForExistence(timeout: 5))
+        app.swipeUp()
+        capture("largest-text-form")
+    }
+
+    // MARK: Helpers
+
+    private func checkFormMatchesSampleReceipt() {
+        XCTAssertTrue(
+            app.staticTexts["Filled in from the receipt. Check the details before you save."].waitForExistence(timeout: 60))
+        XCTAssertEqual(app.textFields["Name"].value as? String, "Sony WH1000XM5 BLK")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label CONTAINS '2 years'")).firstMatch.exists)
+        let end = Calendar.current.date(
+            byAdding: .year, value: 2, to: Calendar.current.date(byAdding: .day, value: -12, to: Date())!)!
+        let expected = "Covered until \(end.formatted(.dateTime.month(.wide).day().year()))."
+        XCTAssertTrue(app.staticTexts[expected].exists, "Expected \"\(expected)\"")
+        XCTAssertTrue(scroll(to: app.textFields["Serial number"]))
+        XCTAssertEqual(app.textFields["Store"].value as? String, "Northgate Electronics")
+        XCTAssertEqual(app.textFields["Price"].value as? String, "348.00")
+        XCTAssertEqual(app.textFields["Serial number"].value as? String, "5021873DE")
+        app.swipeDown()
+    }
+
+    private func captureScreens(appearance: XCUIDevice.Appearance, name: String) {
+        XCUIDevice.shared.appearance = appearance
+        defer { XCUIDevice.shared.appearance = .light }
+        launch("-sampleVault")
+        let item = app.staticTexts["Sony WH-1000XM5"]
+        XCTAssertTrue(item.waitForExistence(timeout: 10))
+        capture("\(name)-vault")
+        item.tap()
+        XCTAssertTrue(app.buttons["View receipt"].waitForExistence(timeout: 5))
+        sleep(1)
+        capture("\(name)-item")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        capture("\(name)-settings")
+    }
+
+    private func launch(_ arguments: String...) {
+        app.launchArguments = ["-temporaryData"] + arguments
+        app.launch()
+    }
+
+    private func search(for text: String) {
+        let field = app.searchFields.firstMatch
+        if !field.waitForExistence(timeout: 3) { app.swipeDown() }
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText(text)
+    }
+
+    private func scroll(to element: XCUIElement) -> Bool {
+        _ = element.waitForExistence(timeout: 3)
+        for _ in 0..<6 where !(element.exists && element.isHittable) {
+            app.swipeUp()
+        }
+        return element.exists && element.isHittable
+    }
+
+    private func allowNotificationsIfAsked() {
+        let allow = springboard.buttons["Allow"]
+        if allow.waitForExistence(timeout: 5) { allow.tap() }
+    }
+
+    private func capture(_ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

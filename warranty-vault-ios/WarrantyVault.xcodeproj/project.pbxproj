@@ -1,0 +1,347 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+		6D641224B9F0F451AADC3E4D /* VaultKit in Frameworks */ = {isa = PBXBuildFile; productRef = A1F4E913A6C508C5187DD3F3 /* VaultKit */; };
+
+		1BDBCA9DB0FC68211B52A1C1 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 8BF6AAAB542E8E724BAF0B2D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = BD097855429909147E7AA7BA;
+			remoteInfo = WarrantyVault;
+		};
+
+		26B4087DB802E2837FC8EE91 /* WarrantyVault.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WarrantyVault.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		713C50A30F2FE1E4DB2AA444 /* WarrantyVaultUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = WarrantyVaultUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+
+		993662EE0549A72AAD1094C5 /* WarrantyVault */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = WarrantyVault;
+			sourceTree = "<group>";
+		};
+		384880B525F7A95761BD5BA5 /* WarrantyVaultUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = WarrantyVaultUITests;
+			sourceTree = "<group>";
+		};
+
+		5ECD65F2F5D98045CF8C5FC6 = {
+			isa = PBXGroup;
+			children = (
+				993662EE0549A72AAD1094C5 /* WarrantyVault */,
+				384880B525F7A95761BD5BA5 /* WarrantyVaultUITests */,
+				13FB38482ABC0FF116B557CF /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		13FB38482ABC0FF116B557CF /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				26B4087DB802E2837FC8EE91 /* WarrantyVault.app */,
+				713C50A30F2FE1E4DB2AA444 /* WarrantyVaultUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+
+		BD097855429909147E7AA7BA /* WarrantyVault */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 6B79BF98E3DD231F2183B583;
+			buildPhases = (
+				F345031614FDA92B625F33A5 /* Sources */,
+				5783A539DE466DF6BC751948 /* Frameworks */,
+				F5C67397B9C8A7598B2C2498 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				993662EE0549A72AAD1094C5 /* WarrantyVault */,
+			);
+			name = WarrantyVault;
+			packageProductDependencies = (
+				A1F4E913A6C508C5187DD3F3 /* VaultKit */,
+			);
+			productName = WarrantyVault;
+			productReference = 26B4087DB802E2837FC8EE91 /* WarrantyVault.app */;
+			productType = "com.apple.product-type.application";
+		};
+		6042829F686BB2038D7067FA /* WarrantyVaultUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 8CC22EEC80E6D9D5CE330BDB;
+			buildPhases = (
+				CEA72010172259D86C7C4890 /* Sources */,
+				9D83E8B6BDFD6BBDB684614A /* Frameworks */,
+				473E7F7FA7285BF07DCBF0FB /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				9AD60654D07153A5F0F83D8E /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				384880B525F7A95761BD5BA5 /* WarrantyVaultUITests */,
+			);
+			name = WarrantyVaultUITests;
+			productName = WarrantyVaultUITests;
+			productReference = 713C50A30F2FE1E4DB2AA444 /* WarrantyVaultUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+
+		8BF6AAAB542E8E724BAF0B2D /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					BD097855429909147E7AA7BA = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					6042829F686BB2038D7067FA = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = BD097855429909147E7AA7BA;
+					};
+				};
+			};
+			buildConfigurationList = 6240352AD9E8D8790EF4CA91;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 5ECD65F2F5D98045CF8C5FC6;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				BAC3B36A1D01EE063752BD2E /* XCLocalSwiftPackageReference "VaultKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 13FB38482ABC0FF116B557CF /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				BD097855429909147E7AA7BA /* WarrantyVault */,
+				6042829F686BB2038D7067FA /* WarrantyVaultUITests */,
+			);
+		};
+
+		F345031614FDA92B625F33A5 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5783A539DE466DF6BC751948 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				6D641224B9F0F451AADC3E4D /* VaultKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		F5C67397B9C8A7598B2C2498 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		CEA72010172259D86C7C4890 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		9D83E8B6BDFD6BBDB684614A = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		473E7F7FA7285BF07DCBF0FB = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+
+		9AD60654D07153A5F0F83D8E = {
+			isa = PBXTargetDependency;
+			target = BD097855429909147E7AA7BA /* WarrantyVault */;
+			targetProxy = 1BDBCA9DB0FC68211B52A1C1;
+		};
+
+		9D0474C16B2EDD97D6D5102D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		87147EC12B0B3A329E7788F6 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		E6C588A6271F07B9EF13B885 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Warranty Vault";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Scan receipts to read the store, date and price. Images stay on this iPhone.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.warrantyvault;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		0F8B734D7DE714525423F501 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Warranty Vault";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.utilities";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Scan receipts to read the store, date and price. Images stay on this iPhone.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.warrantyvault;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		D53F44D37AD4357819A6AA8B /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.warrantyvault.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = WarrantyVault;
+			};
+			name = Debug;
+		};
+		262A82B1D5220AA117D536FF /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.warrantyvault.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = WarrantyVault;
+			};
+			name = Release;
+		};
+
+		6240352AD9E8D8790EF4CA91 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				9D0474C16B2EDD97D6D5102D /* Debug */,
+				87147EC12B0B3A329E7788F6 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		6B79BF98E3DD231F2183B583 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				E6C588A6271F07B9EF13B885 /* Debug */,
+				0F8B734D7DE714525423F501 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		8CC22EEC80E6D9D5CE330BDB = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D53F44D37AD4357819A6AA8B /* Debug */,
+				262A82B1D5220AA117D536FF /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+
+		BAC3B36A1D01EE063752BD2E /* XCLocalSwiftPackageReference "VaultKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = VaultKit;
+		};
+
+		A1F4E913A6C508C5187DD3F3 /* VaultKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = VaultKit;
+		};
+	};
+	rootObject = 8BF6AAAB542E8E724BAF0B2D /* Project object */;
+}
