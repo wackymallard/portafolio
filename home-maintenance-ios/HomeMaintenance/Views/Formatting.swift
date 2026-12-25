@@ -32,13 +32,6 @@ extension MaintenanceTask {
     }
 }
 
-extension Color {
-    static let overdue = Color("Overdue")
-    static let dueToday = Color("DueToday")
-    /// Darker than the accent color so white text stays readable on it in dark mode.
-    static let buttonFill = Color("ButtonFill")
-}
-
 extension TaskCategory {
     var symbol: String {
         switch self {

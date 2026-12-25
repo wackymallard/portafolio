@@ -47,6 +47,7 @@ struct UpcomingView: View {
         } description: {
             Text("Pick the jobs your home needs and get a reminder when each one is due.")
         } actions: {
+            // ButtonFill is darker than the accent color, so white text stays readable in dark mode.
             Button("Choose Tasks") { isAdding = true }
                 .buttonStyle(.borderedProminent)
                 .tint(.buttonFill)
