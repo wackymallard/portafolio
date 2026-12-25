@@ -1,2 +1,7 @@
 __pycache__/
 *.pyc
+
+# Xcode and Swift packages
+xcuserdata/
+DerivedData/
+.build/

@@ -1,0 +1,483 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXBuildFile section */
+		5E7A00000000000000000001 /* ReturnReminderCore in Frameworks */ = {isa = PBXBuildFile; productRef = 5E7A00000000000000000002 /* ReturnReminderCore */; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5E7A00000000000000000003 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5E7A00000000000000000010 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5E7A00000000000000000020;
+			remoteInfo = ReturnReminder;
+		};
+		5E7A00000000000000000004 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5E7A00000000000000000010 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5E7A00000000000000000020;
+			remoteInfo = ReturnReminder;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		5E7A00000000000000000021 /* ReturnReminder.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ReturnReminder.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5E7A00000000000000000031 /* ReturnReminderTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ReturnReminderTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		5E7A00000000000000000041 /* ReturnReminderUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ReturnReminderUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		5E7A00000000000000000022 /* ReturnReminder */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ReturnReminder;
+			sourceTree = "<group>";
+		};
+		5E7A00000000000000000032 /* ReturnReminderTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ReturnReminderTests;
+			sourceTree = "<group>";
+		};
+		5E7A00000000000000000042 /* ReturnReminderUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ReturnReminderUITests;
+			sourceTree = "<group>";
+		};
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		5E7A00000000000000000023 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				5E7A00000000000000000001 /* ReturnReminderCore in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E7A00000000000000000033 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E7A00000000000000000043 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXGroup section */
+		5E7A00000000000000000011 = {
+			isa = PBXGroup;
+			children = (
+				5E7A00000000000000000022 /* ReturnReminder */,
+				5E7A00000000000000000032 /* ReturnReminderTests */,
+				5E7A00000000000000000042 /* ReturnReminderUITests */,
+				5E7A00000000000000000012 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		5E7A00000000000000000012 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				5E7A00000000000000000021 /* ReturnReminder.app */,
+				5E7A00000000000000000031 /* ReturnReminderTests.xctest */,
+				5E7A00000000000000000041 /* ReturnReminderUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		5E7A00000000000000000020 /* ReturnReminder */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5E7A00000000000000000026 /* Build configuration list for PBXNativeTarget "ReturnReminder" */;
+			buildPhases = (
+				5E7A00000000000000000024 /* Sources */,
+				5E7A00000000000000000023 /* Frameworks */,
+				5E7A00000000000000000025 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5E7A00000000000000000022 /* ReturnReminder */,
+			);
+			name = ReturnReminder;
+			packageProductDependencies = (
+				5E7A00000000000000000002 /* ReturnReminderCore */,
+			);
+			productName = ReturnReminder;
+			productReference = 5E7A00000000000000000021 /* ReturnReminder.app */;
+			productType = "com.apple.product-type.application";
+		};
+		5E7A00000000000000000030 /* ReturnReminderTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5E7A00000000000000000036 /* Build configuration list for PBXNativeTarget "ReturnReminderTests" */;
+			buildPhases = (
+				5E7A00000000000000000034 /* Sources */,
+				5E7A00000000000000000033 /* Frameworks */,
+				5E7A00000000000000000035 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5E7A00000000000000000037 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5E7A00000000000000000032 /* ReturnReminderTests */,
+			);
+			name = ReturnReminderTests;
+			productName = ReturnReminderTests;
+			productReference = 5E7A00000000000000000031 /* ReturnReminderTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		5E7A00000000000000000040 /* ReturnReminderUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5E7A00000000000000000046 /* Build configuration list for PBXNativeTarget "ReturnReminderUITests" */;
+			buildPhases = (
+				5E7A00000000000000000044 /* Sources */,
+				5E7A00000000000000000043 /* Frameworks */,
+				5E7A00000000000000000045 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				5E7A00000000000000000047 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				5E7A00000000000000000042 /* ReturnReminderUITests */,
+			);
+			name = ReturnReminderUITests;
+			productName = ReturnReminderUITests;
+			productReference = 5E7A00000000000000000041 /* ReturnReminderUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		5E7A00000000000000000010 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					5E7A00000000000000000020 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					5E7A00000000000000000030 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 5E7A00000000000000000020;
+					};
+					5E7A00000000000000000040 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 5E7A00000000000000000020;
+					};
+				};
+			};
+			buildConfigurationList = 5E7A00000000000000000013 /* Build configuration list for PBXProject "ReturnReminder" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 5E7A00000000000000000011;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				5E7A00000000000000000005 /* XCLocalSwiftPackageReference "ReturnReminderCore" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 5E7A00000000000000000012 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				5E7A00000000000000000020 /* ReturnReminder */,
+				5E7A00000000000000000030 /* ReturnReminderTests */,
+				5E7A00000000000000000040 /* ReturnReminderUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXResourcesBuildPhase section */
+		5E7A00000000000000000025 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E7A00000000000000000035 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E7A00000000000000000045 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		5E7A00000000000000000024 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E7A00000000000000000034 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5E7A00000000000000000044 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5E7A00000000000000000037 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5E7A00000000000000000020 /* ReturnReminder */;
+			targetProxy = 5E7A00000000000000000003 /* PBXContainerItemProxy */;
+		};
+		5E7A00000000000000000047 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 5E7A00000000000000000020 /* ReturnReminder */;
+			targetProxy = 5E7A00000000000000000004 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		5E7A00000000000000000014 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+			};
+			name = Debug;
+		};
+		5E7A00000000000000000015 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				COPY_PHASE_STRIP = NO;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		5E7A00000000000000000027 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Return Reminder";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.shopping";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Return Reminder uses the camera to scan your receipts.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.ReturnReminder;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		5E7A00000000000000000028 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Return Reminder";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.shopping";
+				INFOPLIST_KEY_NSCameraUsageDescription = "Return Reminder uses the camera to scan your receipts.";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.ReturnReminder;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		5E7A00000000000000000038 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.ReturnReminderTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ReturnReminder.app/ReturnReminder";
+			};
+			name = Debug;
+		};
+		5E7A00000000000000000039 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.ReturnReminderTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ReturnReminder.app/ReturnReminder";
+			};
+			name = Release;
+		};
+		5E7A00000000000000000048 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.ReturnReminderUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = ReturnReminder;
+			};
+			name = Debug;
+		};
+		5E7A00000000000000000049 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = com.example.ReturnReminderUITests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_TARGET_NAME = ReturnReminder;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		5E7A00000000000000000013 /* Build configuration list for PBXProject "ReturnReminder" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E7A00000000000000000014 /* Debug */,
+				5E7A00000000000000000015 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5E7A00000000000000000026 /* Build configuration list for PBXNativeTarget "ReturnReminder" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E7A00000000000000000027 /* Debug */,
+				5E7A00000000000000000028 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5E7A00000000000000000036 /* Build configuration list for PBXNativeTarget "ReturnReminderTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E7A00000000000000000038 /* Debug */,
+				5E7A00000000000000000039 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5E7A00000000000000000046 /* Build configuration list for PBXNativeTarget "ReturnReminderUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5E7A00000000000000000048 /* Debug */,
+				5E7A00000000000000000049 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+
+/* Begin XCLocalSwiftPackageReference section */
+		5E7A00000000000000000005 /* XCLocalSwiftPackageReference "ReturnReminderCore" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = ReturnReminderCore;
+		};
+/* End XCLocalSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		5E7A00000000000000000002 /* ReturnReminderCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 5E7A00000000000000000005 /* XCLocalSwiftPackageReference "ReturnReminderCore" */;
+			productName = ReturnReminderCore;
+		};
+/* End XCSwiftPackageProductDependency section */
+	};
+	rootObject = 5E7A00000000000000000010 /* Project object */;
+}

@@ -1,0 +1,89 @@
+name: Return Reminder
+
+on:
+  push:
+    paths:
+      - return-reminder/**
+      - .github/workflows/return-reminder.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: return-reminder-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: return-reminder
+    shell: bash
+
+jobs:
+  core:
+    name: Core tests
+    runs-on: ubuntu-latest
+    container: swift:6.1-noble
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path ReturnReminderCore
+
+  app:
+    name: ${{ matrix.name }}
+    runs-on: macos-15
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: App tests
+            target: ReturnReminderTests
+          - name: UI tests
+            target: ReturnReminderUITests
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test in the simulator
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          set -o pipefail
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          found = []
+          for runtime, devices in json.load(sys.stdin)["devices"].items():
+              version = re.search(r"iOS-(\d+)-(\d+)", runtime)
+              if version:
+                  found += [(int(version[1]), int(version[2]), d["name"], d["udid"]) for d in devices if re.fullmatch(r"iPhone \d+ Pro", d["name"])]
+          print(max(found)[3])')
+          xcodebuild test -project ReturnReminder.xcodeproj -scheme ReturnReminder \
+            -destination "id=$device" -only-testing:"$TARGET" \
+            -resultBundlePath "$RUNNER_TEMP/result.xcresult" CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/build.log" \
+            | { grep -E "error:|warning:|Test Case|Executed|\*\* " || true; }
+      - name: Report failures
+        if: failure()
+        run: grep -E "error:|Assertion|crashed" "$RUNNER_TEMP/build.log" | sort -u | head -20 | sed 's/^/::error::/'
+      - name: Export screenshots
+        if: always() && matrix.target == 'ReturnReminderUITests'
+        run: xcrun xcresulttool export attachments --path "$RUNNER_TEMP/result.xcresult" --output-path "$RUNNER_TEMP/screenshots"
+      - uses: actions/upload-artifact@v4
+        if: always() && matrix.target == 'ReturnReminderUITests'
+        with:
+          name: screenshots
+          path: ${{ runner.temp }}/screenshots
+
+  release:
+    name: Release build for iPhone
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build without signing
+        run: |
+          set -o pipefail
+          xcodebuild build -project ReturnReminder.xcodeproj -scheme ReturnReminder -configuration Release \
+            -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO | tee "$RUNNER_TEMP/build.log" \
+            | { grep -E "error:|warning:|\*\* " || true; }
+      - name: Report failures
+        if: failure()
+        run: grep -E "error:" "$RUNNER_TEMP/build.log" | sort -u | head -20 | sed 's/^/::error::/'
