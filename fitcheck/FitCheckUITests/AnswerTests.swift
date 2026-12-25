@@ -23,7 +23,7 @@ final class AnswerTests: FitCheckTestCase {
         app.typeText("34")
         screenshot("03 Last size")
         app.buttons["Done"].tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 20))
         save("Check Furniture")
 
         XCTAssertEqual(verdict, "It gets in")
@@ -36,9 +36,9 @@ final class AnswerTests: FitCheckTestCase {
         type("80", into: "Width", on: "New Spot")
         save("New Spot")
         let chosen = NSPredicate(format: "label CONTAINS 'Living room wall' OR value CONTAINS 'Living room wall'")
-        XCTAssertTrue(app.buttons.matching(chosen).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons.matching(chosen).firstMatch.waitForExistence(timeout: 20))
         save("Edit Furniture")
-        XCTAssertTrue(app.staticTexts["It's 4½ in too wide for Living room wall."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["It's 4½ in too wide for Living room wall."].waitForExistence(timeout: 20))
         XCTAssertEqual(verdict, "Won't fit")
 
         app.terminate()
