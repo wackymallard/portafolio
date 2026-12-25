@@ -2,10 +2,10 @@ import ReturnReminderCore
 import SwiftUI
 
 extension CalendarDay {
-    /// "Fri, Jan 8", with the year added when it isn't this year.
+    /// "Fri, Jan 8", with the year added when the day is far enough away to be mistaken for another year's.
     var shortText: String {
         let style = Date.FormatStyle.dateTime.weekday(.abbreviated).month(.abbreviated).day()
-        return noon.formatted(year == CalendarDay(.now).year ? style : style.year())
+        return noon.formatted(abs(CalendarDay(.now).days(until: self)) < 300 ? style : style.year())
     }
 
     /// Midday, so the day survives being shown or picked as a `Date`.

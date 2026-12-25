@@ -13,15 +13,17 @@ struct ReceiptRow: View {
         HStack(spacing: 14) {
             leading.frame(width: countWidth)
             VStack(alignment: .leading, spacing: 2) {
-                Text(receipt.merchant).font(.headline)
+                HStack(alignment: .firstTextBaseline) {
+                    Text(receipt.merchant).font(.headline)
+                    Spacer(minLength: 8)
+                    if let total = receipt.formattedTotal {
+                        Text(total).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
                 if !receipt.note.isEmpty {
                     Text(receipt.note).font(.subheadline).lineLimit(1)
                 }
                 Text(detail).font(.subheadline).foregroundStyle(.secondary)
-            }
-            Spacer(minLength: 8)
-            if let total = receipt.formattedTotal {
-                Text(total).font(.subheadline).monospacedDigit().foregroundStyle(.secondary)
             }
         }
         .padding(.vertical, 4)

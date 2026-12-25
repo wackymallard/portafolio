@@ -54,7 +54,7 @@ struct ReceiptDetailView: View {
                         Text("The scan and its reminders will be removed.")
                     }
             } footer: {
-                if receipt.status == .active { Text("Either choice stops the reminders.") }
+                if receipt.status == .active { Text("Returning it or keeping it stops the reminders.") }
             }
         }
         .navigationTitle(receipt.merchant)
