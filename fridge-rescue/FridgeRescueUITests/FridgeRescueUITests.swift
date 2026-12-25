@@ -36,7 +36,15 @@ final class FridgeRescueUITests: XCTestCase {
         let banner = springboard.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS 'Reminders are working'")).firstMatch
         XCTAssertTrue(banner.waitForExistence(timeout: 20), "The notification never appeared")
+        Thread.sleep(forTimeInterval: 1.5)
         capture("Reminder")
+
+        XCUIDevice.shared.press(.home)
+        let icon = springboard.icons["Fridge Rescue"]
+        XCTAssertTrue(icon.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !icon.isHittable { springboard.swipeLeft() }
+        Thread.sleep(forTimeInterval: 1.5)
+        capture("Home screen")
     }
 
     @MainActor
@@ -101,19 +109,21 @@ final class FridgeRescueUITests: XCTestCase {
 
     @MainActor
     func testDarkMode() {
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
-        let app = launch("--demo-data")
+        let app = launch("--demo-data", "--dark")
         XCTAssertTrue(row(startingWith: "Milk", in: app).waitForExistence(timeout: 5))
         capture("Food list dark")
         app.tabBars.buttons["Log"].tap()
         capture("Log dark")
+        app.tabBars.buttons["Food"].tap()
+        row(startingWith: "Milk", in: app).tap()
+        XCTAssertTrue(app.navigationBars["Edit food"].waitForExistence(timeout: 5))
+        capture("Edit food dark")
     }
 
     @MainActor
-    private func launch(_ argument: String) -> XCUIApplication {
+    private func launch(_ arguments: String...) -> XCUIApplication {
         let app = XCUIApplication()
-        app.launchArguments = [argument]
+        app.launchArguments = arguments
         app.launch()
         return app
     }

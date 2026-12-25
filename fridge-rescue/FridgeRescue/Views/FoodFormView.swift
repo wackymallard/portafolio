@@ -141,10 +141,14 @@ struct FoodFormView: View {
 
     private func quickDate(_ title: String, days: Int) -> some View {
         let day = today.adding(days: days)
-        return Button(title) { draft.expiry = day }
-            .buttonStyle(.bordered)
-            .tint(draft.expiry == day ? .accentColor : .secondary)
-            .accessibilityLabel("Expires in \(title)")
+        let isSelected = draft.expiry == day
+        return Button { draft.expiry = day } label: {
+            Text(title).foregroundStyle(isSelected ? Color.accentColor : .primary)
+        }
+        .buttonStyle(.bordered)
+        .tint(isSelected ? .accentColor : .secondary)
+        .accessibilityLabel("Expires in \(title)")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func existingFoodActions(for item: FoodItem) -> some View {

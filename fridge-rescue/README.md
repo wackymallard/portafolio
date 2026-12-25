@@ -2,6 +2,8 @@
 
 An iPhone app that tracks when your food expires and reminds you before it goes to waste.
 
+![The food list, the log and the settings](docs/screenshots.png)
+
 - **Food list** sorted by urgency: expired, use today, next 3 days, this week, later. Filter by fridge, freezer or pantry, or search.
 - **Reminders** at a time you pick, on the days you pick (on the day, or 1, 2, 3 or 7 days before). You get one notification a day at most, listing everything that needs using up.
 - **Log** of what you ate and what you tossed, with your rescue rate for the last 30 days.
