@@ -83,7 +83,9 @@ struct TaskEditor: View {
                 Button("Save", action: save).disabled(trimmedTitle.isEmpty)
             }
         }
-        .onAppear { titleIsFocused = task == nil }
+        .onAppear {
+            if task == nil { titleIsFocused = true }
+        }
     }
 
     private func save() {

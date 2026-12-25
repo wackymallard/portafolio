@@ -37,6 +37,8 @@ jobs:
           echo "SIMULATOR=$id" >> "$GITHUB_ENV"
           xcrun simctl list devices | grep "$id"
           xcrun simctl boot "$id"
+          # Waits until it has fully started. Before that, taps can take 20 seconds to register.
+          xcrun simctl bootstatus "$id"
 
       - name: Test the scheduling rules
         run: swift test --package-path MaintenanceKit
@@ -53,6 +55,15 @@ jobs:
           xcodebuild test-without-building -project HomeMaintenance.xcodeproj -scheme HomeMaintenance \
             -destination "id=$SIMULATOR" -derivedDataPath build -resultBundlePath build/results.xcresult \
             | grep -vE "IDELaunchParametersSnapshot|IDETestOperationsObserver"
+
+      - name: Repeat the editing test
+        if: always()
+        run: |
+          set -o pipefail
+          xcodebuild test-without-building -project HomeMaintenance.xcodeproj -scheme HomeMaintenance \
+            -destination "id=$SIMULATOR" -derivedDataPath build -resultBundlePath build/repeat.xcresult \
+            -only-testing:HomeMaintenanceUITests/HomeMaintenanceUITests/testCreatingEditingAndDeletingATask \
+            -test-iterations 5 | grep -vE "IDELaunchParametersSnapshot|IDETestOperationsObserver"
 
       - name: Export screenshots
         if: always()
