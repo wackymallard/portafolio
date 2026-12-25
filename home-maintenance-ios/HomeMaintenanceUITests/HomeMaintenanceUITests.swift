@@ -76,8 +76,7 @@ final class HomeMaintenanceUITests: XCTestCase {
         app.buttons["Create Your Own"].tap()
         let name = app.textFields["Name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
-        name.tap()
-        name.typeText("Oil the gate")
+        type("Oil the gate", into: name, expecting: "Oil the gate")
         capture("new-task")
         app.buttons["Save"].tap()
         allowNotificationsIfAsked()
@@ -87,8 +86,7 @@ final class HomeMaintenanceUITests: XCTestCase {
         row.tap()
         app.buttons["Edit"].tap()
         XCTAssertTrue(name.waitForExistence(timeout: 5))
-        name.tap()
-        name.typeText(" hinges")
+        type(" hinges", into: name, expecting: "Oil the gate hinges")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Oil the gate hinges"].waitForExistence(timeout: 5))
 
@@ -157,6 +155,15 @@ final class HomeMaintenanceUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
         XCTAssertTrue(scroll(to: row), "\(title) isn't in the list")
         row.tap()
+    }
+
+    /// Waits for the text to show up. On a freshly started simulator the letters can
+    /// appear seconds after they're typed, and Save would store only the first few.
+    private func type(_ text: String, into field: XCUIElement, expecting result: String) {
+        field.tap()
+        field.typeText(text)
+        let isShown = expectation(for: NSPredicate(format: "value == %@", result), evaluatedWith: field)
+        wait(for: [isShown], timeout: 30)
     }
 
     private func scroll(to element: XCUIElement) -> Bool {

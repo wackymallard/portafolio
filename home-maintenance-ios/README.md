@@ -2,6 +2,8 @@
 
 Homekeep reminds homeowners when maintenance jobs are due, such as changing the air filter, testing the smoke alarms, or cleaning the gutters. Tasks and reminders stay on the phone, so there's no account and no server.
 
+![The Upcoming list, a task, and a reminder with its Mark Done and Remind Me Tomorrow buttons](docs/screens.png)
+
 ## What it does
 
 - **Common jobs, ready to add.** Choose from 24 jobs with sensible intervals and short instructions, or create your own.
