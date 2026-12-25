@@ -8,6 +8,9 @@ struct FitCheckApp: App {
         WindowGroup {
             RootView()
                 .environment(store)
+                #if DEBUG
+                .preferredColorScheme(ProcessInfo.processInfo.arguments.contains("-dark") ? .dark : nil)
+                #endif
         }
     }
 }

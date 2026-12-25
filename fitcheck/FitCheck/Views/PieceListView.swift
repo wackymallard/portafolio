@@ -104,10 +104,15 @@ private struct PieceRow: View {
                     Text(spot.name)
                 }
                 if let fit = report.fit, let headline = Wording(unit: unit).headline(report) {
-                    Label(headline, systemImage: fit.symbol)
-                        .font(.subheadline.weight(.semibold))
-                        .foregroundStyle(fit.color)
-                        .padding(.top, 2)
+                    // A Label would line its icon up with the list's margins and leave a gap.
+                    HStack(spacing: 5) {
+                        Image(systemName: fit.symbol)
+                            .accessibilityHidden(true)
+                        Text(headline)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(fit.color)
+                    .padding(.top, 2)
                 } else {
                     Text("Nothing to check against yet")
                         .padding(.top, 2)

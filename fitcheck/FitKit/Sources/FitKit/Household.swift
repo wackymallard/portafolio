@@ -46,7 +46,7 @@ public struct Spot: Identifiable, Codable, Hashable, Sendable {
 /// A piece of furniture someone is thinking of buying.
 public struct Piece: Identifiable, Codable, Hashable, Sendable {
     public enum Kind: String, Codable, CaseIterable, Sendable {
-        case sofa, chair, bed, table, dresser, shelf, fridge, washer, tv, other
+        case sofa, chair, bed, table, cabinet, shelf, fridge, washer, tv, other
     }
 
     public var id: UUID
@@ -94,7 +94,7 @@ extension Piece.Kind {
     var canStandSideways: Bool {
         switch self {
         case .chair, .bed, .table, .other: true
-        case .sofa, .dresser, .shelf, .fridge, .washer, .tv: false
+        case .sofa, .cabinet, .shelf, .fridge, .washer, .tv: false
         }
     }
 }

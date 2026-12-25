@@ -11,7 +11,7 @@ class FitCheckTestCase: XCTestCase {
     }
 
     var verdict: String {
-        let label = app.descendants(matching: .any)["verdict"].firstMatch
+        let label = app.staticTexts["verdict"].firstMatch
         _ = label.waitForExistence(timeout: 5)
         return label.label
     }

@@ -262,7 +262,7 @@ private let sofa = size(84, 38, 34)
         let wardrobe = size(40, 24, 93)
         let spot = Spot(name: "Bedroom", width: inches(60), depth: inches(30), height: inches(94.5))
         let home = Household(openings: [front], spots: [spot])
-        let report = home.report(for: Piece(name: "Wardrobe", kind: .dresser, size: wardrobe, spotID: spot.id))
+        let report = home.report(for: Piece(name: "Wardrobe", kind: .cabinet, size: wardrobe, spotID: spot.id))
         #expect(report.checks.map(\.id) == [.opening(front.id), .standUp, .spot])
         #expect(report.checks.map(\.fit) == [.fits, .wontFit, .tight])
         #expect(report.deciding?.id == .standUp)
@@ -270,10 +270,10 @@ private let sofa = size(84, 38, 34)
 
     @Test func anUnknownCeilingIsMentioned() throws {
         let home = Household(openings: [front])
-        let tall = Piece(name: "Wardrobe", kind: .dresser, size: size(40, 24, 93))
+        let tall = Piece(name: "Wardrobe", kind: .cabinet, size: size(40, 24, 93))
         let height = try #require(home.report(for: tall).uncheckedStandUpHeight)
         #expect(isClose(height, inches(96.047), within: 0.1))
-        let short = Piece(name: "Dresser", kind: .dresser, size: size(40, 24, 50))
+        let short = Piece(name: "Dresser", kind: .cabinet, size: size(40, 24, 50))
         #expect(home.report(for: short).uncheckedStandUpHeight == nil)
     }
 

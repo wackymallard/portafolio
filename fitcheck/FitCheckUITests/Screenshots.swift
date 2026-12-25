@@ -21,12 +21,13 @@ final class Screenshots: FitCheckTestCase {
     }
 
     func testDarkMode() {
-        XCUIDevice.shared.appearance = .dark
-        defer { XCUIDevice.shared.appearance = .light }
+        app.launchArguments.append("-dark")
         openDemo()
         screenshot("12 Dark furniture")
         open("Oak wardrobe")
         screenshot("13 Dark wardrobe")
+        app.navigationBars.buttons["Edit"].tap()
+        screenshot("13 Dark editor")
     }
 
     func testLargeText() {

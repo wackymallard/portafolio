@@ -144,6 +144,7 @@ private struct KindPicker: View {
                         Image(systemName: option.symbol)
                             .font(.title3)
                             .frame(height: 26)
+                            .accessibilityHidden(true)
                         Text(option.name)
                             .font(.caption2.weight(.medium))
                             .lineLimit(1)

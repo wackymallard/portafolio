@@ -112,8 +112,8 @@ public struct Wording: Sendable {
         if pose.isTipped { return "Tip it back until the diagonal lines up with the doorway." }
         switch pose.up {
         case .height:
-            let goesEndFirst = pose.across == .depth && piece.size.width > piece.size.depth
-            return goesEndFirst ? "Carry it upright, end first." : "Carry it upright, straight in."
+            let goesSideFirst = pose.across == .depth && piece.size.width > piece.size.depth
+            return goesSideFirst ? "Carry it upright, side first." : "Carry it upright, straight in."
         case .depth:
             return "Lay it on its back."
         case .width:

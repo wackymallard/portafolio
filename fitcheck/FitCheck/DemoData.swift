@@ -38,7 +38,7 @@ extension Household {
                     name: "French door fridge", kind: .fridge, size: size(35.75, 33, 70),
                     staysUpright: true, spotID: kitchen.id
                 ),
-                Piece(name: "Oak wardrobe", kind: .dresser, size: size(40, 24, 93), spotID: bedroom.id),
+                Piece(name: "Oak wardrobe", kind: .cabinet, size: size(40, 24, 93), spotID: bedroom.id),
                 Piece(name: "Reading chair", kind: .chair, size: size(31, 33, 32), spotID: bedroom.id),
             ]
         )
