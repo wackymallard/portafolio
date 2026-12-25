@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import RoutineKit
+import RoutineKit
 
 @MainActor
 struct RoutineStoreTests {

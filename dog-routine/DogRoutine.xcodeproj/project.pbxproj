@@ -54,6 +54,12 @@
 			path = DogRoutineUITests;
 			sourceTree = "<group>";
 		};
+		4760913AFA658C1FF1A8879E /* RoutineKitTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			name = RoutineKitTests;
+			path = RoutineKit/Tests/RoutineKitTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -91,6 +97,7 @@
 				A7AD662945439EB0AB772B69 /* DogRoutine */,
 				EDB57448C8C6F2B0748D0E87 /* DogRoutineTests */,
 				5D0C1F3954DC830020B54868 /* DogRoutineUITests */,
+				4760913AFA658C1FF1A8879E /* RoutineKitTests */,
 				D03DA201A6645F74E3BDA658 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -156,6 +163,7 @@
 			);
 			fileSystemSynchronizedGroups = (
 				EDB57448C8C6F2B0748D0E87 /* DogRoutineTests */,
+				4760913AFA658C1FF1A8879E /* RoutineKitTests */,
 			);
 			name = DogRoutineTests;
 			packageProductDependencies = (

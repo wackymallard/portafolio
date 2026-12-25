@@ -1,6 +1,6 @@
 import Foundation
 import Testing
-@testable import RoutineKit
+import RoutineKit
 
 struct RoutineTests {
     private let mom = Member(name: "Mom", colorIndex: 0)

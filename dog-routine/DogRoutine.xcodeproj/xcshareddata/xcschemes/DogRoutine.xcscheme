@@ -10,9 +10,6 @@
    <TestAction buildConfiguration="Debug" selectedDebuggerIdentifier="Xcode.DebuggerFoundation.Debugger.LLDB" selectedLauncherIdentifier="Xcode.DebuggerFoundation.Launcher.LLDB" shouldUseLaunchSchemeArgsEnv="YES">
       <Testables>
          <TestableReference skipped="NO">
-            <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="RoutineKitTests" BuildableName="RoutineKitTests" BlueprintName="RoutineKitTests" ReferencedContainer="container:RoutineKit"/>
-         </TestableReference>
-         <TestableReference skipped="NO">
             <BuildableReference BuildableIdentifier="primary" BlueprintIdentifier="F775D06544534F53364930AB" BuildableName="DogRoutineTests.xctest" BlueprintName="DogRoutineTests" ReferencedContainer="container:DogRoutine.xcodeproj"/>
          </TestableReference>
          <TestableReference skipped="NO">
