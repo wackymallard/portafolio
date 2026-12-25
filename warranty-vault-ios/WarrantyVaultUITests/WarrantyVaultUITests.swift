@@ -73,6 +73,22 @@ final class WarrantyVaultUITests: XCTestCase {
         capture("photo-chosen")
     }
 
+    func testAReceiptThatNeverLoadsCanBeStopped() {
+        launch("-scanNeverLoads")
+        app.buttons["Scan a Receipt"].tap()
+        let stop = app.buttons["Stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 10))
+        let name = app.textFields["Name"]
+        name.tap()
+        name.typeText("Kettle")
+        XCTAssertFalse(app.buttons["Save"].isEnabled)
+        stop.tap()
+        XCTAssertTrue(stop.waitForNonExistence(timeout: 5))
+        app.buttons["Save"].tap()
+        allowNotificationsIfAsked()
+        XCTAssertTrue(app.staticTexts["Kettle"].waitForExistence(timeout: 5))
+    }
+
     func testAddingEditingAndDeletingByHand() {
         launch("-sampleVault")
         app.buttons["Add Another Way"].tap()

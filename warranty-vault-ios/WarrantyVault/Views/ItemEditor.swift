@@ -96,6 +96,10 @@ struct ItemEditor: View {
                 HStack(spacing: 10) {
                     ProgressView()
                     Text("Reading the receipt…")
+                    Spacer()
+                    // A photo that is still in iCloud can take very long on a bad connection.
+                    Button("Stop", action: stopReading)
+                        .buttonStyle(.borderless)
                 }
             case .filledIn:
                 Label("Filled in from the receipt. Check the details before you save.", systemImage: "checkmark.circle")
@@ -144,6 +148,7 @@ struct ItemEditor: View {
         guard let receipt else { return }
         status = .working
         let images = await receipt.loadPages()
+        guard !Task.isCancelled else { return }
         guard !images.isEmpty else {
             status = .noImage
             return
@@ -151,6 +156,7 @@ struct ItemEditor: View {
         draft.pages += images.map { ItemDraft.Page(image: $0) }
 
         let rows = await ReceiptReader.rows(in: images)
+        guard !Task.isCancelled else { return }
         draft.receiptText = ([draft.receiptText] + rows.map(\.text)).filter { !$0.isEmpty }.joined(separator: "\n")
         let reading = ReceiptParser.current(today: store.today).read(rows)
         draft.details.price = Price.parse(priceText)
@@ -168,6 +174,12 @@ struct ItemEditor: View {
                 }
         }
         self.receipt = nil
+    }
+
+    /// Clearing the receipt cancels the task that is reading it. Pages already loaded stay.
+    private func stopReading() {
+        receipt = nil
+        status = .idle
     }
 
     // MARK: Fields

@@ -8,6 +8,7 @@ enum LaunchOptions {
     /// Nil follows the phone's setting.
     nonisolated static var colorScheme: ColorScheme? { has("-dark") ? .dark : nil }
     nonisolated static var scansPDF: Bool { has("-scanPDF") }
+    nonisolated static var scanNeverLoads: Bool { has("-scanNeverLoads") }
 
     private nonisolated static func has(_ flag: String) -> Bool {
         #if DEBUG

@@ -88,7 +88,10 @@ private struct ReceiptImporter: ViewModifier {
         guard VNDocumentCameraViewController.isSupported else {
             #if DEBUG && targetEnvironment(simulator)
                 // The simulator has no camera, so it "scans" a made-up receipt.
-                onImport(ReceiptImport { SampleReceipt.pages(asPDF: LaunchOptions.scansPDF) })
+                onImport(ReceiptImport {
+                    if LaunchOptions.scanNeverLoads { try? await Task.sleep(for: .seconds(3600)) }
+                    return SampleReceipt.pages(asPDF: LaunchOptions.scansPDF)
+                })
             #else
                 problem = .noScanner
             #endif
