@@ -72,33 +72,39 @@ final class HomeMaintenanceUITests: XCTestCase {
 
     func testCreatingEditingAndDeletingATask() {
         launch("-sampleHome")
-        app.buttons["Add Task"].tap()
-        app.buttons["Create Your Own"].tap()
-        let name = app.textFields["Name"]
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
-        type("Oil the gate", into: name, expecting: "Oil the gate")
-        capture("new-task")
-        app.buttons["Save"].tap()
-        allowNotificationsIfAsked()
+        createTask(named: "Oil the gate")
 
         let row = app.staticTexts["Oil the gate"]
         XCTAssertTrue(scroll(to: row))
         row.tap()
         app.buttons["Edit"].tap()
+        let name = app.textFields["Name"]
         XCTAssertTrue(name.waitForExistence(timeout: 5))
         type(" hinges", into: name, expecting: "Oil the gate hinges")
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Oil the gate hinges"].waitForExistence(timeout: 5))
 
-        let delete = app.buttons["Delete Task"]
-        XCTAssertTrue(scroll(to: delete))
-        delete.tap()
-        let confirm = app.buttons["Delete Task and History"]
-        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        confirm.tap()
-
-        XCTAssertTrue(app.navigationBars["Upcoming"].waitForExistence(timeout: 5))
+        deleteOpenTask()
         XCTAssertFalse(app.staticTexts["Oil the gate hinges"].exists)
+    }
+
+    /// The only test that uses the app's real storage. It removes what it adds.
+    func testTasksAreStillThereAfterRestarting() {
+        app.launch()
+        createTask(named: "Restart check")
+        XCTAssertTrue(scroll(to: app.staticTexts["Restart check"]))
+
+        app.terminate()
+        app.launch()
+        let row = app.staticTexts["Restart check"]
+        XCTAssertTrue(scroll(to: row), "The task was lost when the app closed")
+        row.tap()
+        deleteOpenTask()
+
+        app.terminate()
+        app.launch()
+        XCTAssertTrue(app.navigationBars["Upcoming"].waitForExistence(timeout: 10))
+        XCTAssertFalse(row.waitForExistence(timeout: 3), "The deleted task came back")
     }
 
     func testScreensInLightMode() { captureScreens(dark: false) }
@@ -155,6 +161,27 @@ final class HomeMaintenanceUITests: XCTestCase {
         let row = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch
         XCTAssertTrue(scroll(to: row), "\(title) isn't in the list")
         row.tap()
+    }
+
+    private func createTask(named title: String) {
+        app.buttons["Add Task"].tap()
+        app.buttons["Create Your Own"].tap()
+        let name = app.textFields["Name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        type(title, into: name, expecting: title)
+        capture("new-task")
+        app.buttons["Save"].tap()
+        allowNotificationsIfAsked()
+    }
+
+    private func deleteOpenTask() {
+        let delete = app.buttons["Delete Task"]
+        XCTAssertTrue(scroll(to: delete))
+        delete.tap()
+        let confirm = app.buttons["Delete Task and History"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.navigationBars["Upcoming"].waitForExistence(timeout: 5))
     }
 
     /// Waits for the text to show up. On a freshly started simulator the letters can
