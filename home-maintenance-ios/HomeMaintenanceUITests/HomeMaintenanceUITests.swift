@@ -103,9 +103,9 @@ final class HomeMaintenanceUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts["Oil the gate hinges"].exists)
     }
 
-    func testScreensInLightMode() { captureScreens(appearance: .light, name: "light") }
+    func testScreensInLightMode() { captureScreens(dark: false) }
 
-    func testScreensInDarkMode() { captureScreens(appearance: .dark, name: "dark") }
+    func testScreensInDarkMode() { captureScreens(dark: true) }
 
     func testUpcomingAtTheLargestTextSize() {
         launch("-sampleHome", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
@@ -115,12 +115,12 @@ final class HomeMaintenanceUITests: XCTestCase {
 
     // MARK: Helpers
 
-    private func captureScreens(appearance: XCUIDevice.Appearance, name: String) {
-        XCUIDevice.shared.appearance = appearance
-        defer { XCUIDevice.shared.appearance = .light }
-        launch("-sampleHome")
+    private func captureScreens(dark: Bool) {
+        let name = dark ? "dark" : "light"
+        launch("-sampleHome", dark ? "-dark" : "-light")
         XCTAssertTrue(app.staticTexts["4 days overdue"].waitForExistence(timeout: 10))
         capture("\(name)-upcoming")
+        XCTAssertEqual(screenIsDark(), dark, "The screenshots aren't in \(name) mode")
 
         app.staticTexts["Replace air filter"].tap()
         XCTAssertTrue(app.buttons["Mark Done"].waitForExistence(timeout: 5))
@@ -135,6 +135,17 @@ final class HomeMaintenanceUITests: XCTestCase {
         app.tabBars.buttons["Settings"].tap()
         XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
         capture("\(name)-settings")
+    }
+
+    /// Reads a pixel from the left edge, where the plain background shows.
+    private func screenIsDark() -> Bool {
+        let image = XCUIScreen.main.screenshot().image.cgImage!
+        let edge = image.cropping(to: CGRect(x: 6, y: image.height / 2, width: 1, height: 1))!
+        let context = CGContext(
+            data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 1,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue)!
+        context.draw(edge, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        return context.data!.load(as: UInt8.self) < 128
     }
 
     private func launch(_ arguments: String...) {

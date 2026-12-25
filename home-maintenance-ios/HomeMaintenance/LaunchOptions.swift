@@ -1,10 +1,14 @@
 import Foundation
 import MaintenanceKit
+import SwiftUI
 
 /// Switches used by the UI tests. Release builds ignore them.
 @MainActor
 enum LaunchOptions {
     nonisolated static var usesTemporaryData: Bool { has("-temporaryData") }
+
+    /// Nil follows the phone's setting.
+    nonisolated static var colorScheme: ColorScheme? { has("-dark") ? .dark : has("-light") ? .light : nil }
 
     private nonisolated static func has(_ flag: String) -> Bool {
         #if DEBUG

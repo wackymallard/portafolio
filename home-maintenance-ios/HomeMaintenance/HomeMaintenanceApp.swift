@@ -11,6 +11,7 @@ struct HomeMaintenanceApp: App {
             RootView()
                 .environment(appDelegate.store)
                 .modelContainer(appDelegate.container)
+                .preferredColorScheme(LaunchOptions.colorScheme)
         }
     }
 }

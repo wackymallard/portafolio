@@ -75,9 +75,12 @@ struct TaskDetailView: View {
     private var status: some View {
         Section {
             VStack(alignment: .leading, spacing: 4) {
-                Label(task.category.title, systemImage: task.category.symbol)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 6) {
+                    Image(systemName: task.category.symbol).accessibilityHidden(true)
+                    Text(task.category.title)
+                }
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
                 Text(task.dueSummary(today: store.today))
                     .font(.title2.weight(.semibold))
                     .foregroundStyle(

@@ -59,6 +59,7 @@ private struct TaskRow: View {
     let task: MaintenanceTask
 
     @Environment(TaskStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
         NavigationLink(value: task) {
@@ -82,9 +83,12 @@ private struct TaskRow: View {
                         .foregroundStyle(task.dueColor(today: store.today))
                 }
                 Spacer(minLength: 0)
-                Image(systemName: task.category.symbol)
-                    .foregroundStyle(.secondary)
-                    .accessibilityLabel(task.category.title)
+                // The largest text sizes need the whole width to avoid breaking words.
+                if !dynamicTypeSize.isAccessibilitySize {
+                    Image(systemName: task.category.symbol)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(task.category.title)
+                }
             }
         }
         .listRowInsets(EdgeInsets(top: 6, leading: 6, bottom: 6, trailing: 16))

@@ -14,11 +14,11 @@ struct SettingsView: View {
             Form {
                 Section {
                     DatePicker("Remind me at", selection: reminderTime, displayedComponents: .hourAndMinute)
-                    Picker("When overdue", selection: $overdueInterval) {
-                        Text("Remind every day").tag(1)
+                    Picker("Repeat when overdue", selection: $overdueInterval) {
+                        Text("Every day").tag(1)
                         Text("Every 3 days").tag(3)
                         Text("Every week").tag(7)
-                        Text("Don't remind again").tag(0)
+                        Text("Never").tag(0)
                     }
                 } header: {
                     Text("Reminders")
