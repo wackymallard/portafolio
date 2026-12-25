@@ -1,0 +1,24 @@
+name: FitCheck
+
+on:
+  push:
+    paths:
+      - fitcheck/**
+      - .github/workflows/fitcheck.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The fit rules don't need a Mac, so this answers in about a minute.
+  rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path fitcheck/FitKit
