@@ -2,6 +2,8 @@
 
 An iPhone app that answers one question for the whole family: **who last fed or walked the dog, and when?**
 
+![The Today screen, the already-fed warning, the history, and dark mode](docs/screenshots.png)
+
 - **Today** names the last person to feed and to walk the dog, with today's count against your daily plan. One tap logs "I fed Luna".
 - **No second breakfast.** If someone fed the dog in the last 3 hours, or the dog already had every meal of the day, the app says who and when before logging another one. Walks get the same check for 1 hour.
 - **Add or fix entries.** Use + to log for someone else or an earlier time. Tap an entry to change it, and Undo to take back the last one.
