@@ -2,6 +2,8 @@
 
 An iPhone app that tells you whether furniture will fit before you buy it. Measure your doorways and the space once, type or paste a piece's size, and it answers **It fits**, **Tight fit** or **Won't fit**, with a scale drawing of why.
 
+![FitCheck screens: the furniture list, a sofa that fits, a chair that's an inch too wide for the bedroom door, and a wardrobe that can't be stood up](docs/screenshots.png)
+
 There's no account and no server. Everything stays on the phone.
 
 ## What it checks
