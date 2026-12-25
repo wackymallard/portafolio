@@ -127,8 +127,12 @@ final class WarrantyVaultUITests: XCTestCase {
         let banner = springboard.descendants(matching: .any)
             .matching(NSPredicate(format: "label CONTAINS 'The warranty ends in 1 day'")).firstMatch
         XCTAssertTrue(banner.waitForExistence(timeout: 150), "The reminder never arrived")
+        print("BANNER frame", banner.frame, "type", banner.elementType.rawValue)
         capture("reminder")
         banner.tap()
+        capture("after-tap")
+        sleep(3)
+        capture("after-tap-3s")
         XCTAssertTrue(app.navigationBars["Air fryer"].waitForExistence(timeout: 10))
     }
 
