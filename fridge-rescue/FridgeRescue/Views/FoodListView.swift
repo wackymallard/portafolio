@@ -12,7 +12,8 @@ struct FoodListView: View {
     @State private var location: StorageLocation?
     @State private var search = ""
     @State private var editor: Editor?
-    @State private var undoable: FoodItem?
+    @State private var undoable: Undoable?
+    @State private var pendingDelete: FoodItem?
 
     private enum Editor: Identifiable {
         case new
@@ -24,6 +25,14 @@ struct FoodListView: View {
             case .edit(let item): item.id.uuidString
             }
         }
+    }
+
+    /// A copy of what the undo bar shows. The food itself may be deleted from the log while the bar is up,
+    /// and reading a deleted SwiftData model crashes.
+    private struct Undoable: Equatable {
+        let id: UUID
+        let name: String
+        let outcome: Outcome
     }
 
     private var visibleFoods: [FoodItem] {
@@ -50,12 +59,16 @@ struct FoodListView: View {
             }
             .safeAreaInset(edge: .bottom) { undoBar }
         }
-        .sheet(item: $editor) { editor in
+        .sheet(item: $editor, onDismiss: deletePending) { editor in
             switch editor {
             case .new:
                 FoodFormView(today: today)
             case .edit(let item):
-                FoodFormView(editing: item, today: today) { resolve(item, as: $0) }
+                FoodFormView(
+                    editing: item, today: today,
+                    onResolve: { resolve(item, as: $0) },
+                    onDelete: { pendingDelete = item }
+                )
             }
         }
     }
@@ -134,17 +147,13 @@ struct FoodListView: View {
 
     @ViewBuilder
     private var undoBar: some View {
-        if let item = undoable, let outcome = item.outcome {
+        if let undoable {
             HStack {
-                Text("\(item.name) \(outcome.name.lowercased())")
+                Text("\(undoable.name) \(undoable.outcome.name.lowercased())")
                     .lineLimit(1)
                 Spacer()
-                Button("Undo") {
-                    item.putBack()
-                    context.saveNow()
-                    undoable = nil
-                }
-                .bold()
+                Button("Undo") { undo(undoable) }
+                    .bold()
             }
             .padding(.horizontal, 18)
             .padding(.vertical, 13)
@@ -153,9 +162,9 @@ struct FoodListView: View {
             .padding(.horizontal)
             .padding(.bottom, 8)
             .transition(.move(edge: .bottom).combined(with: .opacity))
-            .task(id: item.id) {
+            .task(id: undoable) {
                 try? await Task.sleep(for: .seconds(5))
-                if !Task.isCancelled { withAnimation { undoable = nil } }
+                if !Task.isCancelled { withAnimation { self.undoable = nil } }
             }
         }
     }
@@ -163,8 +172,26 @@ struct FoodListView: View {
     private func resolve(_ item: FoodItem, as outcome: Outcome) {
         withAnimation {
             item.resolve(as: outcome)
-            undoable = item
+            undoable = Undoable(id: item.id, name: item.name, outcome: outcome)
         }
+        context.saveNow()
+    }
+
+    private func undo(_ undoable: Undoable) {
+        let id = undoable.id
+        let match = FetchDescriptor<FoodItem>(predicate: #Predicate { $0.id == id })
+        withAnimation {
+            try? context.fetch(match).first?.putBack()
+            self.undoable = nil
+        }
+        context.saveNow()
+    }
+
+    /// Deletes once the form has gone, because the form still reads the food while it is closing.
+    private func deletePending() {
+        guard let item = pendingDelete else { return }
+        pendingDelete = nil
+        context.delete(item)
         context.saveNow()
     }
 }

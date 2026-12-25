@@ -11,16 +11,23 @@ struct FoodFormView: View {
     private let item: FoodItem?
     private let today: CalendarDay
     private let onResolve: (Outcome) -> Void
+    private let onDelete: () -> Void
 
     @State private var draft: FoodDraft
     @State private var isConfirmingDelete = false
     @State private var addedCount = 0
     @FocusState private var isNameFocused: Bool
 
-    init(editing item: FoodItem? = nil, today: CalendarDay, onResolve: @escaping (Outcome) -> Void = { _ in }) {
+    init(
+        editing item: FoodItem? = nil,
+        today: CalendarDay,
+        onResolve: @escaping (Outcome) -> Void = { _ in },
+        onDelete: @escaping () -> Void = {}
+    ) {
         self.item = item
         self.today = today
         self.onResolve = onResolve
+        self.onDelete = onDelete
         _draft = State(initialValue: item.map(FoodDraft.init) ?? FoodDraft(expiry: today.adding(days: 7)))
     }
 
@@ -149,8 +156,7 @@ struct FoodFormView: View {
                     "Delete \(item.name)?", isPresented: $isConfirmingDelete, titleVisibility: .visible
                 ) {
                     Button("Delete", role: .destructive) {
-                        context.delete(item)
-                        context.saveNow()
+                        onDelete()
                         dismiss()
                     }
                 } message: {

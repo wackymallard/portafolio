@@ -71,6 +71,36 @@ final class FridgeRescueUITests: XCTestCase {
     }
 
     @MainActor
+    func testDeletingFood() {
+        let app = launch("--demo-data")
+        let ham = row(startingWith: "Smoked ham, expired yesterday", in: app)
+        XCTAssertTrue(ham.waitForExistence(timeout: 5))
+
+        // Delete it from the log while the undo bar on the food list still refers to it.
+        ham.swipeLeft()
+        app.buttons["Tossed"].tap()
+        app.tabBars.buttons["Log"].tap()
+        let logged = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Smoked ham'")).firstMatch
+        XCTAssertTrue(logged.waitForExistence(timeout: 5))
+        logged.swipeLeft()
+        app.buttons["Delete"].tap()
+        XCTAssertTrue(logged.waitForNonExistence(timeout: 5))
+        app.tabBars.buttons["Food"].tap()
+
+        // Delete it from its own edit form.
+        let salmon = row(startingWith: "Salmon", in: app)
+        XCTAssertTrue(salmon.waitForExistence(timeout: 5))
+        salmon.tap()
+        let delete = app.buttons["Delete"]
+        XCTAssertTrue(delete.waitForExistence(timeout: 5))
+        if !delete.isHittable { app.swipeUp() }
+        delete.tap()
+        XCTAssertTrue(app.staticTexts["Delete Salmon fillets?"].waitForExistence(timeout: 5))
+        app.buttons.matching(identifier: "Delete").allElementsBoundByIndex.last?.tap()
+        XCTAssertTrue(salmon.waitForNonExistence(timeout: 5))
+    }
+
+    @MainActor
     func testDarkMode() {
         XCUIDevice.shared.appearance = .dark
         defer { XCUIDevice.shared.appearance = .light }

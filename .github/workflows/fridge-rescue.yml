@@ -15,8 +15,13 @@ concurrency:
 
 jobs:
   test:
+    name: ${{ matrix.tests }}
     runs-on: macos-latest
-    timeout-minutes: 40
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        tests: [FridgeRescueTests, FridgeRescueUITests]
     defaults:
       run:
         working-directory: fridge-rescue
@@ -32,17 +37,18 @@ jobs:
           xcodebuild test \
             -project FridgeRescue.xcodeproj -scheme FridgeRescue \
             -destination "id=$device" -resultBundlePath results.xcresult \
+            -only-testing:${{ matrix.tests }} \
             CODE_SIGNING_ALLOWED=NO | tee build.log | grep -E "error:|warning:|Test [Cc]ase|Test run|✘|\*\* " || {
               tail -60 build.log
               exit 1
             }
 
       - name: Export screenshots
-        if: always()
+        if: always() && matrix.tests == 'FridgeRescueUITests'
         run: xcrun xcresulttool export attachments --path results.xcresult --output-path screenshots
 
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: always() && matrix.tests == 'FridgeRescueUITests'
         with:
           name: screenshots
           path: fridge-rescue/screenshots

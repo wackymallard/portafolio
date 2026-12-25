@@ -32,18 +32,24 @@ struct RootView: View {
             SettingsView()
                 .tabItem { Label("Settings", systemImage: "gearshape") }
         }
-        .onChange(of: reminderInputs, initial: true) { _, inputs in
-            guard inputs.permission != .unknown else { return }
-            reminders.sync(ReminderPlanner.plan(inputs.foods, settings: inputs.settings, now: .now))
-        }
+        .onChange(of: reminderInputs) { syncReminders() }
         .onChange(of: scenePhase, initial: true) { _, phase in
             guard phase == .active else { return }
             today = CalendarDay(.now)
-            Task { await reminders.refreshPermission() }
+            Task {
+                await reminders.refreshPermission()
+                syncReminders()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main)) { _ in
             today = CalendarDay(.now)
         }
+    }
+
+    private func syncReminders() {
+        let inputs = reminderInputs
+        guard inputs.permission != .unknown else { return }
+        reminders.sync(ReminderPlanner.plan(inputs.foods, settings: inputs.settings, now: .now))
     }
 }
 
