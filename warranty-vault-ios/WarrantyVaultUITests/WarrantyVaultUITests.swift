@@ -6,6 +6,14 @@ final class WarrantyVaultUITests: XCTestCase {
 
     override func setUp() {
         continueAfterFailure = false
+        // Left alone, a late permission alert is dismissed with "Don't Allow", which would
+        // turn reminders off for every test after it.
+        addUIInterruptionMonitor(withDescription: "Notifications") { alert in
+            let allow = alert.buttons["Allow"]
+            guard allow.exists else { return false }
+            allow.tap()
+            return true
+        }
     }
 
     /// The point of the app: scan a receipt, check what was read, save it. The simulator's
@@ -54,7 +62,8 @@ final class WarrantyVaultUITests: XCTestCase {
         app.buttons["Choose Photo"].tap()
         let photo = app.images.matching(NSPredicate(format: "label BEGINSWITH 'Photo'")).firstMatch
         XCTAssertTrue(photo.waitForExistence(timeout: 30))
-        photo.tap()
+        // The picker runs outside the app, so its photos can only be tapped by position.
+        photo.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         app.buttons["Add"].tap()
         XCTAssertTrue(app.navigationBars["New Item"].waitForExistence(timeout: 20))
         XCTAssertTrue(app.buttons["Remove page"].waitForExistence(timeout: 30))
@@ -109,6 +118,7 @@ final class WarrantyVaultUITests: XCTestCase {
         if turnOn.waitForExistence(timeout: 3) { turnOn.tap() }
         allowNotificationsIfAsked()
         XCTAssertTrue(turnOn.waitForNonExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Open Settings"].exists, "Notifications were refused earlier in this run")
 
         XCUIDevice.shared.press(.home)
         let banner = springboard.otherElements["NotificationShortLookView"].firstMatch
@@ -147,6 +157,12 @@ final class WarrantyVaultUITests: XCTestCase {
             byAdding: .year, value: 2, to: Calendar.current.date(byAdding: .day, value: -12, to: Date())!)!
         let expected = "Covered until \(end.formatted(.dateTime.month(.wide).day().year()))."
         XCTAssertTrue(app.staticTexts[expected].exists, "Expected \"\(expected)\"")
+        capture("debug-form")
+        app.swipeUp()
+        let tree = XCTAttachment(string: app.debugDescription)
+        tree.name = "debug-tree"
+        tree.lifetime = .keepAlways
+        add(tree)
         XCTAssertTrue(scroll(to: app.textFields["Serial number"]))
         XCTAssertEqual(app.textFields["Store"].value as? String, "Northgate Electronics")
         XCTAssertEqual(app.textFields["Price"].value as? String, "348.00")
@@ -194,7 +210,7 @@ final class WarrantyVaultUITests: XCTestCase {
 
     private func allowNotificationsIfAsked() {
         let allow = springboard.buttons["Allow"]
-        if allow.waitForExistence(timeout: 5) { allow.tap() }
+        if allow.waitForExistence(timeout: 15) { allow.tap() }
     }
 
     private func capture(_ name: String) {

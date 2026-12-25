@@ -62,7 +62,29 @@ jobs:
       - name: Export screenshots
         if: always()
         run: |
-          xcrun xcresulttool export attachments --path build/results.xcresult --output-path build/screenshots
+          xcrun xcresulttool export attachments --path build/results.xcresult --output-path build/screenshots > /dev/null
+
+      - name: Debug output
+        if: always()
+        run: |
+          python3 - <<'PY'
+          import base64, json, os, re, subprocess
+          root = "build/screenshots"
+          for test in json.load(open(f"{root}/manifest.json")):
+              shots = sorted(test["attachments"], key=lambda a: a.get("timestamp", 0))
+              snaps = [a for a in shots if a["suggestedHumanReadableName"].startswith("UI Snapshot")][-1:]
+              for a in shots:
+                  name, path = a["suggestedHumanReadableName"], f"{root}/{a['exportedFileName']}"
+                  tag = test["testIdentifier"].split("/")[-1][:-2] + "__" + re.split(r"_0_|[.]", name)[0].replace(" ", "-")
+                  if name.startswith(("App UI hierarchy", "debug-tree")):
+                      for line in open(path, errors="replace").read().splitlines()[:260]:
+                          print("TREE", tag, line[:230])
+                  elif a in snaps or not re.match("UI Snapshot|Synthesized|Screen Rec|Debug desc", name):
+                      subprocess.run(["sips", "-Z", "900", "-s", "format", "jpeg", "-s", "formatOptions", "45", path, "--out", "s.jpg"], capture_output=True)
+                      data = base64.b64encode(open("s.jpg", "rb").read()).decode()
+                      for i in range(0, len(data), 4000):
+                          print("IMG", tag, data[i:i + 4000])
+          PY
 
       - uses: actions/upload-artifact@v4
         if: always()
