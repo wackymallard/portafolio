@@ -41,4 +41,4 @@ Two decisions are worth knowing before you change the scheduling code:
 swift test --package-path MaintenanceKit
 ```
 
-In Xcode, **Product → Test** also runs the UI tests. One of them waits up to two and a half minutes for a real notification to arrive, then marks the task done from it. The same tests run on GitHub for every push that changes this folder.
+That runs the scheduling tests. In Xcode, **Product → Test** runs the UI tests. One of them waits up to two and a half minutes for a real notification to arrive, then marks the task done from it. Both sets run on GitHub for every push that changes this folder.

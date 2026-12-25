@@ -47,13 +47,13 @@ struct TaskDetailView: View {
                     .confirmationDialog(
                         "Delete \(task.title)?", isPresented: $isConfirmingDelete, titleVisibility: .visible
                     ) {
-                        Button("Delete Task", role: .destructive) {
+                        Button("Delete Task and History", role: .destructive) {
                             // Deleting while this screen is still visible would crash it.
                             deletesOnDisappear = true
                             dismiss()
                         }
                     } message: {
-                        Text("Its history is deleted too. This can't be undone.")
+                        Text("This can't be undone.")
                     }
             }
         }

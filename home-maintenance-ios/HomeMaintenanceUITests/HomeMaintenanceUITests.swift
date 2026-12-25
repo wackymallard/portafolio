@@ -45,9 +45,16 @@ final class HomeMaintenanceUITests: XCTestCase {
         XCTAssertTrue(turnOn.waitForNonExistence(timeout: 5))
 
         XCUIDevice.shared.press(.home)
-        let banner = springboard.otherElements["NotificationShortLookView"].firstMatch
-        XCTAssertTrue(banner.waitForExistence(timeout: 150), "The reminder never arrived")
-        XCTAssertTrue(banner.label.contains("Replace air filter"), "Unexpected notification: \(banner.label)")
+        let banner = springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "label CONTAINS 'Replace air filter'")).firstMatch
+        if !banner.waitForExistence(timeout: 150) {
+            // Tells a reminder that never came apart from a banner this test failed to spot.
+            let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0))
+            top.press(forDuration: 0.1, thenDragTo: top.withOffset(CGVector(dx: 0, dy: 600)))
+            let isInNotificationCenter = banner.waitForExistence(timeout: 5)
+            print("Notification Center:\n\(springboard.debugDescription)")
+            XCTFail(isInNotificationCenter ? "The reminder arrived but the banner was missed" : "The reminder never arrived")
+        }
         capture("reminder")
 
         banner.press(forDuration: 1.5)
@@ -85,12 +92,12 @@ final class HomeMaintenanceUITests: XCTestCase {
         app.buttons["Save"].tap()
         XCTAssertTrue(app.navigationBars["Oil the gate hinges"].waitForExistence(timeout: 5))
 
-        let delete = app.buttons["Delete Task"].firstMatch
+        let delete = app.buttons["Delete Task"]
         XCTAssertTrue(scroll(to: delete))
         delete.tap()
-        let confirm = app.buttons.matching(identifier: "Delete Task")
-        XCTAssertTrue(app.staticTexts["Its history is deleted too. This can't be undone."].waitForExistence(timeout: 5))
-        confirm.element(boundBy: confirm.count - 1).tap()
+        let confirm = app.buttons["Delete Task and History"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
 
         XCTAssertTrue(app.navigationBars["Upcoming"].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts["Oil the gate hinges"].exists)

@@ -5,7 +5,7 @@ import UserNotifications
 /// Keeps the notifications pending in iOS in step with the tasks.
 @MainActor
 final class ReminderScheduler {
-    static let taskIDKey = "taskID"
+    nonisolated static let taskIDKey = "taskID"
     private static let testID = "test"
 
     private let center = UNUserNotificationCenter.current()
@@ -66,12 +66,8 @@ final class ReminderScheduler {
         content.categoryIdentifier = NotificationHandler.reminderCategory.identifier
         content.userInfo = [Self.taskIDKey: reminder.taskID.uuidString]
 
-        // No time zone is set, so 9:00 means 9:00 wherever the phone is.
-        var when = DateComponents()
-        when.calendar = Calendar(identifier: .gregorian)
-        when.year = reminder.day.year
-        when.month = reminder.day.month
-        when.day = reminder.day.day
+        // These carry no time zone, so 9:00 means 9:00 wherever the phone is.
+        var when = Calendar.current.dateComponents([.year, .month, .day], from: reminder.day.date())
         when.hour = reminder.time.hour
         when.minute = reminder.time.minute
         let trigger = UNCalendarNotificationTrigger(dateMatching: when, repeats: false)

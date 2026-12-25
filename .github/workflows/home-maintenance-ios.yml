@@ -38,6 +38,9 @@ jobs:
           xcrun simctl list devices | grep "$id"
           xcrun simctl boot "$id"
 
+      - name: Test the scheduling rules
+        run: swift test --package-path MaintenanceKit
+
       - name: Build
         run: |
           set -o pipefail
@@ -49,7 +52,7 @@ jobs:
           set -o pipefail
           xcodebuild test-without-building -project HomeMaintenance.xcodeproj -scheme HomeMaintenance \
             -destination "id=$SIMULATOR" -derivedDataPath build -resultBundlePath build/results.xcresult \
-            | grep -E "error:|failed|passed|skipped|TEST"
+            | grep -vE "IDELaunchParametersSnapshot|IDETestOperationsObserver"
 
       - name: Export screenshots
         if: always()
