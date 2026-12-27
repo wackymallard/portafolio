@@ -98,13 +98,17 @@ function load({ main = [], shoots, zone = 'America/Edmonton', drive = () => 1500
     UrlFetchApp: {
       fetch: (url) => {
         log.fetches.push(url);
-        if (fail.weather) return { getResponseCode: () => 500, getContentText: () => '' };
+        if (fail.weather) {
+          fail.weather--;
+          return { getResponseCode: () => 429, getContentText: () => '' };
+        }
         const lats = new URL(url).searchParams.get('latitude').split(',');
         const answers = lats.map(() => ({ hourly: weather() }));
         return { getResponseCode: () => 200, getContentText: () => JSON.stringify(answers.length > 1 ? answers : answers[0]) };
       },
     },
     Utilities: {
+      sleep: () => {},
       Charset: { UTF_8: 'utf8' },
       DigestAlgorithm: { SHA_256: 'sha256' },
       computeDigest: (_, text) => createHash('sha256').update(text).digest(),
@@ -217,10 +221,27 @@ test('an empty day names the next shoot', () => {
 });
 
 test('it still answers when Maps and the weather are down', () => {
-  const { page } = load({ main: day, weather: hours, fail: { maps: true, weather: true } });
+  const { page } = load({ main: day, weather: hours, fail: { maps: true, weather: 99 } });
   const result = page('2026-05-14T07:30-06:00');
   assert.deepEqual(result.shoots.map((s) => [s.leave, s.note]), Array(3).fill(['', 'Drive not found']));
   assert.equal(result.weather, null);
+});
+
+test('when the weather service refuses, it tries again, then uses the last forecast', () => {
+  const fail = { weather: 3 };
+  const { page, log, context } = load({ main: day, weather: hours, fail });
+  const now = '2026-05-14T07:30-06:00';
+  const first = page(now).weather;
+  assert.equal(first.text, 'Some cloud');
+  assert.equal(log.fetches.length, 4);
+
+  page(now);
+  assert.equal(log.fetches.length, 4, 'a fresh forecast is not fetched again');
+
+  vm.runInContext('Date.now = () => new Date().getTime() + 60 * 60 * 1000', context);
+  fail.weather = 99;
+  assert.deepEqual(page(now).weather, first);
+  assert.equal(log.fetches.length, 9);
 });
 
 test('an unknown address falls back to the weather at home', () => {

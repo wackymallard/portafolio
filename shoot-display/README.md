@@ -56,6 +56,7 @@ The page button goes between pin **33** and **ground**. Until you've soldered it
 
 - **Drive times** come from Google Maps, from the last shoot, or from home for the first one and after a gap of over 3 hours. Google doesn't always include traffic, so leave some slack or set `arriveEarlyMinutes`.
 - **Weather** is from [Open-Meteo](https://open-meteo.com), under CC BY 4.0. It's free for non-commercial use. If this counts as business use for you, get a paid key and set `openMeteoKey`.
+- **If the weather is often missing**, Open-Meteo is refusing the request. It limits free use by internet address, and your script shares Google's addresses with other people's. The feed tries five times, then uses the last forecast for up to 6 hours. A paid key avoids that limit.
 - **Privacy:** the page that the display fetches holds names and times, but no addresses unless one is in an event's title. Google Maps gets the addresses. Open-Meteo gets each place to about a kilometer.
 - **Golden hour** is when the evening sun drops to 6 degrees above the horizon.
 

@@ -279,7 +279,12 @@ const WEATHER = [
   [99, 'storm', 'Thunderstorm'],
 ];
 
-/** Returns hourly forecasts by place, or whatever it could get. */
+/**
+ * Returns hourly forecasts by place, or whatever it could get.
+ *
+ * Open-Meteo limits free requests by internet address, and Google's are shared with other
+ * people's scripts. So this tries again when it's refused, then uses the last forecast it got.
+ */
 function getForecasts(places) {
   const wanted = {};
   places.filter(Boolean).forEach(function (place) { wanted[placeId(place)] = place; });
@@ -289,9 +294,9 @@ function getForecasts(places) {
   const cache = CacheService.getScriptCache();
   const forecasts = {};
   const missing = ids.filter(function (id) {
-    const saved = cache.get(cacheId('weather', [id, SETTINGS.units]));
-    if (saved) forecasts[id] = JSON.parse(saved);
-    return !saved;
+    const saved = JSON.parse(cache.get(cacheId('weather', [id, SETTINGS.units])));
+    if (saved) forecasts[id] = saved.hourly;
+    return !saved || Date.now() - saved.at > 30 * MINUTE;
   });
   if (!missing.length) return forecasts;
 
@@ -311,13 +316,19 @@ function getForecasts(places) {
   const url = 'https://' + (SETTINGS.openMeteoKey ? 'customer-' : '') + 'api.open-meteo.com/v1/forecast?' +
     Object.keys(query).map(function (name) { return name + '=' + encodeURIComponent(query[name]); }).join('&');
   try {
-    const response = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
-    if (response.getResponseCode() !== 200) throw new Error('HTTP ' + response.getResponseCode());
+    let response;
+    for (let tries = 1; ; tries++) {
+      response = UrlFetchApp.fetch(url, { muteHttpExceptions: true });
+      const code = response.getResponseCode();
+      if (code === 200) break;
+      if (tries === 5 || (code !== 429 && code < 500)) throw new Error('HTTP ' + code);
+      Utilities.sleep(1000);
+    }
     // One place comes back alone, and several come back as a list in the same order.
     const answers = [].concat(JSON.parse(response.getContentText()));
     missing.forEach(function (id, i) {
       forecasts[id] = answers[i].hourly;
-      cache.put(cacheId('weather', [id, SETTINGS.units]), JSON.stringify(answers[i].hourly), 30 * 60);
+      cache.put(cacheId('weather', [id, SETTINGS.units]), JSON.stringify({ at: Date.now(), hourly: answers[i].hourly }), 6 * 60 * 60);
     });
   } catch (error) {
     console.warn('Weather lookup failed: ' + error);
@@ -335,12 +346,13 @@ function forecastAt(forecasts, place, time) {
   const kind = WEATHER.find(function (row) { return code <= row[0]; }) || WEATHER[3];
   const night = !hourly.is_day[i];
   const rain = hourly.precipitation_probability[i];
+  const freezing = hourly.temperature_2m[i] <= (SETTINGS.units === 'imperial' ? 32 : 0);
   return {
     icon: night && kind[1] === 'clear' ? 'moon' : night && kind[1] === 'partly' ? 'cloud' : kind[1],
     text: kind[2],
     // "+ 0" turns -0 into 0.
     temp: (Math.round(hourly.temperature_2m[i]) + 0) + '°',
-    rain: rain == null ? '' : (code > 48 ? 'Chance ' : 'Rain ') + rain + '%',
+    rain: rain == null ? '' : (code > 48 ? 'Chance ' : freezing ? 'Snow ' : 'Rain ') + rain + '%',
     wind: 'Wind ' + Math.round(hourly.wind_speed_10m[i]) + (SETTINGS.units === 'imperial' ? ' mph' : ' km/h'),
   };
 }
