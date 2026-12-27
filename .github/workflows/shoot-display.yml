@@ -1,0 +1,45 @@
+name: Shoot Display
+
+on:
+  push:
+    paths:
+      - shoot-display/**
+      - "!shoot-display/**.md"
+      - .github/workflows/shoot-display.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: shoot-display-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: shoot-display
+
+jobs:
+  test:
+    name: Feed and screens
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: test/run.sh
+
+  firmware:
+    name: Firmware
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install platformio
+      - run: cp firmware/include/config.example.h firmware/include/config.h
+      # Both kinds of 7.5 inch panel.
+      - run: pio run -d firmware -e display -e gdey075t7

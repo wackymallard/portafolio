@@ -1,0 +1,4 @@
+# Holds your Wi-Fi password and feed key.
+firmware/include/config.h
+firmware/.pio/
+build/
