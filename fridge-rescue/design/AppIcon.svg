@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="water" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#128391"/><stop offset="1" stop-color="#0A5560"/>
+    </linearGradient>
+    <clipPath id="ring"><path clip-rule="evenodd" d="M512 132a380 380 0 1 0 0 760a380 380 0 1 0 0-760zM512 290a222 222 0 1 1 0 444a222 222 0 1 1 0-444z"/></clipPath>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#water)"/>
+  <!-- Life ring -->
+  <circle cx="512" cy="530" r="301" fill="none" stroke="#063B43" stroke-opacity=".35" stroke-width="158"/>
+  <g clip-path="url(#ring)">
+    <rect width="1024" height="1024" fill="#FFF8EE"/>
+    <g fill="#E4572E">
+      <path id="b" d="M512 512L330 60H694Z"/>
+      <path d="M512 512L330 60H694Z" transform="rotate(90 512 512)"/>
+      <path d="M512 512L330 60H694Z" transform="rotate(180 512 512)"/>
+      <path d="M512 512L330 60H694Z" transform="rotate(270 512 512)"/>
+    </g>
+  </g>
+  <!-- Milk carton -->
+  <g stroke-linejoin="round">
+    <path d="M424 476L464 400H560L600 476V640a14 14 0 0 1-14 14H438a14 14 0 0 1-14-14Z" fill="#FFF8EE"/>
+    <path d="M560 400L600 476V640a14 14 0 0 1-14 14H548V476Z" fill="#DCEBEA"/>
+    <rect x="456" y="368" width="112" height="38" rx="8" fill="#FFF8EE"/>
+    <path d="M424 476H600V500H424Z" fill="#E4572E"/>
+    <path d="M486 536c22 30 32 46 32 62a32 32 0 0 1-64 0c0-16 10-32 32-62z" fill="#128391"/>
+  </g>
+</svg>

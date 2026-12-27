@@ -1,2 +1,7 @@
 __pycache__/
 *.pyc
+
+# Xcode
+xcuserdata/
+DerivedData/
+*.xcresult
