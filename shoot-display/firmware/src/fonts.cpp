@@ -2364,7 +2364,7 @@ static const Glyph TEMP_GLYPHS[] = {
 };
 const Font TEMP = {TEMP_BITS, TEMP_GLYPHS, 13};
 
-static const uint8_t HUGE_BITS[] = {
+static const uint8_t LEAVE_BITS[] = {
   255,255,255,255,255,255,255,255,252,255,255,255,255,255,255,255,255,252,255,255,255,255,255,255,
   255,255,252,255,255,255,255,255,255,255,255,252,255,255,255,255,255,255,255,255,252,255,255,255,
   255,255,255,255,255,252,255,255,255,255,255,255,255,255,252,255,255,255,255,255,255,255,255,252,
@@ -2938,7 +2938,7 @@ static const uint8_t HUGE_BITS[] = {
   255,128,0,0,0,63,255,255,252,0,0,0,0,7,255,255,224,0,0,0,0,0,127,254,
   0,0,0,
 };
-static const Glyph HUGE_GLYPHS[] = {
+static const Glyph LEAVE_GLYPHS[] = {
   {45, 0, 70, 20, 12, -69, 96},
   {48, 180, 89, 121, 9, -121, 107},
   {49, 1632, 39, 119, 6, -119, 59},
@@ -2953,5 +2953,5 @@ static const Glyph HUGE_GLYPHS[] = {
   {58, 12863, 28, 95, 7, -94, 43},
   {176, 13243, 64, 58, 4, -115, 72},
 };
-const Font HUGE = {HUGE_BITS, HUGE_GLYPHS, 13};
+const Font LEAVE = {LEAVE_BITS, LEAVE_GLYPHS, 13};
 

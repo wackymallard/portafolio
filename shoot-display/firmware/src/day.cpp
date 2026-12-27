@@ -38,7 +38,7 @@ bool readDay(const char* json, size_t length, Day& day, std::string& problem) {
     problem = "The feed didn't accept FEED_KEY.";
     return false;
   }
-  if (!error.empty() || page["v"] != 1) {
+  if (!error.empty() || page["v"].as<int>() != 1) {
     problem = "The feed failed. Its log is under Executions in Apps Script.";
     return false;
   }

@@ -18,7 +18,7 @@ FONTS = [  # name, weight, pixels per em, characters
     ("NAME", 600, 29, LATIN),
     ("TITLE", 600, 38, LATIN),
     ("TEMP", 600, 84, DIGITS),
-    ("HUGE", 600, 164, DIGITS),
+    ("LEAVE", 600, 164, DIGITS),
 ]
 
 

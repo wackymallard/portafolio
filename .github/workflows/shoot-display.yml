@@ -39,6 +39,13 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      # The board only trusts the certificates in google_roots.h.
+      - name: Check the certificates against Google
+        run: |
+          grep -oP '^  "\K[^\\]+' firmware/src/google_roots.h > roots.pem
+          for host in script.google.com script.googleusercontent.com; do
+            curl -sS --cacert roots.pem --capath /dev/null -o /dev/null "https://$host/"
+          done
       - run: pip install platformio
       - run: cp firmware/include/config.example.h firmware/include/config.h
       # Both kinds of 7.5 inch panel.

@@ -71,6 +71,8 @@ int main() {
       save(std::string("build/") + look.name + "-" + pages[page] + ".pbm");
     }
   }
+  drawPage(canvas, day, NEXT_PAGE, day.until + 3600);
+  save("build/overnight.pbm");
   Day bare = read("day");
   bare.weather = Weather();
   bare.golden = "";

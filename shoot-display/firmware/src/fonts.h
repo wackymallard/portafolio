@@ -16,4 +16,4 @@ struct Font {
 };
 
 extern const Font SMALL, BODY, NAME, TITLE;
-extern const Font TEMP, HUGE;  // Only digits, a colon, a minus and a degree sign.
+extern const Font TEMP, LEAVE;  // Only digits, a colon, a minus and a degree sign.

@@ -94,8 +94,7 @@ static void drawFigures(Canvas& c, const Font& font, const Font& letters, int x,
   if (space != std::string::npos) c.text(letters, end + 8, y, s.substr(space + 1));
 }
 
-static void drawStale(Canvas& c, const Day& day, int64_t now) {
-  if (now - day.now < STALE_AFTER) return;
+static void drawStale(Canvas& c, const Day& day) {
   const std::string s = "Not updated since " + day.clock;
   c.box(LEFT, 452, Canvas::measure(SMALL, s) + 20, 26, BLACK, 5);
   c.text(SMALL, LEFT + 10, 472, s, WIDTH, WHITE);
@@ -241,7 +240,7 @@ static void drawNextPage(Canvas& c, const Day& day, int64_t now) {
   const bool canLeave = !shoot.leave.empty();
   const int label = c.text(TITLE, LEFT, 158, canLeave ? "Leave" : "Starts");
   if (shoot.tight) drawTight(c, label + 16, 154);
-  drawFigures(c, HUGE, TITLE, LEFT - 6, 300, canLeave ? shoot.leave : shoot.time);
+  drawFigures(c, LEAVE, TITLE, LEFT - 6, 300, canLeave ? shoot.leave : shoot.time);
 
   const int column = 574, room = RIGHT - column;
   c.box(column - 24, 126, 3, 222);
@@ -301,11 +300,17 @@ static void drawWeatherPage(Canvas& c, const Day& day, int64_t now) {
 }
 
 void drawPage(Canvas& canvas, const Day& day, Page page, int64_t now) {
+  const bool stale = now - day.now >= STALE_AFTER;
+  if (stale && now >= day.until) {
+    // Yesterday's plan could pass for today's, so don't show it.
+    return drawMessage(canvas, "No plan for today yet",
+                       "The last update was " + day.title + " at " + day.clock + ". Check that the Wi-Fi is on. The display keeps trying.");
+  }
   canvas.clear();
   if (page == NEXT_PAGE) drawNextPage(canvas, day, now);
   else if (page == WEATHER_PAGE) drawWeatherPage(canvas, day, now);
   else drawDayPage(canvas, day, now);
-  drawStale(canvas, day, now);
+  if (stale) drawStale(canvas, day);
 }
 
 void drawMessage(Canvas& canvas, const std::string& title, const std::string& text) {

@@ -49,7 +49,7 @@ The page button goes between pin **33** and **ground**. Until you've soldered it
 | A message on the panel | It says what to fix. |
 | Nothing, or a faint or streaky picture | Move the board's small A/B switch to its other position. Waveshare's own guides disagree about which one suits this panel. |
 | Ghosts after a page turn | Uncomment `PANEL_GDEY075T7` in `config.h`. Newer panels need it. |
-| "Not updated since" at the bottom | The display lost Wi-Fi or the feed over an hour ago. It keeps trying. |
+| "Not updated since" at the bottom | The display lost Wi-Fi or the feed over an hour ago. It keeps trying, and it stops showing the plan once the day is over. |
 | "Drive not found" | Google Maps doesn't know the event's location. Use a full street address. |
 
 ## Good to know
