@@ -159,6 +159,15 @@ final class TemporaryTours: XCTestCase {
         dump("a4-next")
         tap("Create New Shortcut", "New Blank Automation", "New Shortcut", "Blank")
         dump("a5-new")
+        // A new simulator takes a while to list any actions, even Apple's.
+        for attempt in 0..<8 where shortcuts.tables["Empty list"].exists {
+            print("TOURTAP waiting for actions", attempt)
+            sleep(20)
+            guard shortcuts.tables["Empty list"].exists, attempt % 2 == 1 else { continue }
+            tap("Done", in: .button)
+            tap("When I Get a Message")
+        }
+        dump("a5-listed")
         tap("Search Actions", "Add Action", "Search")
         type("Groceries")
         dump("a6-search")
@@ -177,7 +186,7 @@ final class TemporaryTours: XCTestCase {
         receiveMessage()
     }
 
-    func testRunningTheAction() {
+    func testActionRuns() {
         prepare()
         tap("Library", in: .button)
         dump("b1-library")

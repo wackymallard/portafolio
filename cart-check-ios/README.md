@@ -2,6 +2,8 @@
 
 Cart Check turns a text like "can you grab milk, a dozen eggs and 2 loaves of bread on your way home?" into a checklist sorted by aisle. Messages are read on the phone, so there's no account and no server.
 
+![A pasted message being checked, the shopping list, and the list in dark mode](docs/screens.png)
+
 ## What it does
 
 - **Reads messages the way people write them.** It understands requests, bulleted lists, "2 lbs", "x3", "a dozen", emoji, and lists with no commas, in English and Spanish. It skips the rest: greetings, "on your way home", and things you "already have".
