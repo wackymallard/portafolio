@@ -1,0 +1,347 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+		EFD2EECF11D42B7E86C6D94C /* RoundKit in Frameworks */ = {isa = PBXBuildFile; productRef = 6CEF945F09888F1CF071FC00 /* RoundKit */; };
+
+		5BA80CE14D2A27CAA9E48C88 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 4F6A4510AE233B8D42408C15 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 0D9CC80A9A9681E90B9CCCA5;
+			remoteInfo = RoundTap;
+		};
+
+		11F8506EA86B2C3DE0A34F94 /* RoundTap.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = RoundTap.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		8C64719D3B98AC3B056BEC74 /* RoundTapUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = RoundTapUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+
+		0AE41824396CC5FD9B12B6F8 /* RoundTap */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = RoundTap;
+			sourceTree = "<group>";
+		};
+		9DF29F04AF19CD3693F51C8B /* RoundTapUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = RoundTapUITests;
+			sourceTree = "<group>";
+		};
+
+		C626EA9D0140D99DF586BA70 = {
+			isa = PBXGroup;
+			children = (
+				0AE41824396CC5FD9B12B6F8 /* RoundTap */,
+				9DF29F04AF19CD3693F51C8B /* RoundTapUITests */,
+				E77B2EFD85A99752A0A85A32 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		E77B2EFD85A99752A0A85A32 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				11F8506EA86B2C3DE0A34F94 /* RoundTap.app */,
+				8C64719D3B98AC3B056BEC74 /* RoundTapUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+
+		0D9CC80A9A9681E90B9CCCA5 /* RoundTap */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 21A36C56C025E14CAFA5A3A4;
+			buildPhases = (
+				BA8C3D730A8FE6010BB8EA88 /* Sources */,
+				56AD79DAC66341DE8549DE54 /* Frameworks */,
+				02F7029BB1301E9631926701 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				0AE41824396CC5FD9B12B6F8 /* RoundTap */,
+			);
+			name = RoundTap;
+			packageProductDependencies = (
+				6CEF945F09888F1CF071FC00 /* RoundKit */,
+			);
+			productName = RoundTap;
+			productReference = 11F8506EA86B2C3DE0A34F94 /* RoundTap.app */;
+			productType = "com.apple.product-type.application";
+		};
+		EE5E3C80F09550070A5566D4 /* RoundTapUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = DF7BC5D305ED925A3667C399;
+			buildPhases = (
+				0BDCCB9934342BD729562434 /* Sources */,
+				2BD38D489580742C4C6C73B4 /* Frameworks */,
+				5B9E292DA5180572CBBA035C /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				1A599CCE5D8750BFD1059947 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				9DF29F04AF19CD3693F51C8B /* RoundTapUITests */,
+			);
+			name = RoundTapUITests;
+			productName = RoundTapUITests;
+			productReference = 8C64719D3B98AC3B056BEC74 /* RoundTapUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+
+		4F6A4510AE233B8D42408C15 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					0D9CC80A9A9681E90B9CCCA5 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					EE5E3C80F09550070A5566D4 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 0D9CC80A9A9681E90B9CCCA5;
+					};
+				};
+			};
+			buildConfigurationList = 61219F3A29360BCE93482F67;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = C626EA9D0140D99DF586BA70;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				7AFC46F84E42DCB8146C1414 /* XCLocalSwiftPackageReference "RoundKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = E77B2EFD85A99752A0A85A32 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				0D9CC80A9A9681E90B9CCCA5 /* RoundTap */,
+				EE5E3C80F09550070A5566D4 /* RoundTapUITests */,
+			);
+		};
+
+		BA8C3D730A8FE6010BB8EA88 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		56AD79DAC66341DE8549DE54 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				EFD2EECF11D42B7E86C6D94C /* RoundKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		02F7029BB1301E9631926701 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		0BDCCB9934342BD729562434 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2BD38D489580742C4C6C73B4 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5B9E292DA5180572CBBA035C = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+
+		1A599CCE5D8750BFD1059947 = {
+			isa = PBXTargetDependency;
+			target = 0D9CC80A9A9681E90B9CCCA5 /* RoundTap */;
+			targetProxy = 5BA80CE14D2A27CAA9E48C88;
+		};
+
+		F384A1AC4DEE17B6711B27EC /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		3DF6A6230BE990A0AFCDF176 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		B3B83B8519A16D34B0BFA648 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = RoundTap;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.roundtap;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		4D90FEB451D312DBCA6A959D /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = RoundTap;
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.healthcare-fitness";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UIUserInterfaceStyle = Dark;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.roundtap;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		A4A43BA87FC655F8BAF1893D /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.roundtap.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = RoundTap;
+			};
+			name = Debug;
+		};
+		121B6D4B8751B82C70395830 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.roundtap.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = RoundTap;
+			};
+			name = Release;
+		};
+
+		61219F3A29360BCE93482F67 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F384A1AC4DEE17B6711B27EC /* Debug */,
+				3DF6A6230BE990A0AFCDF176 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		21A36C56C025E14CAFA5A3A4 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				B3B83B8519A16D34B0BFA648 /* Debug */,
+				4D90FEB451D312DBCA6A959D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		DF7BC5D305ED925A3667C399 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A4A43BA87FC655F8BAF1893D /* Debug */,
+				121B6D4B8751B82C70395830 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+
+		7AFC46F84E42DCB8146C1414 /* XCLocalSwiftPackageReference "RoundKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = RoundKit;
+		};
+
+		6CEF945F09888F1CF071FC00 /* RoundKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = RoundKit;
+		};
+	};
+	rootObject = 4F6A4510AE233B8D42408C15 /* Project object */;
+}
