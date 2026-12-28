@@ -15,26 +15,38 @@ final class TemporaryTours: XCTestCase {
         print("TOUR \(name)\n\(labels.map { $0.trimmingCharacters(in: .whitespaces) }.joined(separator: "\n"))\nTOUREND")
     }
 
+    private func press(_ element: XCUIElement, in owner: XCUIApplication) {
+        let frame = element.frame
+        owner.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.midX, dy: frame.midY)).tap()
+    }
+
+    /// Taps the last match that can be tapped, because screens underneath are listed first.
     @discardableResult
-    private func tap(_ labels: String..., in type: XCUIElement.ElementType = .any) -> Bool {
+    private func tap(_ labels: String..., in type: XCUIElement.ElementType = .any, of owner: XCUIApplication? = nil) -> Bool {
+        let owner = owner ?? shortcuts
         for label in labels {
-            let element = shortcuts.descendants(matching: type).matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR placeholderValue BEGINSWITH[c] %@", label, label)).firstMatch
-            guard element.waitForExistence(timeout: 4) else { continue }
-            print("TOURTAP", label, element.frame, element.isHittable)
-            if element.isHittable { element.tap() } else { element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap() }
+            let matches = owner.descendants(matching: type)
+                .matching(NSPredicate(format: "label BEGINSWITH[c] %@ OR placeholderValue BEGINSWITH[c] %@", label, label))
+            guard matches.firstMatch.waitForExistence(timeout: 5) else { continue }
+            let all = matches.allElementsBoundByIndex
+            let element = all.last { $0.isHittable } ?? all.last!
+            print("TOURTAP", label, element.frame, element.isHittable, all.count)
+            press(element, in: owner)
+            sleep(1)
             return true
         }
         print("TOURMISS", labels)
         return false
     }
 
-    private func type(_ text: String) {
-        guard shortcuts.keyboards.firstMatch.waitForExistence(timeout: 5) else { return print("TOURMISS keyboard for", text) }
+    private func type(_ text: String, in owner: XCUIApplication? = nil) {
+        let owner = owner ?? shortcuts
+        guard owner.keyboards.firstMatch.waitForExistence(timeout: 10) else { return print("TOURMISS keyboard for", text) }
         // The tip that covers the keyboard the first time it appears.
-        let tip = shortcuts.buttons["Continue"]
-        if tip.waitForExistence(timeout: 2) { tip.tap() }
+        let tip = owner.buttons["Continue"]
+        if tip.waitForExistence(timeout: 2) { press(tip, in: owner) }
         sleep(1)
-        shortcuts.typeText(text)
+        owner.typeText(text)
     }
 
     /// Starts the app once so that iOS knows its action, then quits it, so the action has to start it again.
@@ -59,7 +71,7 @@ final class TemporaryTours: XCTestCase {
         tap("Message Contains", in: .any)
         type("milk")
         dump("a2-contains")
-        shortcuts.alerts.buttons["Done"].tap()
+        press(shortcuts.alerts.buttons["Done"], in: shortcuts)
         sleep(2)
         tap("Run Immediately")
         dump("a3-immediately")
@@ -89,11 +101,12 @@ final class TemporaryTours: XCTestCase {
         tap("Cart Check", in: .button)
         dump("b2-app")
         tap("Add Groceries")
-        dump("b2-run")
-        type("milk and two loaves of bread")
-        dump("b3-typed")
-        tap("Done", in: .button)
-        dump("b4-done")
+        // The system asks for what's missing.
+        let system = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        type("milk and two loaves of bread", in: system)
+        dump("b3-typed", system)
+        tap("Done", in: .button, of: system)
+        dump("b4-done", system)
         XCTAssertNotEqual(app.state, .runningForeground, "The action works without opening the app")
         app.activate()
         dump("b5-list", app)

@@ -11,7 +11,7 @@ struct AddBar: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            TextField("Add an item", text: $text, prompt: Text("Add an item").foregroundStyle(.secondary))
+            TextField("Add an item", text: $text, prompt: Text("Add an item").foregroundStyle(Color(.secondaryLabel)))
                 .submitLabel(.done)
                 .focused($isFocused)
                 .onSubmit(add)

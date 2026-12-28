@@ -86,6 +86,7 @@ jobs:
           import json, sys
           print(next(d["udid"] for r, ds in json.load(sys.stdin)["devices"].items() if r.endswith("iOS-26-4") for d in ds if d["name"] == "iPhone 17"))')
           xcrun simctl shutdown all; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
+          xcrun simctl spawn "$id" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
           xcodebuild test-without-building -project CartCheck.xcodeproj -scheme CartCheck \
             -destination "id=$id" -derivedDataPath build -resultBundlePath build/tour.xcresult \
             -only-testing:CartCheckUITests/TemporaryTours | grep -vE "IDELaunchParametersSnapshot|IDETestOperationsObserver" || true
