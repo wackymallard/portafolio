@@ -64,7 +64,8 @@ struct CounterView: View {
     }
 
     private func tap() {
-        guard store.tap(), let round = store.current?.rounds.last else { return }
+        guard store.tap(), UIAccessibility.isVoiceOverRunning, let round = store.current?.rounds.last
+        else { return }
         AccessibilityNotification.Announcement("Round \(round.number), \(round.split.spokenTime)").post()
     }
 

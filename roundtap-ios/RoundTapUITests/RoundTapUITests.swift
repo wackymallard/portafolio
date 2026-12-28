@@ -43,7 +43,8 @@ final class RoundTapUITests: XCTestCase {
         name.typeText("Fran")
         let isTyped = expectation(for: NSPredicate(format: "value == 'Fran'"), evaluatedWith: name)
         wait(for: [isTyped], timeout: 30)
-        app.buttons["Done"].firstMatch.tap()
+        // The keyboard has a Done key too.
+        app.navigationBars.buttons["Done"].tap()
 
         XCTAssertTrue(start.waitForExistence(timeout: 5))
         app.buttons["History"].tap()
@@ -57,12 +58,15 @@ final class RoundTapUITests: XCTestCase {
     func testADoubleTapCountsOnce() {
         launch("--fresh")
         start.tap()
-        expect(count, toShow: "0 rounds done")
+        // A freshly started simulator can freeze on the first round, long enough for the two
+        // taps of a double tap to be handled more than a second apart.
+        tapNextRound()
+        expect(count, toShow: "1 round done")
         sleep(2)
         count.doubleTap()
-        expect(count, toShow: "1 round done")
+        expect(count, toShow: "2 rounds done")
         sleep(1)
-        XCTAssertTrue(value(of: count).hasPrefix("1 round done"), value(of: count))
+        XCTAssertTrue(value(of: count).hasPrefix("2 rounds done"), value(of: count))
     }
 
     func testStartingByMistakeLeavesNothingBehind() {
@@ -169,9 +173,13 @@ final class RoundTapUITests: XCTestCase {
         sleep(1)
         capture("\(prefix)history")
         nancy.tap()
-        XCTAssertTrue(split(1).waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["Name this workout"].waitForExistence(timeout: 5))
         sleep(1)
         capture("\(prefix)workout")
+        // At the largest text size the splits start below the bottom of the screen.
+        for _ in 0..<4 where !split(1).exists { app.swipeUp() }
+        XCTAssertTrue(split(1).exists)
+        capture("\(prefix)splits")
     }
 
     /// Waits first, because taps within a second of the last one are ignored on purpose.
