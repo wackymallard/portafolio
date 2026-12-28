@@ -93,11 +93,12 @@ jobs:
           print(next(d["udid"] for r, ds in json.load(sys.stdin)["devices"].items() if r.endswith("iOS-26-4") for d in ds if d["name"] == "iPhone 17"))')
           xcrun simctl shutdown all; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
           xcrun simctl spawn "$id" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
+          xcrun simctl privacy "$id" grant contacts com.apple.shortcuts
           xcodebuild test-without-building -project CartCheck.xcodeproj -scheme CartCheck \
             -destination "id=$id" -derivedDataPath build -resultBundlePath build/tour.xcresult \
             -only-testing:CartCheckUITests/TemporaryTours | grep -vE "IDELaunchParametersSnapshot|IDETestOperationsObserver" || true
           xcrun xcresulttool export attachments --path build/tour.xcresult --output-path build/screenshots/tour > /dev/null
-          xcrun simctl spawn "$id" log show --last 15m --style compact --predicate 'process == "linkd" OR subsystem CONTAINS "appintents" OR process == "CartCheck"' | grep -iE "cartcheck" | grep -iE "error|fail|unable|intent" | tail -60 || true
+          xcrun simctl spawn "$id" log show --last 15m --style compact --predicate 'process == "linkd" OR subsystem CONTAINS "appintents" OR process == "CartCheck"' | grep -v "compose failure" | grep -iE "cartcheck" | grep -iE "error|fail|unable|intent" | tail -60 || true
 
       - name: Export screenshots
         if: always()
