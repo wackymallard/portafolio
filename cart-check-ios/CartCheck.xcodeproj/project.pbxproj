@@ -1,0 +1,442 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+		7830FCDF0630AB1F79878DAA /* CartKit in Frameworks */ = {isa = PBXBuildFile; productRef = BBB4E531327C464E86945581 /* CartKit */; };
+
+		42390F4A585CACA815EA7E0A = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1CB919087C56B49E7E33A6DF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6AC714F226020A5065FF9107;
+			remoteInfo = CartCheck;
+		};
+		28D8E258864916EAB55A4C97 = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 1CB919087C56B49E7E33A6DF /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 6AC714F226020A5065FF9107;
+			remoteInfo = CartCheck;
+		};
+
+		1F320BA97EC6173331B332FF /* CartCheck.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = CartCheck.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		06BFB3DA61D2807DF435A234 /* CartCheckTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CartCheckTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+		3313FB1D2E66FA93F4054896 /* CartCheckUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = CartCheckUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+
+		2511B2F6036678053EF19ACF /* CartCheck */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = CartCheck;
+			sourceTree = "<group>";
+		};
+		E552E3A9803681915676A995 /* CartCheckTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = CartCheckTests;
+			sourceTree = "<group>";
+		};
+		8221A6F7127DBC094AD9EA3C /* CartCheckUITests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = CartCheckUITests;
+			sourceTree = "<group>";
+		};
+
+		84052AB42EAEFE1B37451731 = {
+			isa = PBXGroup;
+			children = (
+				2511B2F6036678053EF19ACF /* CartCheck */,
+				E552E3A9803681915676A995 /* CartCheckTests */,
+				8221A6F7127DBC094AD9EA3C /* CartCheckUITests */,
+				19D99A3D0F5C4D1A3E1127EB /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		19D99A3D0F5C4D1A3E1127EB /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				1F320BA97EC6173331B332FF /* CartCheck.app */,
+				06BFB3DA61D2807DF435A234 /* CartCheckTests.xctest */,
+				3313FB1D2E66FA93F4054896 /* CartCheckUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+
+		6AC714F226020A5065FF9107 /* CartCheck */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = E7AC29E6ACA9E93FC8C99679;
+			buildPhases = (
+				8122B2F2CA114DA29C3D3485 /* Sources */,
+				1DE011EC5051D3D7CE3AFAD2 /* Frameworks */,
+				C22DA17BC480BE7F77585832 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				2511B2F6036678053EF19ACF /* CartCheck */,
+			);
+			name = CartCheck;
+			packageProductDependencies = (
+				BBB4E531327C464E86945581 /* CartKit */,
+			);
+			productName = CartCheck;
+			productReference = 1F320BA97EC6173331B332FF /* CartCheck.app */;
+			productType = "com.apple.product-type.application";
+		};
+		CA201E5FE560DDC52355F281 /* CartCheckTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 53AF70EC8713BFB570E7E48B;
+			buildPhases = (
+				C001DC10ADC3117E24C8FE9F /* Sources */,
+				AAD9AA1D48A586A92F2E9BBB /* Frameworks */,
+				2F4A92BFD1F5532B14B2B33D /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				517BEA69D00BA7FC73643EF6 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				E552E3A9803681915676A995 /* CartCheckTests */,
+			);
+			name = CartCheckTests;
+			productName = CartCheckTests;
+			productReference = 06BFB3DA61D2807DF435A234 /* CartCheckTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
+		BFF6D6D8B943CBC39212F2A5 /* CartCheckUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F62C5177F5CBAD29945CEAA7;
+			buildPhases = (
+				35D884F8A93F3AD1767DF2BF /* Sources */,
+				121883956E783FE95447A39A /* Frameworks */,
+				BAB54A73A6038051CB527504 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				AA10F9B4E0FC80253F747BD7 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				8221A6F7127DBC094AD9EA3C /* CartCheckUITests */,
+			);
+			name = CartCheckUITests;
+			productName = CartCheckUITests;
+			productReference = 3313FB1D2E66FA93F4054896 /* CartCheckUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+
+		1CB919087C56B49E7E33A6DF /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 1600;
+				LastUpgradeCheck = 1600;
+				TargetAttributes = {
+					6AC714F226020A5065FF9107 = {
+						CreatedOnToolsVersion = 16.0;
+					};
+					CA201E5FE560DDC52355F281 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 6AC714F226020A5065FF9107;
+					};
+					BFF6D6D8B943CBC39212F2A5 = {
+						CreatedOnToolsVersion = 16.0;
+						TestTargetID = 6AC714F226020A5065FF9107;
+					};
+				};
+			};
+			buildConfigurationList = A9FE51AA2AB1F42EA555E9A6;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 84052AB42EAEFE1B37451731;
+			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				E128F8DE97D02F73A3028754 /* XCLocalSwiftPackageReference "CartKit" */,
+			);
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 19D99A3D0F5C4D1A3E1127EB /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				6AC714F226020A5065FF9107 /* CartCheck */,
+				CA201E5FE560DDC52355F281 /* CartCheckTests */,
+				BFF6D6D8B943CBC39212F2A5 /* CartCheckUITests */,
+			);
+		};
+
+		8122B2F2CA114DA29C3D3485 = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		1DE011EC5051D3D7CE3AFAD2 = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				7830FCDF0630AB1F79878DAA /* CartKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C22DA17BC480BE7F77585832 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		35D884F8A93F3AD1767DF2BF = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		121883956E783FE95447A39A = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		BAB54A73A6038051CB527504 = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+
+		C001DC10ADC3117E24C8FE9F = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		AAD9AA1D48A586A92F2E9BBB = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		2F4A92BFD1F5532B14B2B33D = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		517BEA69D00BA7FC73643EF6 = {
+			isa = PBXTargetDependency;
+			target = 6AC714F226020A5065FF9107 /* CartCheck */;
+			targetProxy = 42390F4A585CACA815EA7E0A;
+		};
+		AA10F9B4E0FC80253F747BD7 = {
+			isa = PBXTargetDependency;
+			target = 6AC714F226020A5065FF9107 /* CartCheck */;
+			targetProxy = 28D8E258864916EAB55A4C97;
+		};
+
+		A5DF524C54DA3F48E36B73D1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = dwarf;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_TESTABILITY = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GCC_OPTIMIZATION_LEVEL = 0;
+				GCC_PREPROCESSOR_DEFINITIONS = (
+					"DEBUG=1",
+					"$(inherited)",
+				);
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0;
+				ONLY_ACTIVE_ARCH = YES;
+				SDKROOT = iphoneos;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+			};
+			name = Debug;
+		};
+		F1C9E39432D9D9FE501ADEC5 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ALWAYS_SEARCH_USER_PATHS = NO;
+				ASSETCATALOG_COMPILER_GENERATE_SWIFT_ASSET_SYMBOL_EXTENSIONS = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CLANG_ENABLE_OBJC_ARC = YES;
+				CODE_SIGN_STYLE = Automatic;
+				COPY_PHASE_STRIP = NO;
+				CURRENT_PROJECT_VERSION = 1;
+				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
+				ENABLE_NS_ASSERTIONS = NO;
+				ENABLE_STRICT_OBJC_MSGSEND = YES;
+				ENABLE_USER_SCRIPT_SANDBOXING = YES;
+				GCC_NO_COMMON_BLOCKS = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
+				MARKETING_VERSION = 1.0;
+				SDKROOT = iphoneos;
+				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = 1;
+				VALIDATE_PRODUCT = YES;
+			};
+			name = Release;
+		};
+		FCCE15514EC0EAFC387BE978 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Cart Check";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.shopping";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.cartcheck;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Debug;
+		};
+		7D3423873B1DF9C0037679B4 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
+				ENABLE_PREVIEWS = YES;
+				INFOPLIST_KEY_CFBundleDisplayName = "Cart Check";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.shopping";
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.cartcheck;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+			};
+			name = Release;
+		};
+		5324414DC218F80B81B2EEBB /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.cartcheck.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CartCheck.app/CartCheck";
+			};
+			name = Debug;
+		};
+		AA96D30DFD69DBA741102B54 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.cartcheck.tests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/CartCheck.app/CartCheck";
+			};
+			name = Release;
+		};
+		D8893F12D37135E75EC15612 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.cartcheck.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = CartCheck;
+			};
+			name = Debug;
+		};
+		E7AA2088D67CC132F6992FD8 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				PRODUCT_BUNDLE_IDENTIFIER = com.wackymallard.cartcheck.uitests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				TEST_TARGET_NAME = CartCheck;
+			};
+			name = Release;
+		};
+
+		A9FE51AA2AB1F42EA555E9A6 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				A5DF524C54DA3F48E36B73D1 /* Debug */,
+				F1C9E39432D9D9FE501ADEC5 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		E7AC29E6ACA9E93FC8C99679 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				FCCE15514EC0EAFC387BE978 /* Debug */,
+				7D3423873B1DF9C0037679B4 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F62C5177F5CBAD29945CEAA7 = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				D8893F12D37135E75EC15612 /* Debug */,
+				E7AA2088D67CC132F6992FD8 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+
+		53AF70EC8713BFB570E7E48B = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5324414DC218F80B81B2EEBB /* Debug */,
+				AA96D30DFD69DBA741102B54 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+
+		E128F8DE97D02F73A3028754 /* XCLocalSwiftPackageReference "CartKit" */ = {
+			isa = XCLocalSwiftPackageReference;
+			relativePath = CartKit;
+		};
+
+		BBB4E531327C464E86945581 /* CartKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = CartKit;
+		};
+	};
+	rootObject = 1CB919087C56B49E7E33A6DF /* Project object */;
+}

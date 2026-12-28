@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="green" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#2FA567"/>
+      <stop offset="1" stop-color="#146A3E"/>
+    </linearGradient>
+  </defs>
+  <rect width="1024" height="1024" fill="url(#green)"/>
+  <!-- A text message that is also a checklist -->
+  <path fill="#fff" d="M308 214h408a120 120 0 0 1 120 120v300a120 120 0 0 1-120 120H436c-46 62-108 96-184 100 34-34 52-72 54-104a120 120 0 0 1-118-116V334a120 120 0 0 1 120-120z"/>
+  <g fill="none" stroke="#1A7A4A" stroke-width="44" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M284 392l44 44 84-92"/>
+    <path d="M284 582l44 44 84-92"/>
+  </g>
+  <g stroke="#1A7A4A" stroke-opacity=".32" stroke-width="44" stroke-linecap="round">
+    <path d="M510 396h220"/>
+    <path d="M510 586h150"/>
+  </g>
+</svg>

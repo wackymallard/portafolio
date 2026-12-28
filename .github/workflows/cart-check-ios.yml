@@ -23,3 +23,55 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: swift test --package-path cart-check-ios/CartKit
+
+  app:
+    runs-on: macos-26
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: cart-check-ios
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Pick a simulator
+        run: |
+          xcodebuild -version
+          id=$(xcrun simctl list devices available -j | python3 -c '
+          import json, re, sys
+          runtimes = json.load(sys.stdin)["devices"]
+          found = [(tuple(map(int, re.findall(r"\d+", runtime))), device["name"], device["udid"])
+                   for runtime, devices in runtimes.items() if "iOS" in runtime
+                   for device in devices if re.fullmatch(r"iPhone \d+", device["name"])]
+          print(max(found)[2])')
+          echo "SIMULATOR=$id" >> "$GITHUB_ENV"
+          xcrun simctl list devices | grep "$id"
+          xcrun simctl boot "$id"
+
+      - name: Test the message reader with Apple's Foundation
+        run: swift test --package-path CartKit
+
+      - name: Build
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing -project CartCheck.xcodeproj -scheme CartCheck \
+            -destination "id=$SIMULATOR" -derivedDataPath build | grep -E "error:|warning:|BUILD" | sort -u
+
+      - name: Test
+        run: |
+          set -o pipefail
+          xcrun simctl bootstatus "$SIMULATOR"
+          xcodebuild test-without-building -project CartCheck.xcodeproj -scheme CartCheck \
+            -destination "id=$SIMULATOR" -derivedDataPath build -resultBundlePath build/results.xcresult \
+            | grep -vE "IDELaunchParametersSnapshot|IDETestOperationsObserver"
+
+      - name: Export screenshots
+        if: always()
+        run: |
+          xcrun xcresulttool export attachments --path build/results.xcresult --output-path build/screenshots > /dev/null
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screenshots
+          path: cart-check-ios/build/screenshots
+          if-no-files-found: ignore
