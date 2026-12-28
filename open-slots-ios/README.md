@@ -2,15 +2,7 @@
 
 Open Slots is an iPhone app that reads your calendar, finds the gaps in your working hours, and writes a text message with the times you can offer. You check it and send it.
 
-```
-Hi! Here are my next openings:
-
-Mon, Jan 4: 10:30 AM, 1 PM, or 2 PM
-Tue, Jan 5: 9 AM, 2 PM, or 4 PM
-Thu, Jan 7: 10 AM, 12 PM, or 3:30 PM
-
-Which one works best for you?
-```
+![The finished message, the times to choose from, the working hours, and dark mode](docs/screens.png)
 
 ## What it does
 
