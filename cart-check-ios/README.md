@@ -57,7 +57,7 @@ Add the message and what it should produce to `MessageReaderTests.swift`, then a
 swift test --package-path CartKit
 ```
 
-That covers reading messages. In Xcode, **Product → Test** also runs the list's rules and the UI tests, which paste a real message and shop from the result. All of them run on GitHub for every push that changes this folder.
+That covers reading messages. In Xcode, **Product → Test** also runs the list's rules and the UI tests, which paste a real message and shop from the result. All of them run on GitHub, on iOS 26 and iOS 27, for every push that changes this folder.
 
 ## Not included yet
 

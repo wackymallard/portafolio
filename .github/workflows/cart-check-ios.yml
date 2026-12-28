@@ -69,7 +69,6 @@ jobs:
           xcrun simctl launch "$SIMULATOR" com.wackymallard.cartcheck -temporaryData
           xcodebuild test-without-building -project CartCheck.xcodeproj -scheme CartCheck \
             -destination "id=$SIMULATOR" -derivedDataPath build -resultBundlePath build/results.xcresult \
-            -skip-testing:CartCheckUITests/TemporaryTours \
             | grep -vE "IDELaunchParametersSnapshot|IDETestOperationsObserver"
 
       # The test log only says that the app quit, not why.
@@ -84,29 +83,6 @@ jobs:
               for frame in report["threads"][report.get("faultingThread", 0)]["frames"][:30]:
                   print("   ", report["usedImages"][frame["imageIndex"]].get("name"), frame.get("symbol"))
           EOF
-
-      # TEMPORARY: iOS 26.5 simulators can't run App Shortcuts, so look at them on 26.4 and 27.
-      - name: Tour Shortcuts
-        if: always() && matrix.image == 'macos-26'
-        run: |
-          xcrun simctl list runtimes
-          id=$SIMULATOR
-          [ ${{ matrix.image }} = xcode-27 ] || id=$(xcrun simctl list devices available -j | python3 -c '
-          import json, sys
-          print(next(d["udid"] for r, ds in json.load(sys.stdin)["devices"].items() if r.endswith("iOS-26-4") for d in ds if d["name"] == "iPhone 17"))')
-          xcrun simctl shutdown all; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
-          if [ ${{ matrix.image }} != xcode-27 ]; then
-            xcrun simctl install "$id" build/Build/Products/Debug-iphonesimulator/CartCheck.app
-            xcrun simctl launch "$id" com.wackymallard.cartcheck; sleep 60
-            xcrun simctl shutdown "$id"; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"; sleep 60
-          fi
-          xcrun simctl spawn "$id" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true
-          xcrun simctl privacy "$id" grant contacts com.apple.shortcuts
-          xcodebuild test-without-building -project CartCheck.xcodeproj -scheme CartCheck \
-            -destination "id=$id" -derivedDataPath build -resultBundlePath build/tour.xcresult \
-            -only-testing:CartCheckUITests/TemporaryTours | grep -vE "IDELaunchParametersSnapshot|IDETestOperationsObserver" || true
-          xcrun xcresulttool export attachments --path build/tour.xcresult --output-path build/screenshots/tour > /dev/null
-          xcrun simctl spawn "$id" log show --last 15m --style compact --predicate 'process == "linkd" OR process == "siriactionsd" OR subsystem CONTAINS "appintents" OR process == "CartCheck"' | grep -v "compose failure" | grep -iE "cartcheck" | grep -iE "error|fail|unable|intent|toolkit|index" | tail -60 || true
 
       - name: Export screenshots
         if: always()

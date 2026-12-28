@@ -26,6 +26,7 @@ struct AutomationGuide: View {
             "Tap **Create New Shortcut** or **New Blank Automation**. Search for **Add Groceries from a Message** and tap it.",
             "Tap **Message** in the action, then **Select Variable**, and choose **Shortcut Input**.",
             sender,
+            "Tap **Done** or the checkmark.",
         ]
     }
 

@@ -10,8 +10,7 @@ struct AddFromMessageIntent: AppIntent {
 
     @Parameter(
         title: "Message", description: "The text of the message.",
-        inputOptions: String.IntentInputOptions(multiline: true), requestValueDialog: "What do you need?",
-        inputConnectionBehavior: .connectToPreviousIntentResult)
+        inputOptions: String.IntentInputOptions(multiline: true), requestValueDialog: "What do you need?")
     var message: String
 
     @Parameter(title: "From", description: "Who the message is from, so the list can show who asked.")
