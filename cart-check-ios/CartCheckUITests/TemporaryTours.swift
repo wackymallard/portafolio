@@ -111,16 +111,30 @@ final class TemporaryTours: XCTestCase {
         dump("c11-action")
         tap("Message", in: .button)
         dump("c12-message")
-        if !tap("Shortcut Input") {
-            tap("Select Variable", "Variables")
-            dump("c13-variables")
-            tap("Shortcut Input", "Message")
-        }
+        chooseInput()
         dump("c14-input")
+        tap("play", in: .button)
+        sleep(5)
+        dump("c14-played")
+        dump("c14-played-system", XCUIApplication(bundleIdentifier: "com.apple.springboard"))
+        tap("Cancel", in: .button, of: XCUIApplication(bundleIdentifier: "com.apple.springboard"))
         showFrom()
         tap("Back", in: .button)
         dump("c15-saved")
-        receiveMessage()
+    }
+
+    /// Swipes along the row above the keyboard until Shortcut Input can be tapped.
+    private func chooseInput() {
+        let choice = shortcuts.buttons["Shortcut Input"].firstMatch
+        guard choice.waitForExistence(timeout: 5) else { return print("TOURMISS Shortcut Input") }
+        for _ in 0..<8 where choice.exists && choice.frame.midX > 300 {
+            let row = shortcuts.coordinate(withNormalizedOffset: .zero)
+            row.withOffset(CGVector(dx: 300, dy: choice.frame.midY))
+                .press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: 80, dy: choice.frame.midY)))
+            sleep(1)
+        }
+        print("TOURTAP Shortcut Input", choice.frame)
+        press(choice, in: shortcuts)
     }
 
     /// Opens the action's other fields, whose arrow can sit under the button that removes the action.
@@ -201,11 +215,7 @@ final class TemporaryTours: XCTestCase {
         dump("a7-action")
         tap("Message", in: .button)
         dump("a8-message")
-        if !tap("Shortcut Input") {
-            tap("Select Variable")
-            dump("a9-variables")
-            tap("Shortcut Input")
-        }
+        chooseInput()
         dump("a10-input")
         showFrom()
         tap("Done", in: .button)
