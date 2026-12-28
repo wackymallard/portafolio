@@ -79,9 +79,13 @@ final class OpenSlotsUITests: XCTestCase {
 
     func testCopyAndShare() {
         launchSample()
-        app.buttons["Copy"].tap()
-        XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 10))
+        let changes = UIPasteboard.general.changeCount
+        app.buttons["Copy"].tap()
+        XCTAssertTrue(app.buttons["Copied"].waitForExistence(timeout: 10))
+        XCTAssertGreaterThan(UIPasteboard.general.changeCount, changes, "Nothing was copied")
+        tap(app.buttons["Mon, Jan 4, 1 PM"])
+        XCTAssertTrue(app.buttons["Copy"].waitForExistence(timeout: 10), "The old copy still looks current")
 
         app.buttons["Share Message"].tap()
         XCTAssertTrue(app.otherElements["ActivityListView"].waitForExistence(timeout: 20), "The share sheet didn't open")

@@ -4,19 +4,22 @@ import SwiftUI
 struct SendBar: View {
     let message: String
     @State private var isComposing = false
+    @State private var copied: String?
     @State private var copies = 0
-    @State private var showsCopied = false
 
     /// False in the simulator, and on an iPhone without a number or iMessage.
     private let canText = MFMessageComposeViewController.canSendText()
 
     var body: some View {
+        // Goes back to "Copy" when the message changes, because the copy is out of date then.
+        let isCopied = copied == message
         HStack(spacing: 10) {
             Button {
                 UIPasteboard.general.string = message
+                copied = message
                 copies += 1
             } label: {
-                Label(showsCopied ? "Copied" : "Copy", systemImage: showsCopied ? "checkmark" : "doc.on.doc")
+                Label(isCopied ? "Copied" : "Copy", systemImage: isCopied ? "checkmark" : "doc.on.doc")
                     .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(SquareButtonStyle())
@@ -35,13 +38,6 @@ struct SendBar: View {
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
         .background(.bar)
-        .task(id: copies) {
-            guard copies > 0 else { return }
-            showsCopied = true
-            // Another tap cancels this wait and starts a new one.
-            guard (try? await Task.sleep(for: .seconds(2))) != nil else { return }
-            showsCopied = false
-        }
         .sheet(isPresented: $isComposing) {
             MessageComposer(text: message) { isComposing = false }
                 .ignoresSafeArea()
