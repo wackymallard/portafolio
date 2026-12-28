@@ -1,0 +1,25 @@
+name: Cart Check iOS
+
+on:
+  push:
+    paths:
+      - cart-check-ios/**
+      - "!cart-check-ios/**.md"
+      - .github/workflows/cart-check-ios.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Reading messages doesn't need a Mac, so this answers in about a minute.
+  rules:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - run: swift test --package-path cart-check-ios/CartKit
