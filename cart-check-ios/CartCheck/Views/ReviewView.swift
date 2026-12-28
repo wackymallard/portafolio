@@ -59,8 +59,8 @@ struct ReviewView: View {
     }
 
     private var senderSection: some View {
-        Section {
-            TextField("Who's it from? (optional)", text: $sender)
+        Section("From") {
+            TextField("Name (optional)", text: $sender)
                 .textContentType(.name)
             let names = store.recentSenders.filter { $0 != sender }
             if sender.isEmpty && !names.isEmpty {

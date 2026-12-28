@@ -29,7 +29,7 @@ struct ListView: View {
                     Section {
                         ForEach(items) { row($0) }
                     } header: {
-                        Label(aisle.title, systemImage: aisle.symbol)
+                        Heading(title: aisle.title, symbol: aisle.symbol)
                     }
                 }
                 cart
@@ -136,7 +136,7 @@ struct ListView: View {
                 ForEach(inCart) { row($0) }
             } header: {
                 HStack {
-                    Label("In the Cart", systemImage: "cart")
+                    Heading(title: "In the Cart", symbol: "cart")
                     Spacer()
                     if inCart.count < items.count {
                         Button("Clear") { withAnimation { store.clearCart() } }
@@ -175,6 +175,23 @@ struct ListView: View {
         aisles.flatMap(\.items)
             .map { item in "- \(item.name)" + (item.quantity.map { " (\($0.text))" } ?? "") }
             .joined(separator: "\n")
+    }
+}
+
+/// Lines up with the items below it, however wide its icon is.
+private struct Heading: View {
+    let title: String
+    let symbol: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Image(systemName: "circle")
+                .font(.title2)
+                .hidden()
+                .overlay { Image(systemName: symbol) }
+                .accessibilityHidden(true)
+            Text(title)
+        }
     }
 }
 

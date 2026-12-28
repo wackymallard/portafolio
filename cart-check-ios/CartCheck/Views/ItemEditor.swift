@@ -30,7 +30,7 @@ struct ItemEditor: View {
                 Section("For") { TextField("Names (optional)", text: $requesters) }
                 Section {
                     Picker("Aisle", selection: Binding(get: { aisle }, set: { chosenAisle = $0 })) {
-                        ForEach(Aisle.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
+                        ForEach(Aisle.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                 } footer: {
                     Text("Cart Check remembers the aisle for next time.")

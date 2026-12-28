@@ -21,7 +21,7 @@ final class CartCheckUITests: XCTestCase {
         capture("review")
         // The balloons turn out to be wanted after all.
         found("Balloons").tap()
-        let sender = app.textFields["Who's it from? (optional)"]
+        let sender = app.textFields["Name (optional)"]
         sender.tap()
         sender.typeText("Ana\n")
         app.buttons["Add 4 Items"].tap()

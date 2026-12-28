@@ -5,12 +5,13 @@ struct AddBar: View {
     let onPaste: (String) -> Void
 
     @Environment(ListStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var text = ""
     @FocusState private var isFocused: Bool
 
     var body: some View {
         HStack(spacing: 12) {
-            TextField("Add an item", text: $text)
+            TextField("Add an item", text: $text, prompt: Text("Add an item").foregroundStyle(.secondary))
                 .submitLabel(.done)
                 .focused($isFocused)
                 .onSubmit(add)
@@ -18,14 +19,12 @@ struct AddBar: View {
                 .frame(minHeight: 44)
                 .background(Color(.tertiarySystemFill), in: .capsule)
             if text.isEmpty {
-                // The system's own button, so iOS doesn't ask for permission to paste every time.
-                PasteButton(payloadType: String.self) { strings in
-                    let message = strings.joined(separator: "\n")
-                    Task { @MainActor in onPaste(message) }
+                if textSize.isAccessibilitySize {
+                    // Leaves room to type.
+                    pasteButton.labelStyle(.iconOnly)
+                } else {
+                    pasteButton
                 }
-                .buttonBorderShape(.capsule)
-                .controlSize(.large)
-                .tint(.buttonFill)
             } else {
                 Button("Add", action: add)
                     .buttonStyle(.borderedProminent)
@@ -37,6 +36,17 @@ struct AddBar: View {
         .padding(.horizontal, 16)
         .padding(.vertical, 8)
         .background(.bar)
+    }
+
+    /// The system's own button, so iOS doesn't ask for permission to paste every time.
+    private var pasteButton: some View {
+        PasteButton(payloadType: String.self) { strings in
+            let message = strings.joined(separator: "\n")
+            Task { @MainActor in onPaste(message) }
+        }
+        .buttonBorderShape(.capsule)
+        .controlSize(.large)
+        .tint(.buttonFill)
     }
 
     private func add() {
