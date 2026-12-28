@@ -40,8 +40,11 @@ import Testing
     }
 
     @Test func twentyFourHourClock() {
-        let message = write(preferences { $0.greeting = ""; $0.closing = "" }, locale: "en_GB", event("2027-01-04 10:00", "2027-01-04 15:30"))
-        #expect(message == "Mon, 4 Jan: 09:00 or 15:30")
+        let message = write(
+            preferences { $0.greeting = ""; $0.closing = "" }, locale: "en_GB",
+            event("2027-01-04 10:00", "2027-01-04 15:30"))
+        // Whether the date has a comma depends on the system's version.
+        #expect(message?.hasSuffix(" 4 Jan: 09:00 or 15:30") == true)
     }
 
     /// One character outside this set makes a carrier send the whole text at 70 characters

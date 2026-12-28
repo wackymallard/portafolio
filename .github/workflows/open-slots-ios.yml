@@ -48,9 +48,6 @@ jobs:
           xcrun simctl list devices | grep "$id"
           xcrun simctl boot "$id"
 
-      - name: Test the rules with Apple's Foundation
-        run: swift test --package-path SlotKit
-
       - name: Build
         run: |
           set -o pipefail
@@ -76,3 +73,7 @@ jobs:
           name: screenshots
           path: open-slots-ios/build/screenshots
           if-no-files-found: ignore
+
+      - name: Test the rules with Apple's Foundation
+        if: always()
+        run: swift test --package-path SlotKit
