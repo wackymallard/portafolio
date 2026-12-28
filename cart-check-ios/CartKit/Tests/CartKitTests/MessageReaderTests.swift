@@ -50,12 +50,59 @@ private func describe(_ requests: [GroceryRequest]) -> String {
         #expect(read(message) == expected)
     }
 
+    /// Written the way people actually text.
+    @Test(arguments: [
+        (
+            "Hey babe, when you're at Target can you get diapers (size 4), wipes and some more of that oat milk?",
+            "Diapers (size 4) | Wipes | Oat milk"
+        ),
+        ("mom wants tomatoes, 2 cucumbers and feta for the salad", "Tomatoes | Cucumbers × 2 | Feta"),
+        ("Sarah wants grapes and string cheese", "Grapes | String cheese"),
+        (
+            "We're having tacos tonight. Need shells, sour cream, lettuce, shredded cheese, and tomatoes if they have good ones",
+            "Shells | Sour cream | Lettuce | Shredded cheese | Tomatoes"
+        ),
+        ("Could u grab me a coffee", "Coffee"),
+        ("Also can you get those chips I like", "Chips"),
+        ("can you get TP, OJ, and PB", "TP | OJ | PB"),
+        (
+            "hi hon! can u get: romaine, cherry tomatoes, cukes, 2 avos, and a thing of hummus",
+            "Romaine | Cherry tomatoes | Cukes | Avos × 2 | Hummus"
+        ),
+        ("Sorry one more thing, trash bags", "Trash bags"),
+        ("pls get stuff for sandwiches: ham, swiss, lettuce, mustard", "Ham | Swiss | Lettuce | Mustard"),
+        ("Out of eggs again 😩", "Eggs"),
+        (
+            "Need stuff for dinner: chicken thighs, a bag of rice and 2 limes. Also we're almost out of olive oil.",
+            "Chicken thighs | Rice × 1 bag | Limes × 2 | Olive oil"
+        ),
+        ("Can you grab the usual plus dog food?", "Dog food"),
+        ("Get a cake for Ana's birthday", "Cake"),
+        ("For breakfast tomorrow we need bagels, cream cheese & OJ", "Bagels | Cream cheese | OJ"),
+        (
+            "Buy: 1 doz eggs, 2 gal milk, 3 lbs. chicken, 1 pkg. bacon",
+            "Eggs × 1 dozen | Milk × 2 gallons | Chicken × 3 lb | Bacon × 1 pack"
+        ),
+        ("Get AA batteries, Advil & a birthday card", "AA batteries | Advil | Birthday card"),
+        ("Don't need eggs or milk, just bread", "Bread"),
+        ("milk eggs bread", "Milk | Eggs | Bread"),
+        ("get milk eggs whole wheat bread and bananas", "Milk | Eggs | Whole wheat bread | Bananas"),
+        ("paper towels toilet paper", "Paper towels | Toilet paper"),
+        ("Chicken noodle soup, bread crumbs and Doritos chips", "Chicken noodle soup | Bread crumbs | Doritos chips"),
+    ])
+    func realTexts(message: String, expected: String) {
+        #expect(read(message) == expected)
+    }
+
     @Test(arguments: [
         "Hey! On my way home. Love you",
         "The chicken was great last night",
         "Can you get the kids at 5?",
         "We need to talk",
         "Do you need anything from the store?",
+        "Running to the store, need anything?",
+        "i ate the last of the cereal lol",
+        "Picking up food on the way, want anything?",
         "ok thanks!",
         "Happy birthday 🎂🎉",
         "Get home safe ❤️",
@@ -161,7 +208,7 @@ private func describe(_ requests: [GroceryRequest]) -> String {
     }
 
     @Test func theSameThingTwiceIsListedOnce() {
-        #expect(read("Milk, eggs and an egg. Oh and 2 milk") == "Milk × 2 | Eggs × 1")
+        #expect(read("Milk, eggs and an egg. Oh and 2 milk") == "Milk × 2 | Eggs")
         #expect(read("1 gallon of milk and 2 cartons of milk") == "Milk × 1 gallon | Milk × 2 cartons")
     }
 
@@ -189,6 +236,14 @@ private func describe(_ requests: [GroceryRequest]) -> String {
         ("tráeme unos aguacates de camino a casa porfa", "Aguacates"),
         ("Leche y pan", "Leche | Pan"),
         ("Voy en camino, te quiero", ""),
+        (
+            "Mijo pasa al super por favor y compra tortillas de maíz, crema, queso fresco y aguacates maduros",
+            "Tortillas de maíz | Crema | Queso fresco | Aguacates maduros"
+        ),
+        ("Falta papel higiénico, detergente y 3 latas de atún", "Papel higiénico | Detergente | Atún × 3 cans"),
+        ("¿Puedes comprar una bolsa de arroz y 2 litros de leche?", "Arroz × 1 bag | Leche × 2 L"),
+        ("Oye no hay huevos ni leche", "Huevos | Leche"),
+        ("Trae pan por favor, y café si se acabó", "Pan | Café"),
         ("Get leche y huevos", "Leche | Huevos"),
     ])
     func requests(message: String, expected: String) {

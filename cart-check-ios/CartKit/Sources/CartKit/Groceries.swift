@@ -14,13 +14,7 @@ enum Groceries {
 
         for start in words.indices {
             for end in stride(from: min(start + longestName, words.count), to: start, by: -1) {
-                let aisle: Aisle?
-                if end == start + 1, let exact = exactWords[words[start].text.lowercased()] {
-                    aisle = exact
-                } else {
-                    aisle = aisles[words[start..<end].map { stem($0.key) }.joined(separator: " ")]
-                }
-                guard let aisle else { continue }
+                guard let aisle = aisle(of: words[start..<end]) else { continue }
                 if best == nil || (!startsWithNoun && end > best!.range.upperBound) {
                     best = Match(aisle: aisle, range: start..<end)
                 }
@@ -36,6 +30,23 @@ enum Groceries {
             return Match(aisle: .pantry, range: best.range)
         }
         return best
+    }
+
+    /// Where the first known grocery is, reading from the left.
+    static func firstMatch(_ words: [Token]) -> Range<Int>? {
+        for start in words.indices {
+            for end in stride(from: min(start + longestName, words.count), to: start, by: -1)
+            where aisle(of: words[start..<end]) != nil {
+                return start..<end
+            }
+        }
+        return nil
+    }
+
+    /// Only for the words taken together, so "tomato sauce" has one and "red tomato" doesn't.
+    private static func aisle(of words: ArraySlice<Token>) -> Aisle? {
+        if words.count == 1, let word = words.first, let exact = exactWords[word.text.lowercased()] { return exact }
+        return aisles[words.map { stem($0.key) }.joined(separator: " ")]
     }
 
     /// Singular and plural come out the same: "berries" and "berry", "tomatoes" and "tomato".
@@ -86,7 +97,7 @@ enum Groceries {
             coleslaw mix, corn, corn on the cob, cranberry, cucumber, dill, dragonfruit, edamame, eggplant, endive, fennel, fig,
             fruit, garlic, ginger, grape, grapefruit, green bean, green onion, green pepper, green, guava, herb, honeydew,
             iceberg, jalapeno, jicama, kale, kiwi, leek, lemon, lemongrass, lettuce, lime, mandarin, mango, medjool date, melon, mint,
-            mushroom, nectarine, okra, onion, orange, papaya, parsley, parsnip, pea pod, peach, pear, persimmon, pineapple,
+            mushroom, nectarine, okra, onion, orange, papaya, parsley, parsnip, pea, pea pod, peach, pear, persimmon, pineapple,
             plantain, plum, pomegranate, poblano, potato, pumpkin, radicchio, radish, raspberry, red pepper, romaine, rosemary,
             russet, rutabaga, salad, salad mix, scallion, serrano, shallot, snap pea, snow pea, spinach, spring mix, sprout, squash,
             strawberry, sweet potato, tangerine, thyme, tomatillo, tomato, turnip, vegetable, veggy, watercress, watermelon,

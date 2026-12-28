@@ -119,8 +119,8 @@ private struct Reading {
     }
 
     private mutating func keep(_ found: [Candidate], isListed: Bool, sender: String?) {
-        let requested = found.filter { $0.mode == .wanted || $0.mode == .neutral }
-        let known = requested.filter(\.isKnown).count
+        let neutral = found.filter { $0.mode == .neutral }
+        let hasKnownRequest = found.contains { $0.mode == .wanted && $0.isKnown }
         for candidate in found {
             var request = candidate.request
             request.requester = sender
@@ -133,9 +133,10 @@ private struct Reading {
                 continue
             case .neutral:
                 // Nobody asked, so an unknown word only counts between known ones: "milk, za'atar, eggs".
-                guard candidate.isKnown || isListed || (requested.count >= 2 && known * 2 >= requested.count) else { continue }
+                let isAmongKnown = neutral.count >= 2 && neutral.filter(\.isKnown).count * 2 >= neutral.count
+                guard candidate.isKnown || isListed || isAmongKnown else { continue }
             case .wanted:
-                request.isCertain = candidate.isKnown || isListed || known > 0 || request.quantity?.unit != nil
+                request.isCertain = candidate.isKnown || isListed || hasKnownRequest || request.quantity?.unit != nil
             }
             add(request)
         }
@@ -195,7 +196,7 @@ private struct Sentence {
                 rest = rest.dropFirst(name.count)
                 continue
             }
-            if let cue = cue(at: rest) {
+            if let cue = cue(at: rest), !(token.key == "that" && segment.allSatisfy { isFiller($0.key) }) {
                 follow(cue.value, word: token.key)
                 rest = rest.dropFirst(cue.count)
                 continue
@@ -211,7 +212,8 @@ private struct Sentence {
                 isDetail = true
             case .colon:
                 readColon(before: rest)
-            case .word where segment.isEmpty && ["for", "para"].contains(token.key):
+            case .word where ["for", "para"].contains(token.key) && (segment.isEmpty || startsWithCapital(rest.first)):
+                // "For tacos" or "cake for Ana"
                 isDetour = true
             case .word, .emoji, .note:
                 if !isDetour { segment.append(token) }
@@ -221,6 +223,10 @@ private struct Sentence {
         }
         endSegment()
         if startsWithName, found.count > 1 { found.removeFirst() }
+    }
+
+    private func startsWithCapital(_ token: Token?) -> Bool {
+        !isShouting && token?.kind == .word && token?.text.first?.isUppercase == true
     }
 
     private func cue(at tokens: ArraySlice<Token>) -> (value: MessageWords.Cue, count: Int)? {
@@ -234,7 +240,9 @@ private struct Sentence {
         endSegment()
         let isFirstItem = found.count == 1 && found[0].mode == .neutral && found[0].request.quantity == nil
         if isFirstItem, !found[0].request.name.contains(" ") {
-            startsWithName = cue == .opening || (cue == .wanted && MessageWords.petNames.contains(found[0].request.name.lowercased()))
+            if cue == .opening || (cue == .wanted && MessageWords.petNames.contains(found[0].request.name.lowercased())) {
+                startsWithName = true
+            }
         }
 
         let previousMode = modeBeforeBut
@@ -284,8 +292,29 @@ private struct Sentence {
         if words.isEmpty || (!emoji.isEmpty && Quantity.whole(words) != nil) {
             readEmoji(emoji, quantity: Quantity.whole(words))
         } else {
-            readItem(words, notes: segment.filter { $0.kind == .note }.map(\.text))
+            var items = separated(words)
+            let last = items.removeLast()
+            for item in items { readItem(item, notes: []) }
+            readItem(last, notes: segment.filter { $0.kind == .note }.map(\.text))
         }
+    }
+
+    /// Splits "milk eggs bread", which is also how dictated messages arrive. "Chicken noodle soup" stays together.
+    private func separated(_ words: [Token]) -> [[Token]] {
+        var items: [[Token]] = []
+        var rest = words
+        while let first = Groceries.firstMatch(rest), let next = Groceries.firstMatch(Array(rest[first.upperBound...])) {
+            let name = rest[first].map(\.key).joined(separator: " ")
+            let isPlural = name.hasSuffix("s") && !name.hasSuffix("ss") && !name.hasSuffix("us")
+            let between = rest[first.upperBound...].prefix(next.lowerBound)
+            let following = Groceries.stem(rest[first.upperBound + next.upperBound - 1].key)
+            guard isPlural || MessageWords.staples.contains(name), !MessageWords.describedByNameBefore.contains(following),
+                !between.contains(where: { MessageWords.connectors.contains($0.key) || isConversation($0) })
+            else { break }
+            items.append(Array(rest[..<first.upperBound]))
+            rest = Array(rest[first.upperBound...])
+        }
+        return items + [rest]
     }
 
     private mutating func readEmoji(_ emoji: [String], quantity: Quantity?) {

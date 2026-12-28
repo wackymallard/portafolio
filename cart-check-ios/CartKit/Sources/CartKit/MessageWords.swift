@@ -22,7 +22,7 @@ enum MessageWords {
         (
             .wanted,
             """
-            get, grab, buy, pick up, pick, pick me up, pick us up, need, needs, needed, bring, bring home, add, order, purchase, snag, stock up on,
+            get, grab, buy, pick up, pick, pick me up, pick us up, need, needs, needed, wants, bring, bring home, add, order, purchase, snag, stock up on,
             i want, we want, id like, i would like, id love, we could use, i could use, could use, out of, all out of, almost out of,
             low on, running low on, ran out of, run out of, running out of, dont forget, do not forget, dont forget to get, remember, make sure to get,
             find, if they have, if theyve got, if they have any, if theres, if there are, if there is, if you see, if you find,
@@ -62,7 +62,7 @@ enum MessageWords {
             thanks, thank you, thank u, thx, ty, tysm, love you, love u, love ya, luv u, see you, see u, talk to you
             """
         ),
-        (.join, "and, n, plus, also, then, additionally, as well as, along with, and also, and then, or if"),
+        (.join, "and, n, plus, also, then, additionally, as well as, along with, and also, and then, or if, otherwise"),
         (
             .softJoin,
             """
@@ -72,7 +72,7 @@ enum MessageWords {
             hahaha, lmao, babe, baby girl, bro, dude, xo, xoxo
             """
         ),
-        (.but, "but"),
+        (.but, "but, just"),
     ])
 
     static let spanish = PhraseTable<Cue>([
@@ -104,9 +104,9 @@ enum MessageWords {
             para desayunar, para esta, para este, para nosotros, para ti, gracias, muchas gracias, mil gracias, te quiero, te amo, a la, al super
             """
         ),
-        (.join, "y, e, ademas, luego, y tambien, asi como"),
+        (.join, "y, e, ni, ademas, luego, y tambien, asi como"),
         (.softJoin, "porfa, porfis, por favor, porfavor, tambien, hoy, manana, ahorita, ahora, tal vez, quizas, si puedes, si se puede, amor, mi amor, jaja, jajaja"),
-        (.but, "pero"),
+        (.but, "pero, solo, solamente, nomas"),
     ])
 
     /// Items with words inside them that would otherwise split them.
@@ -127,7 +127,7 @@ enum MessageWords {
     /// Said on the way to the name, so they aren't part of it: "some more milk".
     static let fillers: Set = [
         "for", "a", "an", "the", "some", "any", "more", "another", "extra", "my", "our", "your", "his", "her", "their", "these",
-        "those", "me", "us", "just", "like", "bit", "of", "or", "both", "maybe", "um", "uh", "ooh", "oh", "ok", "okay",
+        "those", "that", "this", "me", "us", "like", "bit", "of", "or", "both", "maybe", "um", "uh", "ooh", "oh", "ok", "okay",
     ]
     static let spanishFillers: Set = [
         "un", "una", "unos", "unas", "el", "la", "los", "las", "mas", "otro", "otra", "otros", "otras", "algo", "poco",
@@ -135,6 +135,8 @@ enum MessageWords {
     ]
     /// Left dangling when a sentence is split after a name: "pick some milk up".
     static let danglers: Set = ["or", "of", "the", "up", "for", "with", "in", "on", "de", "con", "para", "la", "el"]
+    /// Words that tie two groceries into one item: "tuna in oil", "chips or pretzels".
+    static let connectors: Set = ["or", "o", "with", "without", "in", "for", "of", "con", "sin", "de", "del", "al", "en", "para"]
     /// "La Croix" and friends.
     static let namesAfterArticles: Set = ["croix", "choy", "victoria", "costena", "morena"]
 
@@ -196,6 +198,14 @@ enum MessageWords {
     static let spanishHints: Set = [
         "y", "de", "del", "por", "para", "hay", "unos", "unas", "una", "un", "el", "la", "los", "las", "se", "ya", "super",
         "tienda", "casa", "papel", "ajo", "cafe", "papas", "pan", "sal", "dos", "tres", "kilo", "kilos",
+    ]
+
+    /// Things that are listed on their own far more often than they describe the next word.
+    static let staples: Set = ["milk", "bread", "leche", "pan"]
+    /// What a brand or staple can describe: "Doritos chips", "bread crumbs". Stems, as in `Groceries.stem`.
+    static let describedByNameBefore: Set = [
+        "chip", "cooky", "cereal", "cracker", "cup", "bar", "candy", "chocolate", "soup", "sauce", "salad", "flour", "roll", "crumb",
+        "pudding", "mix", "wipe", "diaper", "detergent", "pod",
     ]
 
     static let petNames: Set = ["honey", "sugar", "pumpkin", "muffin", "cupcake", "peanut", "cookie"]
