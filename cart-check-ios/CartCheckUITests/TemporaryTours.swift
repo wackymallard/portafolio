@@ -143,6 +143,16 @@ final class TemporaryTours: XCTestCase {
         dump("e2-from-tapped")
     }
 
+    /// Taps the second line of the action, this far from its left edge.
+    private func tapAction(x: CGFloat) {
+        let action = shortcuts.otherElements.matching(NSPredicate(format: "label BEGINSWITH 'Add groceries from'")).firstMatch
+        guard action.waitForExistence(timeout: 5) else { return print("TOURMISS the action") }
+        let frame = action.frame
+        print("TOURTAP the action", frame, action.label, x)
+        shortcuts.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: frame.minX + x, dy: frame.minY + 48)).tap()
+        sleep(1)
+    }
+
     /// Goes through the steps up to the list of actions.
     private func startAutomation(_ attempt: Int) {
         tap("Automation", in: .button)
@@ -180,11 +190,13 @@ final class TemporaryTours: XCTestCase {
         dump("a6-search")
         tap("Add Groceries from a Message")
         dump("a7-action")
-        tap("Message", in: .button)
+        // iOS 26 shows the action as one element, so its parts are tapped by where they are.
+        tapAction(x: 65)
         dump("a8-message")
         chooseInput()
         dump("a10-input")
-        showFrom()
+        tapAction(x: 194)
+        dump("e1-from")
         tap("Done", in: .button)
         dump("a11-saved")
     }
