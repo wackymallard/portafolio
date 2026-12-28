@@ -22,7 +22,8 @@ struct WorkoutView: View {
             Section {
                 Score(workout: workout)
                     .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets(top: 0, leading: 4, bottom: 0, trailing: 4))
+                    // Lines up with the text in the rows below, clear of the rounded corners.
+                    .listRowInsets(EdgeInsets(top: 0, leading: 20, bottom: 8, trailing: 20))
             }
             Section {
                 TextField("Name this workout", text: $name)

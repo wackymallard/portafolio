@@ -148,8 +148,12 @@ private struct PlateButtonStyle: ButtonStyle {
             .foregroundStyle(plate.ink)
             .background(plate.fill, in: .rect(cornerRadius: 44, style: .continuous))
             .contentShape(.rect(cornerRadius: 44, style: .continuous))
-            .brightness(configuration.isPressed ? -0.08 : 0)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
-            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
+            // Only the press is animated. The number and color change at once, because
+            // halfway between two rounds neither can be read.
+            .animation(.easeOut(duration: 0.12)) { button in
+                button
+                    .brightness(configuration.isPressed ? -0.08 : 0)
+                    .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+            }
     }
 }

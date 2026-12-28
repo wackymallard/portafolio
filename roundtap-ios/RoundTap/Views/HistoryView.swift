@@ -34,9 +34,15 @@ struct HistoryView: View {
 
 private struct HistoryRow: View {
     let workout: Workout
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack {
+        // Side by side, the largest sizes would break words in two.
+        let isStacked = textSize.isAccessibilitySize
+        let layout = isStacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout())
+
+        layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text(workout.title)
                     .font(.headline)
@@ -44,8 +50,8 @@ private struct HistoryRow: View {
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
             }
-            Spacer()
-            VStack(alignment: .trailing, spacing: 2) {
+            if !isStacked { Spacer() }
+            VStack(alignment: isStacked ? .leading : .trailing, spacing: 2) {
                 Text(workout.roundEnds.count.roundsText)
                     .font(.headline)
                 Text(workout.timeOfLastRound.clockText)
