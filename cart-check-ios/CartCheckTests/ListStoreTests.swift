@@ -168,7 +168,7 @@ struct ListStoreTests {
                 for: GroceryItem.self, MessageToCheck.self, configurations: ModelConfiguration(url: url))
             return ListStore(context: container.mainContext, defaults: defaults)
         }
-        try autoreleasepool { try open().receive("get 2 loaves of bread", from: "Ana") }
+        try autoreleasepool { _ = try open().receive("get 2 loaves of bread", from: "Ana") }
         let bread = try #require(try open().items().first)
         #expect(bread.name == "Bread")
         #expect(bread.quantity == Quantity(amount: 2, unit: "loaf"))

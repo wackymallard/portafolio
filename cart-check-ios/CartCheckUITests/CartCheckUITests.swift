@@ -67,11 +67,12 @@ final class CartCheckUITests: XCTestCase {
 
         zaatar.press(forDuration: 1.2)
         app.buttons["Edit"].tap()
-        let amount = app.textFields["Any, or 2 lb"]
+        let amount = app.textFields["Such as 2 lb (optional)"]
         XCTAssertTrue(amount.waitForExistence(timeout: 5))
         capture("editor")
         amount.tap()
         amount.typeText(" jars")
+        XCTAssertEqual(amount.value as? String, "2 jars")
         app.buttons["Save"].tap()
         let changed = item("Za'atar, 2 jars")
         XCTAssertTrue(changed.waitForExistence(timeout: 5))
@@ -91,33 +92,77 @@ final class CartCheckUITests: XCTestCase {
         captureScreens("largest-text", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
     }
 
-    func testTemporaryShortcutsTour() {
-        launch()
-        sleep(2)
-        let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
-        shortcuts.launch()
-        sleep(8)
-        capture("tour-1")
-        print(shortcuts.debugDescription)
-        for label in ["Continue", "Not Now"] where shortcuts.buttons[label].exists { shortcuts.buttons[label].tap(); sleep(3) }
-        capture("tour-2")
-        let tab = shortcuts.buttons["Automation"].firstMatch
-        if tab.waitForExistence(timeout: 5) { tab.tap(); sleep(3) }
-        capture("tour-3")
-        for label in ["New Automation", "Add", "Create Automation"] where shortcuts.buttons[label].firstMatch.exists {
-            shortcuts.buttons[label].firstMatch.tap()
-            sleep(3)
-            break
+    private let shortcuts = XCUIApplication(bundleIdentifier: "com.apple.shortcuts")
+
+    private func dump(_ name: String) {
+        sleep(3)
+        capture(name)
+        print("TOUR \(name)\n\(shortcuts.debugDescription)\nTOUREND")
+    }
+
+    private func tapFirst(_ labels: String..., in type: XCUIElement.ElementType = .any) {
+        for label in labels {
+            let element = shortcuts.descendants(matching: type).matching(NSPredicate(format: "label BEGINSWITH[c] %@", label)).firstMatch
+            if element.waitForExistence(timeout: 3) {
+                print("TOURTAP", label)
+                element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+                return
+            }
         }
-        capture("tour-4")
-        print("TOUR4", shortcuts.debugDescription)
+        print("TOURMISS", labels)
+    }
+
+    func testTemporaryAutomationTour() {
+        launch()
+        shortcuts.launch()
+        sleep(4)
+        tapFirst("Automation", in: .button)
+        tapFirst("New Automation", in: .button)
+        sleep(2)
         shortcuts.swipeUp()
+        tapFirst("Message", in: .staticText)
+        sleep(2)
+        tapFirst("Message Contains", in: .staticText)
+        sleep(2)
+        shortcuts.typeText("milk")
+        dump("a1-contains")
+        tapFirst("Done", in: .button)
         sleep(1)
-        capture("tour-5")
-        let message = shortcuts.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Message'")).firstMatch
-        if message.exists { message.tap(); sleep(3) }
-        capture("tour-6")
-        print("TOUR6", shortcuts.debugDescription)
+        tapFirst("Run Immediately", in: .staticText)
+        sleep(1)
+        tapFirst("Next", in: .button)
+        dump("a2-next")
+        tapFirst("New Blank Automation", "Create New Shortcut", "Blank")
+        dump("a3-blank")
+        tapFirst("Search Actions", "Add Action", in: .any)
+        sleep(1)
+        shortcuts.typeText("Cart Check")
+        dump("a4-search")
+        tapFirst("Add Groceries from a Message", in: .staticText)
+        dump("a5-action")
+        tapFirst("Message", in: .button)
+        dump("a6-message")
+    }
+
+    func testTemporaryRunActionTour() {
+        launch()
+        shortcuts.launch()
+        sleep(4)
+        tapFirst("Library", in: .button)
+        dump("b1-library")
+        tapFirst("Cart Check", "Add Groceries")
+        dump("b2-app")
+        tapFirst("Add Groceries")
+        dump("b3-run")
+        shortcuts.typeText("milk and two loaves of bread")
+        dump("b4-typed")
+        tapFirst("Done", in: .button)
+        dump("b5-done")
+        app.launchArguments = []
+        app.activate()
+        sleep(3)
+        capture("b6-list")
+        print("TOUR b6\n\(app.debugDescription)\nTOUREND")
     }
 
     // MARK: Helpers

@@ -24,12 +24,10 @@ struct ItemEditor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    LabeledContent("Item") { TextField("Name", text: $name) }
-                    LabeledContent("Amount") { TextField("Any, or 2 lb", text: $quantity) }
-                    LabeledContent("For") { TextField("Anyone", text: $requesters) }
-                }
-                .multilineTextAlignment(.trailing)
+                // Left-aligned, so tapping the empty part of a field puts the cursor after the text.
+                Section("Item") { TextField("Name", text: $name) }
+                Section("Amount") { TextField("Such as 2 lb (optional)", text: $quantity) }
+                Section("For") { TextField("Names (optional)", text: $requesters) }
                 Section {
                     Picker("Aisle", selection: Binding(get: { aisle }, set: { chosenAisle = $0 })) {
                         ForEach(Aisle.allCases, id: \.self) { Label($0.title, systemImage: $0.symbol).tag($0) }
@@ -56,7 +54,6 @@ struct ItemEditor: View {
                 }
             }
         }
-        .presentationDetents([.medium, .large])
     }
 
     private var aisle: Aisle {
