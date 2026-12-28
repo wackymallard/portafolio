@@ -25,7 +25,11 @@ jobs:
       - run: swift test --package-path cart-check-ios/CartKit
 
   app:
-    runs-on: macos-26
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-26, xcode-27]
+    runs-on: ${{ matrix.image }}
     timeout-minutes: 45
     defaults:
       run:
@@ -78,11 +82,13 @@ jobs:
                   print("   ", report["usedImages"][frame["imageIndex"]].get("name"), frame.get("symbol"))
           EOF
 
-      # TEMPORARY: iOS 26.5 simulators can't run App Shortcuts, so look at them on 26.4.
+      # TEMPORARY: iOS 26.5 simulators can't run App Shortcuts, so look at them on 26.4 and 27.
       - name: Tour Shortcuts
         if: always()
         run: |
-          id=$(xcrun simctl list devices available -j | python3 -c '
+          xcrun simctl list runtimes
+          id=$SIMULATOR
+          [ ${{ matrix.image }} = xcode-27 ] || id=$(xcrun simctl list devices available -j | python3 -c '
           import json, sys
           print(next(d["udid"] for r, ds in json.load(sys.stdin)["devices"].items() if r.endswith("iOS-26-4") for d in ds if d["name"] == "iPhone 17"))')
           xcrun simctl shutdown all; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
@@ -101,6 +107,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: screenshots
+          name: screenshots-${{ matrix.image }}
           path: cart-check-ios/build/screenshots
           if-no-files-found: ignore

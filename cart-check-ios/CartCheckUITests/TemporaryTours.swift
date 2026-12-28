@@ -59,7 +59,73 @@ final class TemporaryTours: XCTestCase {
         tap("Continue", in: .button)
     }
 
-    func testAutomation() {
+    /// iOS 27 builds automations into the shortcut editor, so the steps differ from iOS 26.
+    func testAutomationOnNewIOS() throws {
+        guard #available(iOS 27, *) else { throw XCTSkip("Only for iOS 27") }
+        prepare()
+        dump("c0-start")
+        if !tap("Automation", in: .button) {
+            tap("Library", in: .button)
+            dump("c0-library")
+            tap("Automation")
+        }
+        dump("c1-automation")
+        tap("New Automation", "Create Automation", "New Shortcut", "Create Shortcut", "Add", "Create", in: .button)
+        dump("c2-new")
+        tap("Edit", in: .button)
+        dump("c3-edit")
+        tap("Automation")
+        dump("c4-triggers")
+        for _ in 0..<4 where !shortcuts.staticTexts["Message"].isHittable { shortcuts.swipeUp(velocity: .slow) }
+        tap("Message", in: .staticText)
+        dump("c5-message")
+        tap("Sender")
+        dump("c6-sender")
+        tap("Message Contains", "Message")
+        dump("c7-contains")
+        type("milk")
+        dump("c8-typed")
+        tap("Done", "Next", in: .button)
+        dump("c9-trigger")
+        tap("Search Actions", "Add Action", "Search")
+        type("Groceries")
+        dump("c10-search")
+        tap("Add Groceries from a Message")
+        dump("c11-action")
+        tap("Message", in: .button)
+        dump("c12-message")
+        if !tap("Shortcut Input") {
+            tap("Select Variable")
+            dump("c13-variables")
+            tap("Shortcut Input")
+        }
+        dump("c14-input")
+        tap("Done", in: .button)
+        dump("c15-saved")
+        receiveMessage()
+    }
+
+    /// The simulator's Messages app comes with two people, and what's sent to one arrives from the other.
+    private func receiveMessage() {
+        let messages = XCUIApplication(bundleIdentifier: "com.apple.MobileSMS")
+        messages.launch()
+        sleep(3)
+        tap("Continue", "OK", in: .button, of: messages)
+        dump("d0-messages", messages)
+        tap("Kate Bell", "John Appleseed", of: messages)
+        dump("d1-conversation", messages)
+        tap("iMessage", "Text Message", "Message", of: messages)
+        type("Can you get milk and two loaves of bread?", in: messages)
+        tap("Send", in: .button, of: messages)
+        sleep(10)
+        dump("d2-sent", messages)
+        dump("d3-system", XCUIApplication(bundleIdentifier: "com.apple.springboard"))
+        app.activate()
+        dump("d4-list", app)
+    }
+
+    func testAutomation() throws {
+        if #available(iOS 27, *) { throw XCTSkip("Only for iOS 26") }
         prepare()
         tap("Automation", in: .button)
         dump("a0-automation")
@@ -92,6 +158,9 @@ final class TemporaryTours: XCTestCase {
             tap("Shortcut Input")
         }
         dump("a10-input")
+        tap("Done", in: .button)
+        dump("a11-saved")
+        receiveMessage()
     }
 
     func testRunningTheAction() {
