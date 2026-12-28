@@ -6,13 +6,27 @@ struct AutomationGuide: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
 
-    private let steps: [LocalizedStringKey] = [
-        "Open the **Shortcuts** app, go to **Automation**, and add a new one.",
-        "Choose **Message**. Under **Sender**, pick someone who texts you what to buy.",
-        "Select **Run Immediately**, then tap **Next**.",
-        "Create a new shortcut there and add the action **Add Groceries from a Message**.",
-        "Tap **Message** in the action and choose **Shortcut Input**. Under **From**, type the person's name.",
-    ]
+    private var steps: [LocalizedStringKey] {
+        let lastStep: LocalizedStringKey =
+            "Tap **Message** in the action and choose **Shortcut Input**. Under **From**, type the person's name."
+        // iOS 27 moved automations into the shortcut editor.
+        if #available(iOS 27, *) {
+            return [
+                "In the **Shortcuts** app, go to **Library**, then **Automation**, and tap the plus button. If you're asked to describe a shortcut, tap **Edit**.",
+                "Tap **Automation** above the actions, then choose **Message**.",
+                "Tap the empty **Sender** and pick someone who texts you what to buy.",
+                "Search for **Add Groceries from a Message** and tap it.",
+                lastStep,
+            ]
+        }
+        return [
+            "In the **Shortcuts** app, go to **Automation** and add a new one.",
+            "Choose **Message**. Under **Sender**, pick someone who texts you what to buy.",
+            "Select **Run Immediately**, then tap **Next**.",
+            "Tap **Create New Shortcut** or **New Blank Automation**. Search for **Add Groceries from a Message** and tap it.",
+            lastStep,
+        ]
+    }
 
     var body: some View {
         NavigationStack {

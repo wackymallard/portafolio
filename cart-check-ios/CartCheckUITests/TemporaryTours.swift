@@ -41,7 +41,12 @@ final class TemporaryTours: XCTestCase {
 
     private func type(_ text: String, in owner: XCUIApplication? = nil) {
         let owner = owner ?? shortcuts
-        guard owner.keyboards.firstMatch.waitForExistence(timeout: 10) else { return print("TOURMISS keyboard for", text) }
+        guard owner.keyboards.firstMatch.waitForExistence(timeout: 10) else {
+            print("TOURMISS keyboard for", text)
+            let field = owner.textViews.firstMatch
+            if field.exists { field.typeText(text) }
+            return
+        }
         // The tip that covers the keyboard the first time it appears.
         let tip = owner.buttons["Continue"]
         if tip.waitForExistence(timeout: 2) { press(tip, in: owner) }
@@ -104,8 +109,6 @@ final class TemporaryTours: XCTestCase {
         dump("c10-search")
         tap("Add Groceries from a Message")
         dump("c11-action")
-        tap("Expand", in: .button)
-        dump("c11-expanded")
         tap("Message", in: .button)
         dump("c12-message")
         if !tap("Shortcut Input") {
@@ -114,9 +117,22 @@ final class TemporaryTours: XCTestCase {
             tap("Shortcut Input", "Message")
         }
         dump("c14-input")
+        showFrom()
         tap("Back", in: .button)
         dump("c15-saved")
         receiveMessage()
+    }
+
+    /// Opens the action's other fields, whose arrow can sit under the button that removes the action.
+    private func showFrom() {
+        let arrows = shortcuts.buttons.matching(NSPredicate(format: "label IN {'Expand', 'Show More', 'chevron'}")).allElementsBoundByIndex
+        let removes = shortcuts.buttons.matching(NSPredicate(format: "label == 'Remove Action'")).allElementsBoundByIndex.map(\.frame)
+        print("TOURTAP arrows", arrows.map(\.frame), removes)
+        guard let arrow = arrows.last, !removes.contains(where: { $0.intersects(arrow.frame) }) else { return }
+        press(arrow, in: shortcuts)
+        dump("e1-from")
+        tap("From")
+        dump("e2-from-tapped")
     }
 
     /// The simulator's Messages app comes with two people, and what's sent to one arrives from the other.
@@ -126,14 +142,24 @@ final class TemporaryTours: XCTestCase {
         sleep(3)
         tap("Continue", "OK", in: .button, of: messages)
         dump("d0-messages", messages)
-        messages.cells.firstMatch.tap()
-        dump("d1-conversation", messages)
-        tap("iMessage", "Text Message", "Message", in: .textField, of: messages)
-        type("Can you get milk and two loaves of bread?", in: messages)
-        tap("Send", in: .button, of: messages)
-        dump("d2-sent", messages)
-        sleep(15)
-        dump("d3-system", XCUIApplication(bundleIdentifier: "com.apple.springboard"))
+        // Writing to Kate Bell, the second one, makes it arrive from John Appleseed.
+        for person in [1, 0] {
+            messages.cells.matching(NSPredicate(format: "label BEGINSWITH '+1'")).allElementsBoundByIndex.map(\.frame).forEach { print("TOURTAP cell", $0) }
+            let number = messages.staticTexts[person == 1 ? "+1 (555) 564-8583" : "+1 (888) 555-1212"]
+            press(number, in: messages)
+            dump("d1-conversation\(person)", messages)
+            tap("iMessage", "Text Message", "Message", in: .textField, of: messages)
+            type(person == 1 ? "Can you get milk and two loaves of bread?" : "Please buy a dozen eggs", in: messages)
+            tap("Send", in: .button, of: messages)
+            sleep(12)
+            dump("d2-sent\(person)", messages)
+            dump("d3-system\(person)", XCUIApplication(bundleIdentifier: "com.apple.springboard"))
+            messages.terminate()
+            messages.launch()
+            sleep(3)
+            if messages.buttons["Messages"].exists { tap("Messages", in: .button, of: messages) } else { tap("Back", in: .button, of: messages) }
+            dump("d3-inbox\(person)", messages)
+        }
         app.activate()
         dump("d4-list", app)
     }
@@ -181,6 +207,7 @@ final class TemporaryTours: XCTestCase {
             tap("Shortcut Input")
         }
         dump("a10-input")
+        showFrom()
         tap("Done", in: .button)
         dump("a11-saved")
         receiveMessage()

@@ -22,6 +22,8 @@ You need a Mac with Xcode 16 or later. The app runs on iOS 17 and later.
 1. Open `CartCheck.xcodeproj`.
 2. Choose an iPhone simulator and press **Run**.
 
+To try the Shortcuts action in a simulator, use iOS 27 or iOS 26.4. iOS 26.5 simulators can't run any app's shortcuts, because of [a bug on Apple's side](https://developer.apple.com/forums/thread/836585).
+
 To run it on your own iPhone, select the CartCheck target, open **Signing & Capabilities**, and choose your team. If Xcode says the bundle identifier is taken, change it there too.
 
 ## Getting messages into the app
