@@ -169,10 +169,14 @@ struct ListStoreTests {
             return ListStore(container: container, defaults: defaults)
         }
         try autoreleasepool { _ = try open().receive("get 2 loaves of bread", from: "Ana") }
-        let bread = try #require(try open().items().first)
-        #expect(bread.name == "Bread")
-        #expect(bread.quantity == Quantity(amount: 2, unit: "loaf"))
-        #expect(bread.aisle == .bakery)
-        #expect(bread.requesters == ["Ana"])
+        // An item can only be read while its store is open.
+        let reopened = try open()
+        try withExtendedLifetime(reopened) {
+            let bread = try #require(reopened.items().first)
+            #expect(bread.name == "Bread")
+            #expect(bread.quantity == Quantity(amount: 2, unit: "loaf"))
+            #expect(bread.aisle == .bakery)
+            #expect(bread.requesters == ["Ana"])
+        }
     }
 }
