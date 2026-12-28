@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- A day on the calendar: busy blocks, and the open slot between them as a message. -->
+  <rect width="1024" height="1024" fill="#3340A0"/>
+  <rect x="212" y="196" width="600" height="148" rx="44" fill="#6D79D6"/>
+  <path fill="#FFD66B" d="M256 400H768a44 44 0 0 1 44 44V580a44 44 0 0 1-44 44H436L330 716a14 14 0 0 1-23-11V624H256a44 44 0 0 1-44-44V444a44 44 0 0 1 44-44Z"/>
+  <path fill="#6D79D6" d="M212 724a44 44 0 0 1 44-44H262V705a59 59 0 0 0 97 45L440 680H768a44 44 0 0 1 44 44V784a44 44 0 0 1-44 44H256a44 44 0 0 1-44-44Z"/>
+</svg>
