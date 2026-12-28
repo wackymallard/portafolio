@@ -40,7 +40,7 @@ jobs:
           # Wait for it to finish starting up, which keeps the UI tests steadier.
           xcrun simctl bootstatus "$id"
           # The same clock and full bars in every screenshot.
-          xcrun simctl status_bar "$id" override --time 9:41 --batteryState charged --batteryLevel 100 \
+          xcrun simctl status_bar "$id" override --time 9:41 --batteryState discharging --batteryLevel 100 \
             --cellularMode active --cellularBars 4
 
       - name: Test the counting rules

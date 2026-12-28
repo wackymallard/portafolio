@@ -148,8 +148,9 @@ private struct PlateButtonStyle: ButtonStyle {
             .foregroundStyle(plate.ink)
             .background(plate.fill, in: .rect(cornerRadius: 44, style: .continuous))
             .contentShape(.rect(cornerRadius: 44, style: .continuous))
-            // Only the press is animated. The number and color change at once, because
-            // halfway between two rounds neither can be read.
+            // iOS animates whatever a button changes when it's released. The number and color
+            // have to change at once, because halfway between two rounds neither can be read.
+            .transaction { $0.animation = nil }
             .animation(.easeOut(duration: 0.12)) { button in
                 button
                     .brightness(configuration.isPressed ? -0.08 : 0)

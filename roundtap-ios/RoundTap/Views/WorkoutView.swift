@@ -68,7 +68,7 @@ private struct Score: View {
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(alignment: .top, spacing: 28) { figures }
+            HStack(alignment: .top, spacing: 20) { figures }
             VStack(alignment: .leading, spacing: 12) { figures }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -87,7 +87,7 @@ private struct Figure: View {
     let label: String
     let value: String
     var spoken: String?
-    @ScaledMetric(relativeTo: .largeTitle) private var size = 64
+    @ScaledMetric(relativeTo: .largeTitle) private var size = 56
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -118,18 +118,45 @@ private struct SplitList: View {
         let slowest = rounds.map(\.split).max() ?? 0
         let fastest = workout.fastestRound
 
-        HStack(spacing: 12) {
-            Text("Round")
-            Spacer(minLength: 0)
-            Text("Split").frame(minWidth: timeWidth, alignment: .trailing)
-            Text("Total").frame(minWidth: timeWidth, alignment: .trailing)
+        // The largest sizes have no room for columns, so there each row names its own times.
+        if !textSize.isAccessibilitySize {
+            HStack(spacing: 12) {
+                Text("Round")
+                Spacer(minLength: 0)
+                Text("Split").frame(minWidth: timeWidth, alignment: .trailing)
+                Text("Total").frame(minWidth: timeWidth, alignment: .trailing)
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+            .accessibilityHidden(true)
         }
-        .font(.subheadline)
-        .foregroundStyle(.secondary)
-        .accessibilityHidden(true)
 
         ForEach(rounds) { round in
-            row(round, share: slowest > 0 ? Double(round.split) / Double(slowest) : 0, isFastest: round == fastest)
+            let isFastest = round == fastest
+            Group {
+                if textSize.isAccessibilitySize {
+                    stackedRow(round)
+                } else {
+                    row(round, share: slowest > 0 ? Double(round.split) / Double(slowest) : 0, isFastest: isFastest)
+                }
+            }
+            .monospacedDigit()
+            .lineLimit(1)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Round \(round.number)")
+            .accessibilityValue(
+                "\(round.split.spokenTime)\(isFastest ? ", fastest" : ""), total \(round.total.spokenTime)")
+        }
+    }
+
+    private func stackedRow(_ round: Round) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Round \(round.number)")
+            Text(round.split.clockText)
+                .fontWeight(.semibold)
+            Text("Total \(round.total.clockText)")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
         }
     }
 
@@ -137,12 +164,7 @@ private struct SplitList: View {
         HStack(spacing: 12) {
             Text("\(round.number)")
                 .frame(minWidth: numberWidth, alignment: .leading)
-            // At the largest sizes the numbers need the whole row.
-            if textSize.isAccessibilitySize {
-                Spacer(minLength: 0)
-            } else {
-                Bar(share: share, isHighlighted: isFastest)
-            }
+            Bar(share: share, isHighlighted: isFastest)
             Text(round.split.clockText)
                 .fontWeight(.semibold)
                 .frame(minWidth: timeWidth, alignment: .trailing)
@@ -150,12 +172,6 @@ private struct SplitList: View {
                 .foregroundStyle(.secondary)
                 .frame(minWidth: timeWidth, alignment: .trailing)
         }
-        .monospacedDigit()
-        .lineLimit(1)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Round \(round.number)")
-        .accessibilityValue(
-            "\(round.split.spokenTime)\(isFastest ? ", fastest" : ""), total \(round.total.spokenTime)")
     }
 }
 

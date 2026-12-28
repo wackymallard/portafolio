@@ -115,8 +115,9 @@ final class RoundTapUITests: XCTestCase {
         launch("--fresh", "--demo", "--running")
         expect(count, toShow: "4 rounds done")
         capture("running")
-        for color in ["blue", "yellow", "green"] {
+        for (color, rounds) in [("blue", 5), ("yellow", 6), ("green", 7)] {
             tapNextRound()
+            expect(count, toShow: "\(rounds) rounds done")
             capture("running-\(color)")
         }
     }
@@ -157,7 +158,48 @@ final class RoundTapUITests: XCTestCase {
         XCTAssertGreaterThan(count.frame.width * count.frame.height, screen.width * screen.height * 0.6)
     }
 
+    /// The color says that a tap counted, so it can't fade from one to the next.
+    func testTheButtonChangesColorAtOnce() {
+        launch("--fresh", "--demo", "--running")
+        expect(count, toShow: "4 rounds done")
+        let frame = count.frame
+        let edge = CGPoint(x: frame.minX + 10, y: frame.midY)
+
+        let red = hue(at: edge)
+        tapNextRound()
+        let rightAfter = (0..<10).map { _ in hue(at: edge) }
+        expect(count, toShow: "5 rounds done")
+        let blue = hue(at: edge)
+
+        XCTAssertGreaterThan(distance(red, blue), 0.2)
+        for hue in rightAfter {
+            XCTAssertLessThan(min(distance(hue, red), distance(hue, blue)), 0.03, "Caught between two colors: \(rightAfter)")
+        }
+    }
+
     // MARK: Helpers
+
+    /// The hue on screen, from 0 to 1. It isn't changed by the button darkening while it's pressed.
+    private func hue(at point: CGPoint) -> CGFloat {
+        let image = XCUIScreen.main.screenshot().image
+        let pixel = image.cgImage!.cropping(
+            to: CGRect(x: point.x * image.scale, y: point.y * image.scale, width: 1, height: 1))!
+        var bytes = [UInt8](repeating: 0, count: 4)
+        let context = CGContext(
+            data: &bytes, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+            space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+        context.draw(pixel, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        var hue: CGFloat = 0
+        UIColor(
+            red: CGFloat(bytes[0]) / 255, green: CGFloat(bytes[1]) / 255, blue: CGFloat(bytes[2]) / 255, alpha: 1
+        ).getHue(&hue, saturation: nil, brightness: nil, alpha: nil)
+        return hue
+    }
+
+    /// Hues go around in a circle, so 0.99 is close to 0.01.
+    private func distance(_ a: CGFloat, _ b: CGFloat) -> CGFloat {
+        min(abs(a - b), 1 - abs(a - b))
+    }
 
     private func launch(_ arguments: String...) { launch(arguments) }
 
