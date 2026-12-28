@@ -15,7 +15,7 @@ struct ListStoreTests {
         container = try ModelContainer(
             for: GroceryItem.self, MessageToCheck.self, configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         defaults = UserDefaults(suiteName: UUID().uuidString)!
-        store = ListStore(context: container.mainContext, defaults: defaults)
+        store = ListStore(container: container, defaults: defaults)
     }
 
     /// The list as text, such as ["Milk × 2 (Ana)", "✓ Eggs"].
@@ -166,7 +166,7 @@ struct ListStoreTests {
         func open() throws -> ListStore {
             let container = try ModelContainer(
                 for: GroceryItem.self, MessageToCheck.self, configurations: ModelConfiguration(url: url))
-            return ListStore(context: container.mainContext, defaults: defaults)
+            return ListStore(container: container, defaults: defaults)
         }
         try autoreleasepool { _ = try open().receive("get 2 loaves of bread", from: "Ana") }
         let bread = try #require(try open().items().first)

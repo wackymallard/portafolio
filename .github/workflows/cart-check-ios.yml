@@ -62,7 +62,35 @@ jobs:
           xcrun simctl bootstatus "$SIMULATOR"
           xcodebuild test-without-building -project CartCheck.xcodeproj -scheme CartCheck \
             -destination "id=$SIMULATOR" -derivedDataPath build -resultBundlePath build/results.xcresult \
+            -skip-testing:CartCheckUITests/TemporaryTours \
             | grep -vE "IDELaunchParametersSnapshot|IDETestOperationsObserver"
+
+      # The test log only says that the app quit, not why.
+      - name: Show crash reports
+        if: failure()
+        run: |
+          python3 - ~/Library/Logs/DiagnosticReports/CartCheck*.ips <<'EOF'
+          import json, os, sys
+          for path in filter(os.path.exists, sys.argv[1:]):
+              report = json.loads(open(path).read().split("\n", 1)[1])
+              print(path, report.get("exception"), report.get("asi"), sep="\n")
+              for frame in report["threads"][report.get("faultingThread", 0)]["frames"][:30]:
+                  print("   ", report["usedImages"][frame["imageIndex"]].get("name"), frame.get("symbol"))
+          EOF
+
+      # TEMPORARY: iOS 26.5 simulators can't run App Shortcuts, so look at them on 26.4.
+      - name: Tour Shortcuts
+        if: always()
+        run: |
+          id=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          print(next(d["udid"] for r, ds in json.load(sys.stdin)["devices"].items() if r.endswith("iOS-26-4") for d in ds if d["name"] == "iPhone 17"))')
+          xcrun simctl shutdown all; xcrun simctl boot "$id"; xcrun simctl bootstatus "$id"
+          xcodebuild test-without-building -project CartCheck.xcodeproj -scheme CartCheck \
+            -destination "id=$id" -derivedDataPath build -resultBundlePath build/tour.xcresult \
+            -only-testing:CartCheckUITests/TemporaryTours | grep -vE "IDELaunchParametersSnapshot|IDETestOperationsObserver" || true
+          xcrun xcresulttool export attachments --path build/tour.xcresult --output-path build/screenshots/tour > /dev/null
+          xcrun simctl spawn "$id" log show --last 15m --style compact --predicate 'process == "linkd" OR subsystem CONTAINS "appintents" OR process == "CartCheck"' | grep -iE "cartcheck" | grep -iE "error|fail|unable|intent" | tail -60 || true
 
       - name: Export screenshots
         if: always()

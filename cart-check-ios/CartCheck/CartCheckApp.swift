@@ -15,7 +15,7 @@ struct CartCheckApp: App {
         } catch {
             fatalError("Couldn't open the list's database: \(error)")
         }
-        let store = ListStore(context: container.mainContext, defaults: LaunchOptions.defaults)
+        let store = ListStore(container: container, defaults: LaunchOptions.defaults)
         self.store = store
         // Shortcuts can start the app in the background, where no screen appears, so the
         // action has to be able to reach the list from here.

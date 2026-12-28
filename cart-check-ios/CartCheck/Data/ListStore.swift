@@ -38,14 +38,16 @@ final class ListStore {
     var notice: Notice?
     var saveError: String?
 
-    @ObservationIgnored private let context: ModelContext
+    /// Kept because a context stops working when nothing else holds on to its container.
+    @ObservationIgnored private let container: ModelContainer
     @ObservationIgnored private let defaults: UserDefaults
+    private var context: ModelContext { container.mainContext }
 
     /// Something ticked off longer ago than this belongs to an earlier trip, so asking for it again means it's needed again.
     private static let tripLength: TimeInterval = 4 * 60 * 60
 
-    init(context: ModelContext, defaults: UserDefaults) {
-        self.context = context
+    init(container: ModelContainer, defaults: UserDefaults) {
+        self.container = container
         self.defaults = defaults
     }
 
