@@ -2,6 +2,8 @@
 
 One button fills the screen. Tap it to start, then tap it after every round. RoundTap keeps the count and records the split time of each round. Everything stays on the phone, so there's no account and no server.
 
+![The button before the start and after four and five rounds, the splits of a finished workout, and the history](docs/screens.png)
+
 ## What it does
 
 - **A button you can't miss.** It covers most of the screen, upright or sideways, and changes color with every round in the order of bumper plates: red, blue, yellow, green. You can see from the floor that a tap counted, and you feel it too.
