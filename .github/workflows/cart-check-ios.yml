@@ -64,6 +64,9 @@ jobs:
         run: |
           set -o pipefail
           xcrun simctl bootstatus "$SIMULATOR"
+          # The first launch on a new simulator can take longer than a test waits for it.
+          xcrun simctl install "$SIMULATOR" build/Build/Products/Debug-iphonesimulator/CartCheck.app
+          xcrun simctl launch "$SIMULATOR" com.wackymallard.cartcheck -temporaryData
           xcodebuild test-without-building -project CartCheck.xcodeproj -scheme CartCheck \
             -destination "id=$SIMULATOR" -derivedDataPath build -resultBundlePath build/results.xcresult \
             -skip-testing:CartCheckUITests/TemporaryTours \
@@ -84,7 +87,7 @@ jobs:
 
       # TEMPORARY: iOS 26.5 simulators can't run App Shortcuts, so look at them on 26.4 and 27.
       - name: Tour Shortcuts
-        if: always()
+        if: always() && matrix.image == 'macos-26'
         run: |
           xcrun simctl list runtimes
           id=$SIMULATOR
