@@ -5,6 +5,7 @@ on:
     paths:
       - open-slots-ios/**
       - "!open-slots-ios/**.md"
+      - "!open-slots-ios/docs/**"
       - .github/workflows/open-slots-ios.yml
   workflow_dispatch:
 

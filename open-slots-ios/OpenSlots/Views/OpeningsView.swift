@@ -36,11 +36,16 @@ struct OpeningsView: View {
 
     private var messageSection: some View {
         VStack(alignment: .leading, spacing: 10) {
-            HStack(alignment: .firstTextBaseline) {
-                SectionTitle("Your message")
-                Spacer()
-                NavigationLink("Edit Wording") { WordingView() }
-                    .font(.subheadline)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline) {
+                    SectionTitle("Your message").fixedSize()
+                    Spacer()
+                    editWording.fixedSize()
+                }
+                VStack(alignment: .leading) {
+                    SectionTitle("Your message")
+                    editWording
+                }
             }
             if let message = model.message {
                 MessageBubble(text: message)
@@ -51,6 +56,11 @@ struct OpeningsView: View {
                     .card()
             }
         }
+    }
+
+    private var editWording: some View {
+        NavigationLink("Edit Wording") { WordingView() }
+            .font(.subheadline)
     }
 
     private var daysSection: some View {

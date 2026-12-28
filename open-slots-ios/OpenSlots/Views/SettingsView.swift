@@ -28,7 +28,7 @@ struct SettingsView: View {
                     Text("None").tag(0)
                     ForEach([5, 10, 15, 30, 45, 60, 90], id: \.self) { Text($0.durationText).tag($0) }
                 }
-                Picker("Earliest from now", selection: $model.preferences.notice) {
+                Picker("Minimum notice", selection: $model.preferences.notice) {
                     Text("Any time").tag(0)
                     ForEach([60, 120, 240, 720, 1440, 2880], id: \.self) { Text($0.durationText).tag($0) }
                 }

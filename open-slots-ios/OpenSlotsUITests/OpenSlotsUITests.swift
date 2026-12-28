@@ -157,9 +157,13 @@ final class OpenSlotsUITests: XCTestCase {
     func testWorkingHoursAndIgnoredCalendars() {
         launchSample()
         tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Working hours'")).firstMatch)
+        XCTAssertTrue(app.switches["Monday"].waitForExistence(timeout: 5))
+        capture("hours")
+        for day in ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday"] {
+            XCTAssertTrue(app.switches[day].isHittable, "\(day) is covered by something")
+        }
         turnOff(app.switches["Monday"])
         turnOff(app.switches["Friday"])
-        capture("hours")
         app.navigationBars.buttons.firstMatch.tap()
         expectMessage(
             """
@@ -188,10 +192,16 @@ final class OpenSlotsUITests: XCTestCase {
         launchSample("-showTextButton", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL")
         XCTAssertTrue(app.staticTexts["message"].waitForExistence(timeout: 10))
         capture("largest-text-1")
-        app.swipeUp()
+        app.swipeUp(velocity: .fast)
         capture("largest-text-2")
-        app.swipeUp()
+        app.swipeUp(velocity: .fast)
         capture("largest-text-3")
+        app.swipeUp(velocity: .fast)
+        capture("largest-text-4")
+        for _ in 0..<5 { app.swipeDown(velocity: .fast) }
+        tap(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Working hours'")).firstMatch)
+        XCTAssertTrue(app.switches["Monday"].waitForExistence(timeout: 5))
+        capture("largest-text-hours")
     }
 
     private func captureScreens(mode: String) {

@@ -38,17 +38,17 @@ struct HoursView: View {
 }
 
 private struct DayHours: View {
+    @Environment(\.dynamicTypeSize) private var textSize
     let name: String
     @Binding var day: WorkDay
 
     var body: some View {
+        // Not ViewThatFits: a Form measures it wrong and lets the rows cover each other.
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout())
         VStack(alignment: .leading, spacing: 8) {
             Toggle(name, isOn: $day.isOn)
             if day.isOn {
-                ViewThatFits {
-                    HStack { pickers }
-                    VStack(alignment: .leading) { pickers }
-                }
+                layout { pickers }
                 if day.endsNextDay {
                     Text("Ends the next day")
                         .font(.footnote)

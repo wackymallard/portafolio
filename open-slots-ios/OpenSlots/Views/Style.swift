@@ -46,15 +46,18 @@ struct FilledButtonStyle: ButtonStyle {
     }
 }
 
+/// Stays the same size with large text, so touching and holding shows the name in large type instead.
 struct SquareButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .labelStyle(.iconOnly)
             .font(.title3)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
             .foregroundStyle(.tint)
             .frame(width: 52, height: 52)
             .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 16))
             .opacity(configuration.isPressed ? 0.6 : 1)
+            .accessibilityShowsLargeContentViewer { configuration.label }
     }
 }
 
