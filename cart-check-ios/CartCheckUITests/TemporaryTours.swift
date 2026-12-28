@@ -143,65 +143,38 @@ final class TemporaryTours: XCTestCase {
         dump("e2-from-tapped")
     }
 
-    /// The simulator's Messages app comes with two people, and what's sent to one arrives from the other.
-    private func receiveMessage() {
-        let messages = XCUIApplication(bundleIdentifier: "com.apple.MobileSMS")
-        messages.launch()
-        sleep(3)
-        tap("Continue", "OK", in: .button, of: messages)
-        dump("d0-messages", messages)
-        // Writing to Kate Bell, the second one, makes it arrive from John Appleseed.
-        for person in [1, 0] {
-            messages.cells.matching(NSPredicate(format: "label BEGINSWITH '+1'")).allElementsBoundByIndex.map(\.frame).forEach { print("TOURTAP cell", $0) }
-            let number = messages.staticTexts[person == 1 ? "+1 (555) 564-8583" : "+1 (888) 555-1212"]
-            press(number, in: messages)
-            dump("d1-conversation\(person)", messages)
-            tap("iMessage", "Text Message", "Message", in: .textField, of: messages)
-            type(person == 1 ? "Can you get milk and two loaves of bread?" : "Please buy a dozen eggs", in: messages)
-            tap("Send", in: .button, of: messages)
-            sleep(12)
-            dump("d2-sent\(person)", messages)
-            dump("d3-system\(person)", XCUIApplication(bundleIdentifier: "com.apple.springboard"))
-            messages.terminate()
-            messages.launch()
-            sleep(3)
-            if messages.buttons["Messages"].exists { tap("Messages", in: .button, of: messages) } else { tap("Back", in: .button, of: messages) }
-            dump("d3-inbox\(person)", messages)
-        }
-        app.activate()
-        dump("d4-list", app)
+    /// Goes through the steps up to the list of actions.
+    private func startAutomation(_ attempt: Int) {
+        tap("Automation", in: .button)
+        dump("a0-automation\(attempt)")
+        tap("New Automation", "add", in: .button)
+        sleep(2)
+        for _ in 0..<4 where !shortcuts.staticTexts["Message"].isHittable { shortcuts.swipeUp(velocity: .slow) }
+        press(shortcuts.staticTexts["Message"].firstMatch, in: shortcuts)
+        tap("Message Contains", in: .any)
+        type("milk")
+        press(shortcuts.alerts.buttons["Done"], in: shortcuts)
+        sleep(2)
+        tap("Run Immediately")
+        tap("Next", in: .button)
+        dump("a4-next\(attempt)")
+        tap("Create New Shortcut", "New Blank Automation", "New Shortcut", "Blank")
+        dump("a5-new\(attempt)")
     }
 
     func testAutomation() throws {
         if #available(iOS 27, *) { throw XCTSkip("Only for iOS 26") }
         prepare()
-        tap("Automation", in: .button)
-        dump("a0-automation")
-        tap("New Automation", in: .button)
-        sleep(2)
-        for _ in 0..<4 where !shortcuts.staticTexts["Message"].isHittable { shortcuts.swipeUp(velocity: .slow) }
-        shortcuts.staticTexts["Message"].tap()
-        dump("a1-message")
-        tap("Message Contains", in: .any)
-        type("milk")
-        dump("a2-contains")
-        press(shortcuts.alerts.buttons["Done"], in: shortcuts)
-        sleep(2)
-        tap("Run Immediately")
-        dump("a3-immediately")
-        tap("Next", in: .button)
-        dump("a4-next")
-        tap("Create New Shortcut", "New Blank Automation", "New Shortcut", "Blank")
-        dump("a5-new")
-        // A new simulator takes a while to list any actions, even Apple's.
-        for attempt in 0..<8 where shortcuts.tables["Empty list"].exists {
-            print("TOURTAP waiting for actions", attempt)
-            sleep(20)
-            guard shortcuts.tables["Empty list"].exists, attempt % 2 == 1 else { continue }
-            tap("Done", in: .button)
-            tap("When I Get a Message")
+        // A new simulator takes a while to list every app's actions.
+        for attempt in 0..<5 {
+            startAutomation(attempt)
+            if shortcuts.staticTexts["Cart Check"].waitForExistence(timeout: 5) { break }
+            print("TOURMISS Cart Check in the list of actions", attempt)
+            shortcuts.terminate()
+            sleep(60)
+            shortcuts.launch()
+            sleep(4)
         }
-        dump("a5-listed")
         tap("Search Actions", "Add Action", "Search")
         type("Groceries")
         dump("a6-search")
@@ -214,7 +187,6 @@ final class TemporaryTours: XCTestCase {
         showFrom()
         tap("Done", in: .button)
         dump("a11-saved")
-        receiveMessage()
     }
 
     func testActionRuns() {
