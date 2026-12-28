@@ -1,4 +1,3 @@
-import AppIntents
 import CartKit
 import Foundation
 import SwiftData
@@ -74,12 +73,10 @@ struct ListStoreTests {
         #expect(list.isEmpty && waiting.isEmpty && store.recentSenders.isEmpty)
     }
 
-    @Test func theShortcutsActionAddsToTheList() async throws {
-        let intent = AddFromMessageIntent()
-        intent.message = "Get milk"
-        // Run by the system, the action gets its list from the app. Here, only its reply can be checked.
-        #expect(intent.message == "Get milk")
-        #expect(AddFromMessageIntent.reply(to: .init(added: ["Milk", "Eggs"])) == "Added Milk and Eggs.")
+    @Test func theShortcutsActionSaysWhatItDid() {
+        #expect(AddFromMessageIntent.reply(to: .init(added: ["Milk"])) == "Added Milk.")
+        #expect(AddFromMessageIntent.reply(to: .init(added: ["Milk"], needsCheck: true)) == "Added Milk. Open Cart Check to look at the rest.")
+        #expect(AddFromMessageIntent.reply(to: .init(needsCheck: true)) == "Open Cart Check to look at this message.")
         #expect(AddFromMessageIntent.reply(to: .init(hadListedItems: true)) == "That's already on your list.")
         #expect(AddFromMessageIntent.reply(to: .init()) == "There are no groceries in that message.")
     }
