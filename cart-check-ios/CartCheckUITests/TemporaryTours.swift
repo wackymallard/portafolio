@@ -123,18 +123,12 @@ final class TemporaryTours: XCTestCase {
         dump("c15-saved")
     }
 
-    /// Swipes along the row above the keyboard until Shortcut Input can be tapped.
+    /// Picks the message the way the guide says to.
     private func chooseInput() {
-        let choice = shortcuts.buttons["Shortcut Input"].firstMatch
-        guard choice.waitForExistence(timeout: 5) else { return print("TOURMISS Shortcut Input") }
-        for _ in 0..<8 where choice.exists && choice.frame.midX > 300 {
-            let row = shortcuts.coordinate(withNormalizedOffset: .zero)
-            row.withOffset(CGVector(dx: 300, dy: choice.frame.midY))
-                .press(forDuration: 0.05, thenDragTo: row.withOffset(CGVector(dx: 80, dy: choice.frame.midY)))
-            sleep(1)
-        }
-        print("TOURTAP Shortcut Input", choice.frame)
-        press(choice, in: shortcuts)
+        tap("Select Variable", in: .button)
+        dump("v1-variables")
+        tap("Shortcut Input")
+        sleep(1)
     }
 
     /// Opens the action's other fields, whose arrow can sit under the button that removes the action.

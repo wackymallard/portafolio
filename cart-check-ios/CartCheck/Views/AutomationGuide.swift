@@ -7,8 +7,7 @@ struct AutomationGuide: View {
     @Environment(\.openURL) private var openURL
 
     private var steps: [LocalizedStringKey] {
-        let lastStep: LocalizedStringKey =
-            "Tap **Message** in the action and choose **Shortcut Input**. Under **From**, type the person's name."
+        let sender: LocalizedStringKey = "To see who asked for what, tap the arrow next to **Shortcut Input** and type the person's name under **From**."
         // iOS 27 moved automations into the shortcut editor.
         if #available(iOS 27, *) {
             return [
@@ -16,7 +15,8 @@ struct AutomationGuide: View {
                 "Tap **Automation** above the actions, then choose **Message**.",
                 "Tap the empty **Sender** and pick someone who texts you what to buy.",
                 "Search for **Add Groceries from a Message** and tap it.",
-                lastStep,
+                "Tap **Message** in the action, then **Select Variable**, and choose **Shortcut Input**. Leave the **Receive** box this adds as it is.",
+                sender,
             ]
         }
         return [
@@ -24,7 +24,8 @@ struct AutomationGuide: View {
             "Choose **Message**. Under **Sender**, pick someone who texts you what to buy.",
             "Select **Run Immediately**, then tap **Next**.",
             "Tap **Create New Shortcut** or **New Blank Automation**. Search for **Add Groceries from a Message** and tap it.",
-            lastStep,
+            "Tap **Message** in the action, then **Select Variable**, and choose **Shortcut Input**.",
+            sender,
         ]
     }
 
