@@ -23,7 +23,8 @@ final class CartCheckUITests: XCTestCase {
         found("Balloons").tap()
         let sender = app.textFields["Name (optional)"]
         sender.tap()
-        sender.typeText("Ana\n")
+        // No return key: a tap while the keyboard closes can land on the keyboard.
+        sender.typeText("Ana")
         app.buttons["Add 4 Items"].tap()
 
         XCTAssertTrue(item("Bread, 2 loaves, for Ana").waitForExistence(timeout: 5))
