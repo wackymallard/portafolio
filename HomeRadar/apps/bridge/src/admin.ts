@@ -113,6 +113,7 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
         await ctx.store.removePerson(id);
         // Their visits go too: history is only for people in the household.
         await ctx.history?.forgetPerson(id);
+        if (ctx.model.source instanceof DirectSource) ctx.model.source.phonesChanged();
         ctx.model.refresh();
         return redirect(res, "./");
       }
@@ -121,6 +122,10 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
         await boxes.addBox({ address: form.get("address") ?? "", key: form.get("key") ?? "", room: form.get("room") ?? "" });
         return redirect(res, "./#room-boxes");
       }
+      case "add-phone":
+        await directSource(ctx).addPhone(form.get("name") ?? "", form.get("key") ?? "");
+        ctx.model.refresh();
+        return redirect(res, "./#people");
       case "remove-box":
         await directSource(ctx).removeBox(form.get("id") ?? "");
         return redirect(res, "./#room-boxes");
@@ -268,6 +273,30 @@ ${found.join("")}${form("", "Add a box by its address")}
 <p class="muted small">HomeRadar talks to each box directly, encrypted with the box's own key (the <code>key:</code> line in its ESPHome file). Name the room the same as on your plan.</p>`;
 }
 
+/** Standalone mode's People card: who carries which phone, and how well it's heard. */
+function directPeopleBody(ctx: AdminContext, source: DirectSource): string {
+  const rows = ctx.store.people
+    .map((person) => {
+      const state = source.states.get(person.phoneAreaEntity)?.state;
+      const heard = source.heardBy(person.id);
+      const where = !person.phoneKey
+        ? `<span class="warn">no phone key yet: add it below under the same name</span>`
+        : heard.length === 0
+          ? `<span class="muted">${state === "not_home" ? "not home" : "phone not heard right now"}</span>`
+          : state === undefined || state === "unknown" || state === "not_home"
+            ? `<span class="muted">phone heard, working out the room…</span>`
+            : `in <strong>${escapeHtml(state)}</strong>`;
+      const strength = heard.length ? `<br><span class="muted small">Heard by ${heard.map((h) => `${escapeHtml(h.name)} (${h.rssi} dBm)`).join(", ")}. Nearer 0 is closer.</span>` : "";
+      return `<div class="row"><div><span class="dot" style="background:${escapeHtml(person.color)}"></span><strong>${escapeHtml(person.name)}</strong> · ${where}${strength}</div>
+<form method="post" action="./">${hidden(ctx, "remove-person", { id: person.id })}<button class="danger" title="Also deletes their activity history and phone key">Remove</button></form></div>`;
+    })
+    .join("");
+  return `${rows || `<p class="muted">Nobody yet. Until you add someone, everyone shows on the map as an unnamed dot.</p>`}
+<div class="row"><div>Add a person's phone</div><form method="post" action="./" style="flex-wrap:wrap">${hidden(ctx, "add-phone")}<input type="text" name="name" placeholder="Name" aria-label="Person's name" maxlength="40" required><input type="password" name="key" placeholder="Phone key" aria-label="Their phone's Bluetooth key" autocomplete="off" required><button>Add</button></form></div>
+<p class="muted small">Phones change their Bluetooth address all the time; the key is how HomeRadar knows it's the same one. For an iPhone it's the <strong>Remote IRK</strong> in a Mac's Keychain (guide step 9, points 1 to 4). Only add a phone whose owner agrees.</p>
+<p class="muted small">Each room box gives its Bluetooth to one listener. With a phone here, a Home Assistant using the same boxes stops hearing phones.</p>`;
+}
+
 function haStatusText(status: HaStatus, ctx: AdminContext): { ok: boolean; text: string } {
   const source = ctx.model.source;
   switch (status) {
@@ -404,7 +433,7 @@ function mainBody(ctx: AdminContext, error?: string): string {
   return `<header><h1>${escapeHtml(ctx.bridgeName)}</h1><div class="muted small">HomeRadar Bridge ${escapeHtml(ctx.version)} · ${ctx.hub.liveCount} phone${ctx.hub.liveCount === 1 ? "" : "s"} connected · <a href="./">Refresh</a></div></header>
 ${error ? `<div class="error">${escapeHtml(error)}</div>` : ""}
 ${direct ? `<section class="card" id="room-boxes"><h2>Room boxes</h2>${roomBoxesBody(ctx, direct)}</section>
-<section class="card"><h2>People</h2><p class="muted">Without Home Assistant, HomeRadar can't tell who is who yet: everyone shows on the map as an unnamed dot.</p></section>` : `<section class="card"><h2>Home Assistant</h2><div class="${ha.ok ? "ok" : "warn"}">${escapeHtml(ha.text)}</div>
+<section class="card" id="people"><h2>People</h2>${directPeopleBody(ctx, direct)}</section>` : `<section class="card"><h2>Home Assistant</h2><div class="${ha.ok ? "ok" : "warn"}">${escapeHtml(ha.text)}</div>
 ${discovery.areas.length ? `<p class="muted small">Areas: ${discovery.areas.map((a) => escapeHtml(a.name)).join(", ")}. Name rooms on your plan the same way, or link them in the app.</p>` : ""}</section>
 <section class="card"><h2>People</h2>${people}</section>
 <section class="card"><h2>Phone sensors found</h2>${phoneRows}</section>`}

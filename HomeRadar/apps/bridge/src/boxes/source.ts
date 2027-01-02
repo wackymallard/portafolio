@@ -7,6 +7,8 @@ import {
   type EspHomeClientOptions,
 } from "esphome-client";
 import type { HomeSource } from "../home";
+import { parsePhoneKey, PhoneMatcher } from "../phones/key";
+import { PhoneRoomPicker, type HeardBy, type PhoneRoomLimits } from "../phones/rooms";
 import type { BridgeStore, StoredBox } from "../store";
 import type { BoxFinder, FoundBox } from "./finder";
 
@@ -42,6 +44,9 @@ export interface DirectSourceOptions {
   /** First wait before trying a box again; doubles up to retryMaxMs. */
   retryMs?: number;
   retryMaxMs?: number;
+  /** For tests: how phones are placed, and how often. */
+  phoneRooms?: PhoneRoomLimits;
+  phoneTickMs?: number;
   /** For tests. */
   createClient?: (options: EspHomeClientOptions) => EspHomeClient;
 }
@@ -99,6 +104,7 @@ class BoxLink {
   private wait: number;
   private stopped = false;
   private attempt = 0;
+  private listening: AbortController | null = null;
 
   constructor(
     readonly box: StoredBox,
@@ -137,7 +143,7 @@ class BoxLink {
     client.on("telemetry", (event) => {
       const entityId = entityIds.get(event.key);
       const text = stateText(event);
-      if (this.client === client && entityId && text !== null) this.source.setState(entityId, text);
+      if (this.client === client && entityId && text !== null) this.source.setState(entityId, text, box.id);
     });
     client.on("lifecycle", (event) => {
       if (event.kind === "disconnect" && this.connected && this.client === client) this.lost(null);
@@ -157,6 +163,31 @@ class BoxLink {
     this.wait = this.options.retryMs;
     this.options.log(`Room box ${box.name}: connected`);
     this.source.boxChanged();
+    this.listen();
+  }
+
+  /**
+   * Starts or stops passing on the Bluetooth the box hears. A box gives its
+   * Bluetooth to one listener, the newest: taking it would stop Bermuda in a
+   * Home Assistant using the same box, so only when there are phones to find.
+   */
+  listen(): void {
+    const wanted = this.connected && this.source.wantsBluetooth;
+    if (!wanted) {
+      this.listening?.abort();
+      this.listening = null;
+      return;
+    }
+    const client = this.client;
+    if (this.listening || !client?.bluetooth.available) return;
+    const listening = (this.listening = new AbortController());
+    void (async () => {
+      for await (const ad of client.bluetooth.advertisements({ signal: listening.signal, highWaterMark: 1_000 })) {
+        this.source.heard(this.box.id, ad.address, ad.rssi);
+      }
+    })().catch((error: unknown) => {
+      if (!listening.signal.aborted) this.options.log(`Room box ${this.box.name}: stopped hearing Bluetooth (${(error as Error).message})`);
+    });
   }
 
   turnOff(objectId: string): boolean {
@@ -169,6 +200,7 @@ class BoxLink {
   async stop(): Promise<void> {
     this.stopped = true;
     this.connected = false;
+    this.listen();
     if (this.retry) clearTimeout(this.retry);
     const client = this.client;
     this.client = null;
@@ -180,6 +212,7 @@ class BoxLink {
     const before = this.problem;
     const was = this.connected;
     this.connected = false;
+    this.listen();
     this.problem = isKeyError(error) ? "wrong_key" : "unreachable";
     this.client?.disconnect();
     this.client = null;
@@ -206,6 +239,13 @@ export class DirectSource extends EventEmitter implements HomeSource {
   registries: HaRegistries = {};
   private readonly links = new Map<string, BoxLink>();
   private readonly options: ConstructorParameters<typeof BoxLink>[2];
+  /** Which box each sensor belongs to. */
+  private readonly owners = new Map<string, string>();
+  private readonly matcher = new PhoneMatcher();
+  private readonly pickers = new Map<string, PhoneRoomPicker>();
+  private readonly phoneRooms: PhoneRoomLimits | undefined;
+  private readonly phoneTickMs: number;
+  private phoneTimer: NodeJS.Timeout | null = null;
 
   constructor(
     private readonly store: BridgeStore,
@@ -219,7 +259,10 @@ export class DirectSource extends EventEmitter implements HomeSource {
       createClient: options.createClient ?? ((o) => new EspHomeClient(o)),
       finder: options.finder ?? null,
     };
+    this.phoneRooms = options.phoneRooms;
+    this.phoneTickMs = options.phoneTickMs ?? 1_000;
     for (const box of store.boxes) this.prepare(box);
+    this.phonesChanged();
     this.updateRegistries();
   }
 
@@ -228,6 +271,8 @@ export class DirectSource extends EventEmitter implements HomeSource {
   }
 
   async stop(): Promise<void> {
+    if (this.phoneTimer) clearInterval(this.phoneTimer);
+    this.phoneTimer = null;
     await Promise.all([...this.links.values()].map((l) => l.stop()));
     this.links.clear();
   }
@@ -280,9 +325,64 @@ export class DirectSource extends EventEmitter implements HomeSource {
     await this.links.get(id)?.stop();
     this.links.delete(id);
     await this.store.removeBox(id);
-    for (const entityId of [...this.states.keys()]) if (this.belongsTo(entityId, id)) this.states.delete(entityId);
+    for (const [entityId, owner] of [...this.owners]) {
+      if (owner !== id) continue;
+      this.owners.delete(entityId);
+      this.states.delete(entityId);
+    }
     this.updateRegistries();
     this.boxChanged();
+  }
+
+  /** Gives the bridge someone's phone key, adding them if they're new. Throws with words for the setup page. */
+  async addPhone(name: string, keyText: string): Promise<void> {
+    const key = parsePhoneKey(keyText);
+    if (!key) throw new Error("That isn't a phone key. It's the Remote IRK from your Mac's Keychain (24 characters ending in ==), or 32 letters and digits.");
+    await this.store.setPhoneKey(name, key);
+    this.phonesChanged();
+  }
+
+  /** Call after people change. */
+  phonesChanged(): void {
+    const phones = this.store.people.filter((p) => p.phoneKey);
+    this.matcher.setPhones(phones.map((p) => ({ personId: p.id, key: p.phoneKey! })));
+    const ids = new Set(phones.map((p) => p.id));
+    for (const id of this.pickers.keys()) if (!ids.has(id)) this.pickers.delete(id);
+    for (const id of ids) if (!this.pickers.has(id)) this.pickers.set(id, new PhoneRoomPicker(Date.now(), this.phoneRooms));
+    const sensors = new Set(phones.map((p) => p.phoneAreaEntity));
+    for (const entityId of [...this.states.keys()]) if (!this.owners.has(entityId) && !sensors.has(entityId)) this.states.delete(entityId);
+    if (ids.size > 0) this.phoneTimer ??= setInterval(() => this.placePhones(), this.phoneTickMs);
+    else if (this.phoneTimer) {
+      clearInterval(this.phoneTimer);
+      this.phoneTimer = null;
+    }
+    this.placePhones();
+    for (const link of this.links.values()) link.listen();
+  }
+
+  get wantsBluetooth(): boolean {
+    return this.pickers.size > 0;
+  }
+
+  /** Which boxes hear this person's phone, best first. */
+  heardBy(personId: string): (HeardBy & { name: string })[] {
+    const names = new Map(this.store.boxes.map((b) => [b.id, b.name]));
+    return (this.pickers.get(personId)?.heardBy(Date.now()) ?? []).flatMap((h) => (names.has(h.boxId) ? [{ ...h, name: names.get(h.boxId)! }] : []));
+  }
+
+  /** @internal Anyone else's device is dropped here: nothing about it is kept but "not ours", in memory. */
+  heard(boxId: string, address: bigint, rssi: number): void {
+    const personId = this.matcher.match(address);
+    if (personId !== null) this.pickers.get(personId)?.hear(boxId, rssi, Date.now());
+  }
+
+  private placePhones(): void {
+    const now = Date.now();
+    const rooms = new Map(this.store.boxes.map((b) => [b.id, b.room]));
+    for (const person of this.store.people) {
+      const picker = this.pickers.get(person.id);
+      if (picker) this.setState(person.phoneAreaEntity, picker.room(now, (id) => rooms.get(id)));
+    }
   }
 
   /** The radar chip's own Bluetooth (for its maker's phone app), which isn't needed day to day. */
@@ -291,7 +391,8 @@ export class DirectSource extends EventEmitter implements HomeSource {
   }
 
   /** @internal Like Home Assistant, a value that's only repeated isn't an update. */
-  setState(entityId: string, state: string): void {
+  setState(entityId: string, state: string, boxId?: string): void {
+    if (boxId !== undefined) this.owners.set(entityId, boxId);
     const before = this.states.get(entityId);
     if (before?.state === state) return;
     const now = Date.now();
@@ -301,7 +402,7 @@ export class DirectSource extends EventEmitter implements HomeSource {
 
   /** @internal */
   boxOffline(id: string): void {
-    for (const entityId of this.states.keys()) if (this.belongsTo(entityId, id)) this.setState(entityId, UNAVAILABLE);
+    for (const [entityId, owner] of this.owners) if (owner === id) this.setState(entityId, UNAVAILABLE);
   }
 
   /** @internal */
@@ -309,17 +410,9 @@ export class DirectSource extends EventEmitter implements HomeSource {
     this.emit("discovery");
   }
 
-  /** "kitchen" mustn't claim "kitchen_radar"'s sensors, so the longest matching box id wins. */
-  private belongsTo(entityId: string, id: string): boolean {
-    const objectId = entityId.slice(entityId.indexOf(".") + 1);
-    let owner = "";
-    for (const box of this.store.boxes) if (objectId.startsWith(`${box.id}_`) && box.id.length > owner.length) owner = box.id;
-    return (owner || id) === id && objectId.startsWith(`${id}_`);
-  }
-
   /** So a box that's off still shows up, as offline. */
   private prepare(box: StoredBox): void {
-    for (const target of TARGETS) this.setState(`sensor.${box.id}_${target}`, UNAVAILABLE);
+    for (const target of TARGETS) this.setState(`sensor.${box.id}_${target}`, UNAVAILABLE, box.id);
   }
 
   private updateRegistries(): void {

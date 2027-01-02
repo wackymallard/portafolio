@@ -25,6 +25,12 @@ export interface StoredPerson {
   name: string;
   color: string;
   phoneAreaEntity: string;
+  /**
+   * The phone's Bluetooth key (IRK) as hex, when the bridge finds the phone
+   * itself (standalone mode). Secret: whoever has it can follow the phone.
+   * Never sent to phones, shown or logged.
+   */
+  phoneKey?: string;
 }
 
 export interface StoredDevice {
@@ -183,6 +189,22 @@ export class BridgeStore {
       phoneAreaEntity,
     };
     this.data.people.push(person);
+    await this.save();
+    return person;
+  }
+
+  /** Gives someone's phone key to the bridge, adding the person if they're new (standalone mode). */
+  async setPhoneKey(name: string, phoneKey: string): Promise<StoredPerson> {
+    const key = name.trim().slice(0, 40).toLowerCase();
+    const existing = this.data.people.find((p) => p.name.toLowerCase() === key);
+    if (this.data.people.some((p) => p !== existing && p.phoneKey === phoneKey)) throw new Error("That phone key already belongs to someone else.");
+    let person = existing;
+    if (!person) {
+      const base = slugify(name.trim()).replace(/-/g, "_");
+      const entity = uniqueId(base, this.data.people.map((p) => p.phoneAreaEntity.replace(/^sensor\.|_phone_area$/g, ""))).replace(/-/g, "_");
+      person = await this.addPerson(name, `sensor.${entity}_phone_area`);
+    }
+    person.phoneKey = phoneKey;
     await this.save();
     return person;
   }

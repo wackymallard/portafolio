@@ -12,17 +12,12 @@ hardware. Both use the same bridge, app, floor plans and room boxes.
 | # | Step | State |
 | --- | --- | --- |
 | 1 | The Pi reads the room boxes itself | **Built**, see below. Not tried on real hardware |
-| 2 | The Pi works out who is who from their phones (Bermuda's job today) | Next |
-| 3 | Setup from the app: the setup page opens only on the bridge's own computer, which a Pi with no screen doesn't have | |
+| 2 | The Pi works out who is who from their phones (Bermuda's job today) | **Built**, see below. Not tried with a real phone; adding one still needs a key from a Mac |
+| 3 | Setup from the app: the setup page opens only on the bridge's own computer, which a Pi with no screen doesn't have. Getting a phone's key without a Mac belongs here too | Next |
 | 4 | Room boxes that arrive programmed: join Wi-Fi from the phone, each with its own key on a sticker, updates from the Pi | |
 | 5 | A ready-made memory card for the Pi that starts HomeRadar by itself and updates safely | |
 | 6 | A few kits in other people's homes | |
 | 7 | Clearances to sell, final parts, packaging, support | Ask about these before buying parts in bulk |
-
-Step 2 is the hardest. Radars see bodies, not names. Every box already
-passes on the Bluetooth it hears, so the Pi can compare how strongly each box
-hears a phone. iPhones change their Bluetooth address all the time, so each
-one has to share a key once, and doing that from the app needs working out.
 
 ## Step 1: what works now
 
@@ -36,11 +31,11 @@ then has a **Room boxes** card in place of Home Assistant:
 - Positions, box health and the map work as they do with Home Assistant. A
   box that loses power shows as offline and comes back by itself.
 - Names match Home Assistant's, so a plan drawn with one works with the other.
-- A box can talk to both at once, so this can be tried beside a working Home
-  Assistant without changing the boxes.
+- A box sends its radar readings to both at once, so the radar side can be
+  tried beside a working Home Assistant without changing the boxes. Its
+  Bluetooth goes to one listener only: see step 2.
 
-**Not yet:** people have no names (everyone is an unnamed dot), and so there
-is no activity history. The app's own help texts still mention Home Assistant.
+**Not yet:** the app's own help texts still mention Home Assistant.
 
 The bridge uses [`esphome-client`](https://github.com/hjdhjd/esphome-client)
 (ISC licence, no dependencies of its own). Keys are kept in `bridge.json`,
@@ -53,6 +48,42 @@ box made of real ESPHome code that runs on a Mac or Linux computer.
 2026.12.3, encrypted): adding it, a wrong key, live readings, a power cut and
 coming back. Finding boxes was tested with a made-up announcement. No ESP32,
 radar or Raspberry Pi has been involved yet.
+
+## Step 2: who is who
+
+Radars see bodies, not names. Every box also passes on the Bluetooth it
+hears, and the bridge compares how strongly each one hears a phone.
+
+- **Recognising a phone.** Phones change their Bluetooth address every few
+  minutes. With the phone's key (its IRK) the bridge can tell which addresses
+  are that phone. On the setup page's **People** card, type a name and the
+  key. For an iPhone it's the same **Remote IRK** the README guide's step 9
+  finds in a Mac's Keychain.
+- **Picking the room.** The box that hears the phone best wins. A phone
+  changes room only when another box hears it clearly better for 3 seconds
+  (12 when there's nothing to compare with). After 2 minutes of silence it's
+  "not home". These numbers are in `apps/bridge/src/phones/rooms.ts`, and are
+  guesses until there are real boxes to tune them on.
+- **After that, nothing is new.** Names on dots and activity history work from
+  the room, exactly as they do with Bermuda.
+- **It takes Bluetooth away from Home Assistant.** A box gives its Bluetooth
+  to one listener, the newest. Once a phone is added here, Bermuda stops
+  hearing through those boxes. With no phones added, the bridge leaves
+  Bluetooth alone. To go back: remove the phones here (or stop the bridge),
+  then reload the boxes in Home Assistant.
+
+**What was tested:** the key check against the Bluetooth specification's own
+sample; the ESPHome client reading Bluetooth messages from a stand-in box,
+through to a named dot and a saved visit; and 300 simulated walks between two
+rooms 7 m apart with a noisy, often silent phone. At least 99% had no false
+room changes, and 95% showed the new room within 25 seconds of setting off
+(8 of those are the walk). Real walls, pockets and phones will be worse.
+
+**For a kit, the key is the problem.** Buyers won't dig in a Mac's Keychain,
+and many have no Mac. A phone hands over its key when it pairs over
+Bluetooth, which the community
+[IRK Capture](https://github.com/DerekSeaman/irk-capture) program for ESP32
+boards uses. The Pi, or a room box, could do the same during setup.
 
 ## Before selling
 

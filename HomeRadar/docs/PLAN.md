@@ -68,6 +68,7 @@ network.
 | M9: how the app is installed | From this repository's `homeradar-release` branch (`https://github.com/wackymallard/portafolio#homeradar-release`), built by `pnpm release:pi` and pushed only when you say so. The branch holds just the app (`homeradar_bridge/`) and the room program (`esphome/`). The Dockerfile names its own base image (Supervisor 2026.04 dropped `build.yaml`). |
 | M9: iPhone | The guide's path: the IRK from Keychain Access on a Mac with the same iCloud account, then Private BLE Device, then Bermuda tracks that device. IRK Capture on a board as the fallback; Android linked to Home Assistant's docs. |
 | M10: the kit, step 1 | The bridge can read the room boxes itself, without Home Assistant (`BRIDGE_STANDALONE=true`), under the names Home Assistant would use, so fusion, health and plans are unchanged. Off by default and not in the Home Assistant app. Path and state: `docs/KIT.md`. |
+| M10: the kit, step 2 | The bridge recognises phones by their IRK and picks the room from how strongly each box hears them, written as the same `_phone_area` sensor Bermuda would give. It only asks boxes for Bluetooth once a phone is added, because ESPHome gives it to one listener and would cut off Bermuda. |
 
 ## Repository layout
 

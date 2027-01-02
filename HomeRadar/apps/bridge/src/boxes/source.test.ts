@@ -3,11 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { addRectRoom, createEmptyFloor, toSharedFloors } from "@homeradar/core";
-import { ConnectionRefusedError, EncryptionKeyInvalidError, type EspHomeClient, type EspHomeClientOptions } from "esphome-client";
+import { ConnectionRefusedError, EncryptionKeyInvalidError, EspHomeClient, type EspHomeClientOptions } from "esphome-client";
+import { MockTransport, mockDeviceInfo, pushBluetoothAdvertisementsBatch, pushHandshake } from "esphome-client/testing";
+import { HistoryStore } from "../history";
 import { HomeModel } from "../home";
 import { PlanStore } from "../plans";
 import { startBridgeServer } from "../server";
 import { BridgeStore, STORE_FILE } from "../store";
+import { addressFor } from "../testing/phoneAddress";
 import { foundBox } from "./finder";
 import { DirectSource, entitySlug, isBoxKey, parseBoxAddress, stateText } from "./source";
 
@@ -250,5 +253,129 @@ describe("DirectSource", () => {
     clearInterval(walking);
     expect(server.model.live().tracks![0]).toMatchObject({ personId: null, source: "radar", roomId: "kitchen" });
     await server.close();
+  });
+});
+
+describe("finding phones without Home Assistant", () => {
+  const PHONE_KEY = "ec0234a357c8ad05341010a60a397d9b";
+  const fast = { windowMs: 400, marginDb: 5, holdMs: 30, silentHoldMs: 60, awayMs: 1_500 };
+  const stored = (id: string, name: string, room: string) => ({ id, name, deviceName: id, mac: id, host: `${id}.local`, port: 6053, key: KEY, room });
+  let dir: string;
+  let store: BridgeStore;
+  let source: DirectSource;
+  let wires: Map<string, MockTransport>;
+
+  /** The real ESPHome client, reading the bytes a box would send (without encryption, which this stand-in can't do). */
+  const createClient = (o: EspHomeClientOptions) => {
+    const wire = new MockTransport();
+    wires.set(o.host, wire);
+    pushHandshake(wire, { deviceInfo: mockDeviceInfo({ name: o.host, bluetoothProxyFeatureFlags: 33 }) });
+    return new EspHomeClient({ ...o, psk: null, keepAlive: false, transportFactory: () => wire });
+  };
+  const hear = (host: string, rssi: number, address: bigint) =>
+    pushBluetoothAdvertisementsBatch(wires.get(host)!, [
+      { address, addressType: 1, data: Buffer.from([2, 1, 6]), rssi },
+      // The neighbour's phone, right by the box.
+      { address: 0x5a1122334455n, addressType: 1, data: Buffer.alloc(0), rssi: -30 },
+    ]);
+  const where = () => source.states.get("sensor.juan_phone_area")?.state;
+  const connected = () => wires.size === 2 && ["kitchen.local", "hall.local"].every((h) => wires.get(h)!.outboundFrames.length > 2);
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "homeradar-phones-"));
+    store = await BridgeStore.open(dir);
+    await store.addBox(stored("kitchen", "Kitchen Radar", "Kitchen"));
+    await store.addBox(stored("hall", "Hall Radar", "Hall"));
+    wires = new Map();
+    source = new DirectSource(store, { createClient, phoneRooms: fast, phoneTickMs: 10 });
+  });
+  afterEach(async () => {
+    await source.stop();
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  it("follows a phone between rooms as its address changes, then calls it not home", async () => {
+    source.start();
+    await waitFor(connected);
+    const before = wires.get("kitchen.local")!.outboundFrames.length;
+    await source.addPhone("Juan", PHONE_KEY);
+    // Only now does it ask the box for Bluetooth: see BoxLink.listen.
+    await waitFor(() => wires.get("kitchen.local")!.outboundFrames.length > before);
+    const model = new HomeModel(store, source, { throttleMs: 5 });
+    expect(where()).toBe("unknown");
+
+    const first = setInterval(() => (hear("kitchen.local", -50, addressFor(PHONE_KEY, 1)), hear("hall.local", -75, addressFor(PHONE_KEY, 1))), 20);
+    await waitFor(() => where() === "Kitchen");
+    clearInterval(first);
+    await waitFor(() => model.live().people[0]?.areaId === "kitchen");
+    expect(source.heardBy("juan")).toEqual([{ boxId: "kitchen", name: "Kitchen Radar", rssi: -50 }, { boxId: "hall", name: "Hall Radar", rssi: -75 }]);
+
+    const second = setInterval(() => (hear("kitchen.local", -80, addressFor(PHONE_KEY, 99)), hear("hall.local", -50, addressFor(PHONE_KEY, 99))), 20);
+    await waitFor(() => where() === "Hall");
+    clearInterval(second);
+    await waitFor(() => where() === "not_home");
+    model.stop();
+  });
+
+  it("leaves a box's Bluetooth alone until there's a phone to find", async () => {
+    source.start();
+    await waitFor(connected);
+    await new Promise((r) => setTimeout(r, 50));
+    const types = () => wires.get("kitchen.local")!.outboundFrames.map((f) => f.type);
+    const SUBSCRIBE = 66;
+    const UNSUBSCRIBE = 87;
+    expect(types()).not.toContain(SUBSCRIBE);
+    await source.addPhone("Juan", PHONE_KEY);
+    await waitFor(() => types().includes(SUBSCRIBE));
+    await store.removePerson("juan");
+    source.phonesChanged();
+    await waitFor(() => types().includes(UNSUBSCRIBE));
+    expect(where()).toBeUndefined();
+  });
+
+  it("keeps phone sensors when a box with the same name goes offline", async () => {
+    await source.addPhone("Juan", PHONE_KEY);
+    await store.addBox(stored("juan", "Juan", "Den"));
+    source.boxOffline("juan");
+    expect(where()).toBe("unknown");
+  });
+
+  it("refuses bad and repeated keys, and gives a person from Home Assistant their key", async () => {
+    await expect(source.addPhone("Juan", "nope")).rejects.toThrow(/phone key/);
+    await store.addPerson("Juan", "sensor.juan_iphone_area");
+    await source.addPhone("juan", PHONE_KEY);
+    expect(store.people).toHaveLength(1);
+    expect(source.states.get("sensor.juan_iphone_area")?.state).toBe("unknown");
+    await expect(source.addPhone("Sam", PHONE_KEY)).rejects.toThrow(/someone else/);
+  });
+
+  it("names the dot and remembers the visit, and never shows the key", async () => {
+    const plans = await PlanStore.open(dir);
+    const history = await HistoryStore.open(dir, { keepDays: 1, visits: { minStayMs: 100, rejoinMs: 200 } });
+    const server = await startBridgeServer({ port: 0, host: "127.0.0.1", bridgeName: "Kit", store, plans, history, source, publicHost: "127.0.0.1", heartbeatMs: 50 });
+    source.start();
+    await waitFor(connected);
+    const url = `http://localhost:${server.port}/`;
+    const csrf = /name="csrf" value="([^"]+)"/.exec(await (await fetch(url)).text())![1]!;
+    await fetch(url, { method: "POST", body: new URLSearchParams({ csrf, action: "add-phone", name: "Juan", key: PHONE_KEY }) });
+    const { floor } = addRectRoom({ ...createEmptyFloor("main", "Main", 0), widthMm: 10_000, heightMm: 8_000 }, { x: 0, y: 0, width: 4_000, height: 4_000 }, "Kitchen");
+    const radar = { id: "kitchen", roomId: "kitchen", entityPrefix: "sensor.kitchen", pose: { x: 2_000, y: 40, rotationDeg: 90 }, flipX: false, rangeMm: 6_000, fovDeg: 120 };
+    await plans.save(0, toSharedFloors([{ ...floor, sensors: [radar] }])!, "Test");
+    let x = 300;
+    const living = setInterval(() => {
+      hear("kitchen.local", -50, addressFor(PHONE_KEY, 5));
+      source.setState("sensor.kitchen_target_1_xy", `${(x += 5)},1800`, "kitchen");
+    }, 50);
+    await waitFor(() => server.model.live().tracks?.[0]?.source === "phone+radar");
+    expect(server.model.live().tracks).toEqual([expect.objectContaining({ personId: "juan", roomId: "kitchen" })]);
+    await new Promise((r) => setTimeout(r, 300));
+    const page = await (await fetch(url)).text();
+    clearInterval(living);
+    expect(page).toContain("in <strong>Kitchen</strong>");
+    expect(page).toContain("Kitchen Radar (-50 dBm)");
+    expect(page + JSON.stringify(server.model.home())).not.toContain(PHONE_KEY);
+    expect(history.count).toBeGreaterThan(0);
+    await server.close();
+    await history.close();
   });
 });
