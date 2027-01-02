@@ -1,0 +1,33 @@
+# Home Assistant app manifest (Home Assistant calls add-ons "apps" now).
+# https://developers.home-assistant.io/docs/add-ons/configuration
+name: HomeRadar Bridge
+version: "0.9.0"
+slug: homeradar_bridge
+description: Live floor plan of who's home, from Bermuda BLE and LD2450 radar, for the HomeRadar app.
+arch:
+  - aarch64 # Raspberry Pi 5
+  - amd64
+init: false
+startup: application
+boot: auto
+# Lets the bridge read Home Assistant with the Supervisor's token, so you never
+# create or paste a long-lived access token.
+homeassistant_api: true
+# Phones connect on port 8099, and mDNS (Bonjour) advertising needs the host network.
+host_network: true
+# The setup page (people, pairing QR codes) appears in the Home Assistant sidebar.
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:radar
+panel_title: HomeRadar
+options:
+  name: HomeRadar Bridge
+schema:
+  name: str
+  # The most days of activity history (room visits) to keep, whatever the plan.
+  # Leave it empty to keep what the plan gives: Free 1, Plus 30, Pro 90.
+  history_days: int(1,365)?
+  # The relay offered when you turn on remote access (an https:// address).
+  relay_url: str?
+  # Address to put in pairing QR codes, if the detected one is wrong.
+  public_host: str?
