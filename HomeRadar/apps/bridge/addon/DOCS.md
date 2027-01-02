@@ -9,9 +9,19 @@ keeps a history of which rooms each person was in, for the app's Activity tab,
 serves a wall-screen dashboard for tablets and computers, and can reach you
 away from home through a relay you run on your own Cloudflare account.
 
+## Install
+
+1. In Home Assistant, go to **Settings → Apps → Install app**, open the
+   **⋮** menu (top right), choose **Repositories** and add
+   `https://github.com/wackymallard/portafolio#homeradar-release`.
+2. Find **HomeRadar Bridge** in the list of apps, tap **Install**, then
+   **Start**, and turn on **Show in sidebar**.
+
+Updates show up in **Settings → Apps** like any other app's.
+
 ## Setup
 
-1. Start the add-on and open **HomeRadar** in the sidebar.
+1. Start the app and open **HomeRadar** in the sidebar.
 2. Under **Phone sensors found**, give each person's Bermuda area sensor a name
    and tap **Add person**.
 3. In the HomeRadar app, tap **Pair with bridge** and pick your bridge from
@@ -20,7 +30,7 @@ away from home through a relay you run on your own Cloudflare account.
    shows the same code. **Pair with a QR code** still works too: one code per
    phone, each valid for 15 minutes.
 
-The add-on uses Home Assistant's own access (the Supervisor token), so you
+The app uses Home Assistant's own access (the Supervisor token), so you
 don't create a long-lived access token.
 
 ### Wall screens
@@ -32,9 +42,9 @@ tablet or computer (scan the QR code with its camera, or type the address).
 who's home and today's activity, and can't change anything. Remove it there
 if a tablet goes missing.
 
-The dashboard is included when the add-on is built with `pnpm addon` (it
+The dashboard is included when the app is built with `pnpm addon` (it
 builds the dashboard first). Built with `pnpm --filter @homeradar/bridge build`
-alone, the add-on works without it.
+alone, the app works without it.
 
 ### Remote access (optional, off by default)
 
@@ -43,7 +53,7 @@ HomeRadar relay. You can also run your own relay on a free Cloudflare
 account (see the HomeRadar README: `pnpm relay:deploy`), which needs no plan.
 
 1. In the setup page under **Remote access**, the shared relay's address is
-   filled in (if the add-on has a `relay_url`); otherwise paste your own
+   filled in (if the app has a `relay_url`); otherwise paste your own
    relay's address, like `https://homeradar-relay.<your-name>.workers.dev`.
 2. Tap **Turn on**. It should say **On: connected to …**. On the shared
    relay without a plan it says **On, but waiting for a plan**, and connects
@@ -51,7 +61,7 @@ account (see the HomeRadar README: `pnpm relay:deploy`), which needs no plan.
 3. Open HomeRadar on each phone once at home, so it learns the relay. Away
    from home it then shows **Live · remote**.
 
-The add-on connects out to the relay, so there's nothing to open on your
+The app connects out to the relay, so there's nothing to open on your
 router. **Turn off** disconnects it at once.
 
 ## Options
@@ -82,10 +92,10 @@ more days before it's deleted.
   network: the phone proves it has it, and everything after that is encrypted
   (XChaCha20-Poly1305). Remove a phone on the setup page to cut it off at once.
 - Paired phone and screen keys, the shared floor plan (with its pictures), the
-  activity history and the remote access token are kept in the add-on's
+  activity history and the remote access token are kept in the app's
   private `/data` folder.
 - Through the relay, messages stay encrypted between the phone and the
-  add-on: the relay passes them on without being able to read them.
+  app: the relay passes them on without being able to read them.
 
 ## Privacy
 

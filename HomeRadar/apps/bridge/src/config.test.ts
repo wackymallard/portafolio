@@ -64,3 +64,14 @@ describe("loadConfig", () => {
     expect(bad.warnings).toEqual([expect.stringContaining("RELAY_URL")]);
   });
 });
+
+describe("the app's version", () => {
+  it("is the same in the Home Assistant app manifest, the package and what the bridge reports", async () => {
+    const { readFileSync } = await import("node:fs");
+    const { BRIDGE_VERSION } = await import("./server");
+    const here = import.meta.dirname;
+    const manifest = /^version:\s*"([^"]+)"/m.exec(readFileSync(resolve(here, "../addon/config.yaml"), "utf8"))?.[1];
+    const pkg = (JSON.parse(readFileSync(resolve(here, "../package.json"), "utf8")) as { version: string }).version;
+    expect({ manifest, pkg }).toEqual({ manifest: BRIDGE_VERSION, pkg: BRIDGE_VERSION });
+  });
+});

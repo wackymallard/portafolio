@@ -14,6 +14,8 @@
     "web": "pnpm --filter @homeradar/mobile web",
     "dashboard": "pnpm --filter @homeradar/mobile build:dashboard",
     "addon": "pnpm --filter @homeradar/mobile build:dashboard && pnpm --filter @homeradar/bridge build",
+    "release:pi": "node scripts/release-pi.mjs",
+    "test:scripts": "node --test \"scripts/*.test.mjs\"",
     "bridge": "pnpm --filter @homeradar/bridge dev",
     "relay:dev": "pnpm --filter @homeradar/mobile build:dashboard && pnpm --filter @homeradar/relay run dev",
     "relay:deploy": "pnpm --filter @homeradar/mobile build:dashboard && pnpm --filter @homeradar/relay run deploy",

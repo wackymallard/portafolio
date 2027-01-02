@@ -15,7 +15,7 @@ import { RemoteAccess, type RelayClientOptions } from "./relay";
 import type { BridgeStore } from "./store";
 import type { Subscriptions } from "./subscription";
 
-export const BRIDGE_VERSION = "0.8.0";
+export const BRIDGE_VERSION = "0.9.0";
 
 export interface BridgeServerOptions {
   port: number;
