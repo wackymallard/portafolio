@@ -1,0 +1,6 @@
+[Unit]
+Description=HomeRadar: go back if a new version was never confirmed
+
+[Service]
+Type=oneshot
+ExecStart=/bin/sh /usr/lib/homeradar/end-trial.sh

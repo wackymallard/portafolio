@@ -1,0 +1,159 @@
+# HomeRadar room box: an ESP32 with an HLK-LD2450 radar, one per room.
+#
+# Don't flash this file on its own. Your room's own file (see
+# example-room.yaml) pulls it in and gives the box its name. It sends Home
+# Assistant:
+#   - where the radar sees up to 3 people: "Target 1 XY" to "Target 3 XY",
+#     "x,y" in millimetres from the same radar reading, or "NA";
+#   - the box's health: Radar Link, Radar Firmware, WiFi Signal,
+#     Bluetooth Heard, Uptime;
+#   - Bluetooth: the box is also a Bluetooth proxy, so Bermuda can hear
+#     phones in this room.
+# Nothing leaves your home network: the box only talks to Home Assistant.
+
+substitutions:
+  # Espressif's ESP32-DevKitC (ESP32-WROOM-32E), the guide's board. esp32dev
+  # also fits most other ESP32 boards. Your room's file can change these if
+  # your board or wiring is different.
+  board: esp32dev
+  # The radar's TX goes to this pin...
+  uart_rx_pin: GPIO16
+  # ...and the radar's RX to this one.
+  uart_tx_pin: GPIO17
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+  project:
+    name: homeradar.room_box
+    version: "1.0.0"
+
+esp32:
+  board: ${board}
+  framework:
+    type: esp-idf
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # If the box can't join your Wi-Fi, it makes its own network so you can
+  # fix it from your phone.
+  ap: {}
+
+captive_portal:
+
+# Your room's file adds the encryption key ESPHome made for it, and the
+# "ota:" lines that let you update the box over Wi-Fi with that same key.
+api:
+
+# Warnings only: less work for the chip, nothing personal in the logs.
+logger:
+  level: WARN
+
+uart:
+  id: radar_uart
+  rx_pin: ${uart_rx_pin}
+  tx_pin: ${uart_tx_pin}
+  baud_rate: 256000
+  parity: NONE
+  stop_bits: 1
+
+ld2450:
+  id: radar
+  uart_id: radar_uart
+
+text_sensor:
+  - platform: ld2450
+    ld2450_id: radar
+    version:
+      name: Radar Firmware
+    # About 4 readings a second per person: smooth enough for the map,
+    # light enough for Wi-Fi and Home Assistant. "NA" (nobody) is sent
+    # straight away. If nothing new arrives for a second, the last value
+    # is sent again.
+    target_1:
+      xy:
+        name: Target 1 XY
+        filters:
+          - timeout: 1s
+          - throttle_with_priority:
+              timeout: 250ms
+              value: "NA"
+    target_2:
+      xy:
+        name: Target 2 XY
+        filters:
+          - timeout: 1s
+          - throttle_with_priority:
+              timeout: 250ms
+              value: "NA"
+    target_3:
+      xy:
+        name: Target 3 XY
+        filters:
+          - timeout: 1s
+          - throttle_with_priority:
+              timeout: 250ms
+              value: "NA"
+
+binary_sensor:
+  - platform: ld2450
+    ld2450_id: radar
+    # Off means the box can't hear the radar: check the 4 wires.
+    connected:
+      name: Radar Link
+
+switch:
+  - platform: ld2450
+    ld2450_id: radar
+    # The radar's own Bluetooth, for the HLKRadarTool app. Turn it off once
+    # its firmware is up to date (guide step 7).
+    bluetooth:
+      name: Radar Bluetooth
+
+button:
+  - platform: ld2450
+    ld2450_id: radar
+    restart:
+      name: Restart Radar
+  - platform: restart
+    name: Restart
+
+globals:
+  - id: ble_adverts
+    type: int
+    restore_value: false
+    initial_value: "0"
+
+esp32_ble_tracker:
+  on_ble_advertise:
+    - then:
+        - lambda: id(ble_adverts) += 1;
+
+# Passes phone Bluetooth to Home Assistant, so Bermuda knows which room a
+# phone is in. "active: false": it only listens, it never connects to
+# anything.
+bluetooth_proxy:
+  active: false
+
+sensor:
+  - platform: wifi_signal
+    name: WiFi Signal
+    update_interval: 60s
+  - platform: uptime
+    name: Uptime
+  # How many Bluetooth adverts the box heard in the last minute. 0 means
+  # the Bluetooth side isn't working.
+  - platform: template
+    id: bluetooth_heard
+    name: Bluetooth Heard
+    unit_of_measurement: "/min"
+    accuracy_decimals: 0
+    update_interval: never
+
+interval:
+  - interval: 60s
+    then:
+      - lambda: |-
+          id(bluetooth_heard).publish_state(id(ble_adverts));
+          id(ble_adverts) = 0;

@@ -1,0 +1,52 @@
+# METABEGIN
+# X-Env-Layer-Name: homeradar-kit
+# X-Env-Layer-Version: 1.0.0
+# X-Env-Layer-Category: app
+# X-Env-Layer-Desc: HomeRadar for people without Home Assistant. Starts the
+#  bridge, looks after Wi-Fi and updates. No SSH and no password to log in with.
+# X-Env-Layer-Requires: debian-trixie-arm64-multi,
+#  rpi-debian-trixie,
+#  rpi-essential-base,
+#  rpi-misc-skel,
+#  systemd-min,
+#  systemd-resolved,
+#  systemd-timesyncd,
+#  wireless-regulatory,
+#  network-manager,
+#  bluez,
+#  ca-certificates
+#
+# X-Env-VarPrefix: homeradar
+#
+# X-Env-Var-stage: ${@SRCROOT}/stage
+# X-Env-Var-stage-Desc: What build.sh put together: the bridge, Node.js and the
+#  Bluetooth helpers.
+# X-Env-Var-stage-Required: n
+# X-Env-Var-stage-Valid: dir
+# X-Env-Var-stage-Set: y
+# METAEND
+---
+mmdebstrap:
+  packages:
+    - python3
+    - python3-dbus
+    - python3-gi
+    - avahi-daemon
+    - libnss-mdns
+    - dnsmasq-base
+    - nftables
+    - wpasupplicant
+    - iw
+    - openssl
+    - libstdc++6
+    - libatomic1
+  customize-hooks:
+    - |-
+      set -eu
+      rsync -a --chown=root:root --chmod=go-w "$IGconf_homeradar_stage/" "$1/"
+      # Fixed numbers: both copies of the system have to agree on whose files these are.
+      chroot "$1" groupadd --system --gid 890 homeradar
+      chroot "$1" useradd --system --uid 890 --gid 890 --groups bluetooth --home-dir /var/lib/homeradar --no-create-home --shell /usr/sbin/nologin homeradar
+      install -d -m 0700 -o 890 -g 890 "$1/var/lib/homeradar"
+      install -d -m 0700 -o 0 -g 0 "$1/var/lib/homeradar-system"
+    - $BDEBSTRAP_HOOKS/enable-units "$1" homeradar-prepare homeradar-system homeradar-bridge homeradar-phone-key.socket homeradar-end-trial.timer avahi-daemon

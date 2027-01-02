@@ -1,0 +1,16 @@
+[Unit]
+Description=HomeRadar: Wi-Fi, updates and the power button
+Wants=NetworkManager.service
+After=homeradar-prepare.service NetworkManager.service
+RequiresMountsFor=/bootfs /var/lib/homeradar /var/lib/homeradar-system
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/lib/homeradar/homeradar-system.py serve
+RuntimeDirectory=homeradar
+RuntimeDirectoryPreserve=yes
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

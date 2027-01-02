@@ -1,0 +1,8 @@
+[Unit]
+Description=HomeRadar: ten minutes after starting
+
+[Timer]
+OnBootSec=10min
+
+[Install]
+WantedBy=timers.target

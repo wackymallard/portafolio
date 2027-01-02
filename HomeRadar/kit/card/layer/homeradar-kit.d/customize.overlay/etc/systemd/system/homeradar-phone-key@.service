@@ -1,0 +1,8 @@
+[Unit]
+Description=HomeRadar: getting a phone's Bluetooth key
+
+[Service]
+ExecStart=/usr/bin/python3 /usr/lib/homeradar/phone-key.py
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal

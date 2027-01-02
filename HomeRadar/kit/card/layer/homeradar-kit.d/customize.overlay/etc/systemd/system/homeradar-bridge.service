@@ -1,0 +1,34 @@
+[Unit]
+Description=HomeRadar Bridge
+Wants=avahi-daemon.service homeradar-phone-key.socket
+After=homeradar-prepare.service homeradar-phone-key.socket avahi-daemon.service bluetooth.service
+RequiresMountsFor=/var/lib/homeradar
+StartLimitIntervalSec=0
+
+[Service]
+User=homeradar
+Group=homeradar
+SupplementaryGroups=bluetooth
+Environment=NODE_ENV=production
+Environment=BRIDGE_STANDALONE=true
+Environment=BRIDGE_DATA_DIR=/var/lib/homeradar
+Environment=BRIDGE_KIT_SOCKET=/run/homeradar/system.sock
+Environment=BRIDGE_BOX_PROGRAM_DIR=/usr/lib/homeradar/box-program
+Environment="BRIDGE_BOX_WIFI_COMMAND=/usr/bin/python3 /usr/lib/homeradar/box-wifi.py"
+Environment="BRIDGE_PHONE_KEY_COMMAND=/usr/bin/python3 /usr/lib/homeradar/connect.py /run/homeradar-phone-key.sock"
+ExecStart=/usr/lib/homeradar/node /usr/lib/homeradar/bridge/index.mjs
+Restart=always
+RestartSec=5
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/homeradar
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+CapabilityBoundingSet=
+
+[Install]
+WantedBy=multi-user.target

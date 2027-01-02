@@ -1,0 +1,27 @@
+# A pretend kit room box, like pretend-box.yaml but made the way kit boxes
+# are: no key inside (it takes one the first time it's given one), and
+# updates locked as in kit/room-box.yaml.
+packages:
+  pretend: !include pretend-box.yaml
+substitutions:
+  version: "1.0.0"
+esphome:
+  name: homeradar-box
+  friendly_name: Room Box
+  name_add_mac_suffix: true
+  project: {name: homeradar.kit_box, version: "${version}"}
+  on_boot:
+    priority: 600
+    then:
+      - lambda: |-
+          uint8_t random[16];
+          random_bytes(random, sizeof(random));
+          id(box_ota).set_auth_password(format_hex(random, sizeof(random)));
+api:
+  encryption:
+    key: !remove
+ota:
+  - platform: esphome
+    id: box_ota
+    port: 3232  # as on an ESP32
+    password: "replaced-at-start"

@@ -1,0 +1,36 @@
+node_modules/
+dist/
+.turbo/
+.next/
+.expo/
+web-build/
+expo-env.d.ts
+*.tsbuildinfo
+.env
+.env.*
+!.env.example
+/apps/mobile/ios/
+/apps/mobile/android/
+/apps/bridge/data/
+coverage/
+next-env.d.ts
+
+# Built dashboard (milestone 6) and Wrangler state
+dist-web/
+.wrangler/
+
+# Store signing and upload keys (milestone 7): never commit these
+*service-account*.json
+*.p8
+*.p12
+*.jks
+*.keystore
+*.mobileprovision
+
+# Wrangler dev secrets (RevenueCat secret key for the shared relay, milestone 8)
+.dev.vars
+
+# Kit room boxes: stickers hold keys, and built programs (docs/KIT.md)
+/stickers/
+/box-program/
+/esphome/kit/stickers/

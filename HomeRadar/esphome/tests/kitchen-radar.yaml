@@ -1,0 +1,18 @@
+# Validates the shared room program the way a per-room file uses it, but from
+# this folder instead of the release branch. Dummy key; the ota lines are
+# the ones ESPHome's new-device wizard writes.
+substitutions:
+  name: kitchen-radar
+  friendly_name: Kitchen Radar
+  board: esp32dev
+
+packages:
+  homeradar: !include ../homeradar-room.yaml
+
+api:
+  encryption:
+    key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+
+ota:
+  - platform: esphome
+    encryption:

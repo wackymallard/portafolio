@@ -1,0 +1,12 @@
+[Unit]
+Description=HomeRadar: getting a phone's Bluetooth key when asked
+
+[Socket]
+ListenStream=/run/homeradar-phone-key.sock
+SocketGroup=homeradar
+SocketMode=0660
+Accept=yes
+MaxConnections=1
+
+[Install]
+WantedBy=sockets.target

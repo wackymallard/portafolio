@@ -1,0 +1,20 @@
+# The kit's memory card, for a Raspberry Pi 5. Build it with build.sh.
+device:
+  layer: rpi5
+  hostname: homeradar
+  # Nobody can log in: it has no password.
+  user1: maintenance
+
+image:
+  layer: image-rota
+  name: homeradar-card
+  boot_part_size: 128M
+  # Twice on the card. About half is free for later versions.
+  system_part_size: 1G
+  data_part_size: 2G
+
+ieee80211:
+  regdom: CA
+
+layer:
+  app: homeradar-kit

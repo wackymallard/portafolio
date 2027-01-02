@@ -1,0 +1,37 @@
+{
+  "name": "homeradar",
+  "private": true,
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "TURBO_TELEMETRY_DISABLED=1 turbo run build",
+    "dev": "TURBO_TELEMETRY_DISABLED=1 turbo run dev",
+    "test": "TURBO_TELEMETRY_DISABLED=1 turbo run test",
+    "typecheck": "TURBO_TELEMETRY_DISABLED=1 turbo run typecheck",
+    "mobile": "pnpm --filter @homeradar/mobile start",
+    "web": "pnpm --filter @homeradar/mobile web",
+    "dashboard": "pnpm --filter @homeradar/mobile build:dashboard",
+    "addon": "pnpm --filter @homeradar/mobile build:dashboard && pnpm --filter @homeradar/bridge build",
+    "release:pi": "node scripts/release-pi.mjs",
+    "test:scripts": "node --test \"scripts/*.test.mjs\"",
+    "bridge": "pnpm --filter @homeradar/bridge dev",
+    "relay:dev": "pnpm --filter @homeradar/mobile build:dashboard && pnpm --filter @homeradar/relay run dev",
+    "relay:deploy": "pnpm --filter @homeradar/mobile build:dashboard && pnpm --filter @homeradar/relay run deploy",
+    "eas": "cd apps/mobile && DISABLE_EAS_ANALYTICS=1 npx -y eas-cli@28.5.0"
+  },
+  "devDependencies": {
+    "turbo": "^2.11.16",
+    "typescript": "~6.0.3"
+  },
+  "pnpm": {
+    "overrides": {
+      "@react-native/metro-config": "0.88.2"
+    },
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "workerd"
+    ]
+  }
+}

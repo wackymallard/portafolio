@@ -1,0 +1,32 @@
+// HomeRadar relay on Cloudflare (the free plan is enough): the shared relay
+// that comes with Plus and Pro, or your own.
+// Deploy from the HomeRadar folder with: pnpm relay:deploy
+//
+// The shared relay checks each bridge's plan with RevenueCat. Its secret key
+// is a Cloudflare secret, never in this file or the repository:
+//   pnpm --filter @homeradar/relay exec wrangler secret put REVENUECAT_SECRET_KEY
+// For `wrangler dev`, put REVENUECAT_SECRET_KEY=sk_... in apps/relay/.dev.vars
+// (git-ignored). Without the key, the relay checks nothing (your own relay).
+{
+  "$schema": "../../node_modules/wrangler/config-schema.json",
+  "name": "homeradar-relay",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-06-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  // No request logs, traces or log push: the relay keeps no record of who connected.
+  "observability": { "enabled": false },
+  "logpush": false,
+  // Don't send Wrangler's usage statistics to Cloudflare.
+  "send_metrics": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": true,
+    "not_found_handling": "none"
+  },
+  "durable_objects": {
+    "bindings": [{ "name": "RELAY", "class_name": "Relay" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["Relay"] }]
+}
