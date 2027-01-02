@@ -368,14 +368,14 @@ For each room:
   with Wi-Fi and Bluetooth, and its pins come already soldered on, so the
   wires push straight on. Get the **32E** (the older 32D is fine too), not
   the **VE**: its pins 16 and 17 are taken by its extra memory. The room
-  program is set up for it. (Another ESP32 board works too, but you may
-  need to change the pins in its room file.)
+  program is set up for it. (Other boards with an ESP32-WROOM-32 work too,
+  30-pin ones included: step 4 gives their pin names.)
 - **An HLK-LD2450 radar, with its cable.** It sees up to 3 people in the
   room and where each one is.
 - **4 female-to-female jumper wires** to connect the two, no soldering.
 - **A USB cable that fits the board and carries data**, not one that only
-  charges (most DevKitC boards take micro-USB). It gives the box its program
-  from the Pi (step 5).
+  charges (micro-USB on the DevKitC, USB-C on many others). It gives the box
+  its program from the Pi (step 5).
 - **A USB power adapter** to keep the box on in its room (any phone charger
   will do).
 - Optionally **a small plastic case**. The radar sees through plastic, but
@@ -441,15 +441,22 @@ minute and refresh.
 next to them on both boards.
 
 ```
-Board 5V    → LD2450 5V
-GND         → GND
-IO16 (RX)   → TX
-IO17 (TX)   → RX
+5V (or VIN)   → LD2450 5V
+GND           → GND
+16 (or RX2)   → TX
+17 (or TX2)   → RX
 ```
 
-TX goes to RX and RX to TX: the crossing is on purpose. On some boards IO16
-and IO17 are printed as just 16 and 17. Don't use the board's pins marked
-TX and RX: they carry its own USB connection. Any of its GND pins will do.
+TX goes to RX and RX to TX: the crossing is on purpose. Boards print the
+same pins in different ways:
+
+- **5V** is marked **VIN** on 30-pin boards. Don't use **3V3**: the radar
+  needs 5V.
+- **16** may be printed **IO16** or **RX2**, and **17** may be **IO17** or
+  **TX2**.
+- Don't use the pins marked **TX** and **RX** (or **TX0** and **RX0**):
+  they carry the board's own USB connection.
+- Any **GND** pin will do.
 
 **Check your Wi-Fi is 2.4 GHz.** The board can't join a 5 GHz network. If
 your router has one name for both bands, that's fine; if it has a separate
@@ -520,6 +527,8 @@ and plug it into its own power in the room.
   it: **Install → Manual download**, then on the Mac open
   https://web.esphome.io in Chrome, **Connect**, choose the board and
   install the file you downloaded.
+- The install stops at **Connecting…**: hold the board's **BOOT** button
+  until it starts writing, then let go. Some boards need this.
 - The build says it can't get `homeradar-room.yaml`: the release branch
   isn't published yet (see the note at the top), or the Pi isn't online.
 
