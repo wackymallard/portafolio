@@ -22,7 +22,7 @@ export interface HaArea {
 }
 
 export interface BridgeRadar {
-  /** Entity prefix, e.g. "sensor.kitchen_radar" (targets are <prefix>_target_1_x and so on). */
+  /** Entity prefix, e.g. "sensor.kitchen_radar" (targets are <prefix>_target_1_xy, or _target_1_x and _y, and so on). */
   id: string;
   name: string;
   /** The Home Assistant area of the radar's device, if it has one. */
