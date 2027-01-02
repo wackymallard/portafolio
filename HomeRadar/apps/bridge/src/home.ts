@@ -6,6 +6,7 @@ import {
   initialsFor,
   phoneRoomsFromLive,
   parseHaTime,
+  radarHealth,
   readRadarFrame,
   resolveArea,
   watchedEntityIds,
@@ -17,9 +18,14 @@ import {
   type HaState,
   type HaStatus,
   type PersonPresence,
+  type RadarHealth,
   type SharedPlan,
 } from "@homeradar/core";
 import type { BridgeStore } from "./store";
+
+/** Readings are counted over this window for the setup page's Room sensors card. */
+const READINGS_WINDOW_MS = 60_000;
+const TARGET_SENSOR = /^(sensor\.[a-z0-9_]+?)_target_([1-3])_(xy|x|y)$/;
 
 /** What the model needs from Home Assistant; the real client or a stand-in when no token is set. */
 export interface HomeSource extends EventEmitter {
@@ -82,6 +88,12 @@ export class HomeModel extends EventEmitter<HomeModelEvents> {
   private fusion = new FusionEngine();
   private fusedRevision: number | null = null;
   private planFloors: Floor[] = [];
+  /** Radar prefix → times Home Assistant sent a target reading, newest last, at most a minute old. */
+  private readings = new Map<string, number[]>();
+  /** Radar prefix → when it last had someone in view. */
+  private lastSeen = new Map<string, number>();
+  /** Target sensor → the last update time seen, so a re-sent snapshot isn't counted as a reading. */
+  private targetStamps = new Map<string, string | undefined>();
 
   constructor(
     private readonly store: BridgeStore,
@@ -92,7 +104,10 @@ export class HomeModel extends EventEmitter<HomeModelEvents> {
     this.throttleMs = options.throttleMs ?? 200;
     this.plans = options.plans ?? null;
     source.on("discovery", () => this.refresh());
-    source.on("states", () => this.scheduleLive());
+    source.on("states", (changed?: string[]) => {
+      this.countReadings(changed ?? []);
+      this.scheduleLive();
+    });
     source.on("status", () => this.scheduleLive());
     this.plans?.on("change", () => this.scheduleLive());
     this.heartbeat = setInterval(() => this.emitLive(), options.heartbeatMs ?? 5_000);
@@ -146,6 +161,53 @@ export class HomeModel extends EventEmitter<HomeModelEvents> {
     };
   }
 
+  /** Target readings Home Assistant sent for this radar in the 60 s before `now`, one per radar frame. */
+  readingsLastMinute(prefix: string, now = Date.now()): number {
+    return (this.readings.get(prefix) ?? []).filter((t) => t > now - READINGS_WINDOW_MS && t <= now).length;
+  }
+
+  /** How each room box is doing, for the setup page, in discovery order. */
+  radarHealth(now = Date.now()): RadarHealth[] {
+    const states = this.source.states;
+    return this.discoveryCache.radars.map((radar) =>
+      radarHealth({
+        radar,
+        getState: (id) => states.get(id),
+        readingsLastMinute: this.readingsLastMinute(radar.id, now),
+        lastSeenSomeoneAt: this.lastSeen.get(radar.id) ?? null,
+      }),
+    );
+  }
+
+  /**
+   * One reading per radar frame: a target's xy sensor when the radar has one,
+   * else its x sensor (x and y of an old-style radar change together). Only
+   * updates count: the snapshot Home Assistant sends when the bridge
+   * (re)subscribes carries update times the bridge has already seen, or sets
+   * the first one.
+   */
+  private countReadings(changed: string[]): void {
+    const now = Date.now();
+    const radars = new Set(this.discoveryCache.radars.map((r) => r.id));
+    for (const entityId of changed) {
+      const match = TARGET_SENSOR.exec(entityId);
+      if (!match) continue;
+      const s = this.source.states.get(entityId);
+      const stamp = s?.last_updated ?? s?.last_changed;
+      const known = this.targetStamps.has(entityId);
+      const previous = this.targetStamps.get(entityId);
+      this.targetStamps.set(entityId, stamp);
+      if (!known || previous === stamp) continue;
+      const [, prefix, n, axis] = match;
+      if (!radars.has(prefix!)) continue;
+      if (axis === "y") continue;
+      if (axis === "x" && this.source.states.has(`${prefix}_target_${n}_xy`)) continue;
+      const times = (this.readings.get(prefix!) ?? []).filter((t) => t > now - READINGS_WINDOW_MS);
+      times.push(now);
+      this.readings.set(prefix!, times);
+    }
+  }
+
   /** The latest live update, as sent to phones (worked out now if none was sent yet). */
   live(): BridgeLive {
     return this.lastLive ?? this.computeLive(Date.now());
@@ -172,6 +234,7 @@ export class HomeModel extends EventEmitter<HomeModelEvents> {
       radars: this.discoveryCache.radars.map((r) => readRadarFrame(r.id, (id) => states.get(id))),
     };
     if (this.source.statusMessage) live.haMessage = this.source.statusMessage;
+    for (const frame of live.radars) if (frame.targets.length > 0) this.lastSeen.set(frame.id, now);
     this.fuse(live);
     this.lastLive = live;
     return live;
