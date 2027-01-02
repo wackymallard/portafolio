@@ -1,0 +1,12 @@
+[Unit]
+Description=HomeRadar: this kit's name and setup code
+RequiresMountsFor=/bootfs /var/lib/homeradar /var/lib/homeradar-system
+Before=homeradar-bridge.service homeradar-system.service NetworkManager.service avahi-daemon.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 /usr/lib/homeradar/homeradar-system.py prepare
+
+[Install]
+WantedBy=multi-user.target

@@ -70,6 +70,7 @@ const server = await startBridgeServer({
   defaultRelayUrl: config.relayUrl,
   phoneKeyCommand: config.phoneKeyCommand,
   boxWifiCommand: config.boxWifiCommand,
+  kitSocket: config.kitSocket,
   boxProgram: config.boxProgramDir ? await readBoxProgram(config.boxProgramDir, log) : null,
 });
 

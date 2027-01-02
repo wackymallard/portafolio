@@ -29,7 +29,7 @@ describe("setup messages for kit boxes", () => {
 
   it("checks what the bridge says", () => {
     const box = { id: "a", name: "A", room: "Kitchen", host: "h", status: "connected", version: "1.0.0", update: { version: "1.1.0", stage: "sending", percent: 40, message: null } };
-    const state = { boxes: [box], found: [{ name: "x", address: "h:1", kit: true }], join: { stage: "looking", name: "x", message: null }, people: [], devices: [], requests: [], capture: null };
+    const state = { kit: null, boxes: [box], found: [{ name: "x", address: "h:1", kit: true }], join: { stage: "looking", name: "x", message: null }, people: [], devices: [], requests: [], capture: null };
     expect(isSetupState(state)).toBe(true);
     expect(isSetupState({ ...state, join: null, boxes: [{ ...box, version: null, update: null }] })).toBe(true);
     expect(isSetupState({ ...state, join: { stage: "nope", name: "x", message: null } })).toBe(false);

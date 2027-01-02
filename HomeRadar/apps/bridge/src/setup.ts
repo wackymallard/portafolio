@@ -7,6 +7,7 @@ import type { HistoryStore } from "./history";
 import type { HomeModel } from "./home";
 import type { PhoneKeyDesk } from "./phones/capture";
 import type { BridgeStore } from "./store";
+import type { KitSystem } from "./system";
 
 /**
  * Setting up a standalone bridge from an owner's phone: the setup page's room
@@ -22,6 +23,8 @@ export interface SetupOptions {
   phoneKeys: PhoneKeyDesk;
   joins: BoxJoinDesk;
   updates: BoxUpdates;
+  /** The Raspberry Pi of a kit; null anywhere else. */
+  kit: KitSystem | null;
   /** A phone was removed: disconnect it. */
   deviceRemoved(id: string): void;
   /** A phone may do more, or less, than before: tell it. */
@@ -36,6 +39,7 @@ export class BridgeSetup {
   state(deviceId: string | null): SetupState {
     const { store, source, pairings, phoneKeys, joins, updates } = this.options;
     return {
+      kit: this.options.kit?.state ?? null,
       boxes: source.boxes.map((b) => ({
         id: b.id,
         name: b.name,
@@ -119,7 +123,22 @@ export class BridgeSetup {
       case "capture_cancel":
         phoneKeys.cancel();
         return;
+      case "wifi_join":
+      case "wifi_clear":
+        await this.kit.ask(action);
+        return;
+      case "kit_update_check":
+        await this.kit.ask({ do: "update_check" });
+        return;
+      case "kit_update":
+        await this.kit.ask({ do: "update" });
+        return;
     }
+  }
+
+  private get kit(): KitSystem {
+    if (!this.options.kit) throw new Error("This bridge isn't on a HomeRadar card. Change that on the computer it runs on.");
+    return this.options.kit;
   }
 
   /** Without an owner, nobody could set up a bridge that has no screen. */

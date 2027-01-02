@@ -19,6 +19,7 @@ import { pairingHosts } from "./network";
 import { RemoteAccess, type RelayClientOptions } from "./relay";
 import type { BridgeStore } from "./store";
 import type { Subscriptions } from "./subscription";
+import { KitSystem } from "./system";
 
 export const BRIDGE_VERSION = "0.9.0";
 
@@ -52,6 +53,8 @@ export interface BridgeServerOptions {
   boxWifiCommand?: readonly string[] | null;
   /** The newest program for kit boxes (boxes/updates.ts). */
   boxProgram?: BoxProgramFile | null;
+  /** Where the kit card's own program listens (system.ts); null: not a kit's card. */
+  kitSocket?: string | null;
 }
 
 export interface BridgeServer {
@@ -92,6 +95,8 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
   let setup: BridgeSetup | null = null;
   let phoneKeys: PhoneKeyDesk | null = null;
   let joins: BoxJoinDesk | null = null;
+  const kit = options.kitSocket && source instanceof DirectSource ? new KitSystem(options.kitSocket, log) : null;
+  kit?.start();
   if (source instanceof DirectSource) {
     phoneKeys = new PhoneKeyDesk(
       options.phoneKeyCommand ?? null,
@@ -111,6 +116,7 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
       phoneKeys,
       joins,
       updates: new BoxUpdates({ source, store: options.store, program: options.boxProgram ?? null, log }),
+      kit,
       deviceRemoved: (id) => hub.closeDevice(id),
       ownersChanged: () => hub.helloAgain(),
     });
@@ -212,6 +218,7 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
     close: async () => {
       phoneKeys?.cancel();
       joins?.cancel();
+      kit?.stop();
       subscriptions?.stop();
       subscriptions?.off("change", onSubscription);
       remote.stop();

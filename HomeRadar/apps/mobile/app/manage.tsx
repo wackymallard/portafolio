@@ -1,4 +1,4 @@
-import { boxStickerName, formatPairingCode, parseBoxSticker, type BoxJoin, type BoxSticker, type BoxUpdate, type SetupAction, type SetupState } from "@homeradar/core";
+import { boxStickerName, formatPairingCode, parseBoxSticker, type BoxJoin, type BoxSticker, type BoxUpdate, type KitStatus, type SetupAction, type SetupState } from "@homeradar/core";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
@@ -98,6 +98,117 @@ function Row({ title, lines, color, children, first }: { title: string; lines: {
       </View>
       {children}
     </View>
+  );
+}
+
+/** What the bridge is about to disappear for, so the wait that follows makes sense. */
+type Away = { why: "wifi"; ssid: string } | { why: "update" };
+
+function KitWifi({ wifi, onAway }: { wifi: KitStatus["wifi"]; onAway: (away: Away) => void }) {
+  const { run, busy, error } = useRun();
+  const [changing, setChanging] = useState(false);
+  const [ssid, setSsid] = useState("");
+  const [password, setPassword] = useState("");
+  const { join, networks } = wifi;
+  const needed = wifi.mode === "own" || wifi.mode === "offline";
+  const known = networks.find((n) => n.ssid === ssid);
+
+  if (join?.stage === "joining") {
+    return (
+      <View style={styles.waiting} testID="wifi-joining">
+        <ActivityIndicator color={colors.accent} size="small" />
+        <Txt muted style={styles.flex}>
+          Joining “{join.ssid}”…
+        </Txt>
+      </View>
+    );
+  }
+  const go = async () => {
+    // Said before asking: the answer can be the last thing that gets through.
+    onAway({ why: "wifi", ssid });
+    if (await run({ do: "wifi_join", ssid, password })) setChanging(false);
+  };
+  return (
+    <>
+      {join?.stage === "failed" ? <Problem text={join.message} /> : null}
+      {!needed && !changing ? (
+        <View style={styles.row}>
+          <Txt muted style={styles.flex} testID="kit-network">
+            {wifi.mode === "cable" ? "Connected with a cable" : `On your Wi-Fi${wifi.ssid ? `, “${wifi.ssid}”` : ""}`}
+          </Txt>
+          <Button label={wifi.mode === "cable" ? "Use Wi-Fi" : "Change Wi-Fi"} kind="ghost" compact onPress={() => setChanging(true)} testID="kit-wifi-change" />
+        </View>
+      ) : (
+        <View style={styles.form} testID="kit-wifi-form">
+          <Txt variant="label">{needed ? "First, connect it to your Wi-Fi" : "Which Wi-Fi should it use?"}</Txt>
+          {networks.length > 0 ? (
+            <View style={styles.chips}>
+              {networks.slice(0, 8).map((n) => (
+                <Chip key={n.ssid} label={n.ssid} selected={n.ssid === ssid} onPress={() => setSsid(n.ssid)} />
+              ))}
+            </View>
+          ) : null}
+          <Input label="Wi-Fi name" value={ssid} onChangeText={setSsid} autoCapitalize="none" maxLength={32} testID="kit-wifi-name" />
+          {known && !known.secure ? null : (
+            <Input label="Wi-Fi password" value={password} onChangeText={setPassword} autoCapitalize="none" secureTextEntry maxLength={64} testID="kit-wifi-password" />
+          )}
+          <Problem text={error} />
+          <View style={styles.buttons}>
+            <Button label="Connect" compact disabled={busy || !ssid.trim()} onPress={() => void go()} testID="kit-wifi-join" />
+            {needed ? null : <Button label="Cancel" kind="ghost" compact disabled={busy} onPress={() => setChanging(false)} />}
+          </View>
+        </View>
+      )}
+    </>
+  );
+}
+
+function KitUpdate({ update, online, onAway }: { update: KitStatus["update"]; online: boolean; onAway: (away: Away) => void }) {
+  const { run, busy, error } = useRun();
+  const { can, stage } = update;
+  // The bridge only asks when someone who can install it is looking.
+  useEffect(() => {
+    if (can && online) void run({ do: "kit_update_check" });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [can, online]);
+  useEffect(() => {
+    if (stage === "downloading" || stage === "restarting") onAway({ why: "update" });
+  }, [stage, onAway]);
+
+  const working = {
+    downloading: `Updating… ${update.percent}%. Keep it plugged in.`,
+    restarting: "Starting the new version…",
+    trying: "The new version is running. Checking that it works…",
+  };
+  return (
+    <>
+      <View style={styles.row}>
+        <Txt variant="caption" style={styles.flex} color={stage === "failed" ? colors.danger : undefined} testID="kit-update">
+          {stage in working
+            ? working[stage as keyof typeof working]
+            : stage === "failed"
+              ? update.message
+              : online && update.available
+                ? `Update ${update.available} is ready. It takes a few minutes, and the map stops meanwhile.`
+                : `Version ${update.version ?? "unknown"}`}
+        </Txt>
+        {online && update.available && (stage === "idle" || stage === "failed") ? (
+          <Button label={stage === "failed" ? "Try again" : "Update"} kind="secondary" compact disabled={busy} onPress={() => void run({ do: "kit_update" })} testID="kit-update-start" />
+        ) : null}
+      </View>
+      <Problem text={error} />
+    </>
+  );
+}
+
+/** The kit's Raspberry Pi itself. */
+function Kit({ kit, onAway }: { kit: KitStatus; onAway: (away: Away) => void }) {
+  return (
+    <Card testID="setup-kit">
+      <Txt variant="heading">HomeRadar Bridge</Txt>
+      <KitWifi wifi={kit.wifi} onAway={onAway} />
+      <KitUpdate update={kit.update} online={kit.wifi.mode === "cable" || kit.wifi.mode === "wifi"} onAway={onAway} />
+    </Card>
   );
 }
 
@@ -566,6 +677,7 @@ export default function ManageScreen() {
   const { box } = useLocalSearchParams<{ box?: string }>();
   const scanned = useMemo(() => (box ? parseBoxSticker(box) : null), [box]);
   const setup = bridge?.setup;
+  const [away, setAway] = useState<Away | null>(null);
   const features = status === "live" ? bridge?.features : null;
 
   let body: ReactNode;
@@ -594,14 +706,22 @@ export default function ManageScreen() {
         <View style={styles.waiting}>
           <ActivityIndicator color={colors.accent} />
           <Txt muted style={styles.flex}>
-            {bridge?.error ?? "Connecting to the bridge…"}
+            {away?.why === "update" ? "HomeRadar is starting its new version…" : away ? `HomeRadar is moving to “${away.ssid}”…` : (bridge?.error ?? "Connecting to the bridge…")}
           </Txt>
         </View>
+        {away ? (
+          <Txt testID="kit-away">
+            {away.why === "update"
+              ? "This takes a few minutes. If the new version doesn't work, it goes back to the one it had."
+              : `Put this phone on “${away.ssid}” too, and come back here. If nothing happens in two minutes, join the “HomeRadar” Wi-Fi on the sticker again: it comes back when the name or password was wrong.`}
+          </Txt>
+        ) : null}
       </Card>
     );
   } else {
     body = (
       <>
+        {setup.kit ? <Kit kit={setup.kit} onAway={setAway} /> : null}
         <Boxes key={box ?? ""} setup={setup} rooms={rooms} scanned={scanned} />
         <People setup={setup} />
         <Phones setup={setup} />

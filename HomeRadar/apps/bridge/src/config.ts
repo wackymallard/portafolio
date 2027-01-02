@@ -36,6 +36,8 @@ export interface BridgeConfig {
   boxWifiCommand: string[] | null;
   /** The newest program for kit boxes (BRIDGE_BOX_PROGRAM_DIR). */
   boxProgramDir: string | null;
+  /** On a kit's card: the socket of the program that looks after the Raspberry Pi (BRIDGE_KIT_SOCKET). */
+  kitSocket: string | null;
   warnings: string[];
 }
 
@@ -139,6 +141,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
     phoneKeyCommand: standalone ? (setting(env.BRIDGE_PHONE_KEY_COMMAND)?.split(/\s+/) ?? null) : null,
     boxWifiCommand: standalone ? (setting(env.BRIDGE_BOX_WIFI_COMMAND)?.split(/\s+/) ?? null) : null,
     boxProgramDir: standalone ? (setting(env.BRIDGE_BOX_PROGRAM_DIR) ?? null) : null,
+    kitSocket: setting(env.BRIDGE_KIT_SOCKET) ?? null,
     warnings,
   };
 }

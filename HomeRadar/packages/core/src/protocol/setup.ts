@@ -36,7 +36,31 @@ export interface BoxUpdate {
   message: string | null;
 }
 
+/** A kit's Raspberry Pi: how it's connected, and its own updates. */
+export interface KitStatus {
+  wifi: {
+    /** "own": nothing to join yet, so phones join the Pi's own Wi-Fi. */
+    mode: "cable" | "wifi" | "own" | "offline";
+    /** The Wi-Fi it's on. */
+    ssid: string | null;
+    networks: { ssid: string; signal: number; secure: boolean }[];
+    join: { stage: "joining" | "done" | "failed"; ssid: string; message: string | null } | null;
+  };
+  update: {
+    version: string | null;
+    /** This card knows where to get updates. */
+    can: boolean;
+    available: string | null;
+    /** "trying": a new version is running for the first time, and is kept only if it works. */
+    stage: "idle" | "downloading" | "restarting" | "trying" | "failed";
+    percent: number;
+    message: string | null;
+  };
+}
+
 export interface SetupState {
+  /** Null for a bridge that isn't on a kit's card. */
+  kit: KitStatus | null;
   boxes: { id: string; name: string; room: string; host: string; status: SetupBoxStatus; version: string | null; update: BoxUpdate | null }[];
   /** Boxes announcing themselves on the network that aren't added yet. A kit box is added with its sticker. */
   found: { name: string; address: string; kit: boolean }[];
@@ -64,7 +88,12 @@ export type SetupAction =
   | { do: "remove_device"; id: string }
   | { do: "set_owner"; id: string; owner: boolean }
   | { do: "capture_start"; name: string }
-  | { do: "capture_cancel" };
+  | { do: "capture_cancel" }
+  | { do: "wifi_join"; ssid: string; password: string }
+  /** Clears away how joining the Wi-Fi went. */
+  | { do: "wifi_clear" }
+  | { do: "kit_update_check" }
+  | { do: "kit_update" };
 
 const ACTION_FIELDS: Record<SetupAction["do"], readonly string[]> = {
   add_box: ["address", "key", "room"],
@@ -80,6 +109,10 @@ const ACTION_FIELDS: Record<SetupAction["do"], readonly string[]> = {
   set_owner: ["id"],
   capture_start: ["name"],
   capture_cancel: [],
+  wifi_join: ["ssid", "password"],
+  wifi_clear: [],
+  kit_update_check: [],
+  kit_update: [],
 };
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
@@ -110,10 +143,33 @@ const STAGES = new Set<unknown>(["starting", "waiting", "done", "failed"]);
 const isBoxUpdate = (v: unknown): boolean =>
   isObject(v) && isText(v.version) && UPDATE_STAGES.has(v.stage) && isNumber(v.percent) && (v.message === null || isText(v.message));
 
+const WIFI_MODES = new Set<unknown>(["cable", "wifi", "own", "offline"]);
+const WIFI_STAGES = new Set<unknown>(["joining", "done", "failed"]);
+const KIT_STAGES = new Set<unknown>(["idle", "downloading", "restarting", "trying", "failed"]);
+const isTextOrNull = (v: unknown): boolean => v === null || isText(v);
+
+export function isKitStatus(v: unknown): v is KitStatus {
+  if (!isObject(v) || !isObject(v.wifi) || !isObject(v.update)) return false;
+  const { wifi, update } = v;
+  return (
+    WIFI_MODES.has(wifi.mode) &&
+    isTextOrNull(wifi.ssid) &&
+    listOf(wifi.networks, (n) => isText(n.ssid) && isNumber(n.signal) && typeof n.secure === "boolean") &&
+    (wifi.join === null || (isObject(wifi.join) && WIFI_STAGES.has(wifi.join.stage) && isText(wifi.join.ssid) && isTextOrNull(wifi.join.message))) &&
+    isTextOrNull(update.version) &&
+    typeof update.can === "boolean" &&
+    isTextOrNull(update.available) &&
+    KIT_STAGES.has(update.stage) &&
+    isNumber(update.percent) &&
+    isTextOrNull(update.message)
+  );
+}
+
 export function isSetupState(v: unknown): v is SetupState {
   if (!isObject(v)) return false;
   const capture = v.capture;
   return (
+    (v.kit === null || isKitStatus(v.kit)) &&
     listOf(
       v.boxes,
       (b) =>
