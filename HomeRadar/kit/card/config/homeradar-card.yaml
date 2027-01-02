@@ -13,6 +13,10 @@ image:
   system_part_size: 1G
   data_part_size: 2G
 
+# Packed tighter than usual: smaller cards to copy and smaller updates to download.
+fs:
+  erofs_mkfs_args: -b 16384 -z zstd,15 -C 65536
+
 ieee80211:
   regdom: CA
 

@@ -68,5 +68,5 @@ cp --sparse=always "$IMAGE/boot.vfat" "$OUT/update-parts/boot.img"
 cp --sparse=always "$IMAGE/system.erofs" "$OUT/update-parts/system.img"
 cp "$STAGE/etc/homeradar/card.json" "$OUT/update-parts/card.json"
 cp "$WORK/build/chroot-$VERSION/manifest" "$OUT/packages.txt"
-xz -T0 -4 -c "$IMAGE/homeradar-card.img" > "$OUT/homeradar-card-$VERSION.img.xz"
+xz -T0 -6 -c "$IMAGE/homeradar-card.img" > "$OUT/homeradar-card-$VERSION.img.xz"
 (cd "$OUT" && sha256sum "homeradar-card-$VERSION.img.xz" > "homeradar-card-$VERSION.img.xz.sha256" && ls -lh .)
