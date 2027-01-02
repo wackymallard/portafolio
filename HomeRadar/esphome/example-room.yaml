@@ -1,0 +1,27 @@
+# One HomeRadar room box. Make one of these per room in ESPHome Device
+# Builder (guide step 5): change the two names, keep the rest.
+substitutions:
+  # Lower case and dashes. Home Assistant names the box's sensors after
+  # it: kitchen-radar → sensor.kitchen_radar_target_1_xy and so on.
+  name: kitchen-radar
+  # What you'll see in Home Assistant and HomeRadar.
+  friendly_name: Kitchen Radar
+
+# The HomeRadar room program. ESPHome checks for a new version once a day
+# and uses it the next time you install.
+packages:
+  homeradar:
+    url: https://github.com/wackymallard/portafolio
+    ref: homeradar-release
+    files: [esphome/homeradar-room.yaml]
+    refresh: 1d
+
+# Keep the lines ESPHome generated for you: your box's own key. It also
+# protects updates over Wi-Fi.
+api:
+  encryption:
+    key: "keep the key ESPHome generated here"
+
+ota:
+  - platform: esphome
+    encryption:
