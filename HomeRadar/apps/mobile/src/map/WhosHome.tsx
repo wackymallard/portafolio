@@ -126,7 +126,7 @@ export function WhosHome({
       <Txt variant="heading">Who's home</Txt>
       {rows.length === 0 ? (
         <Txt muted>
-          No people yet. Add them on the bridge's setup page, each with their phone's Bermuda area sensor.
+          No people yet. Add them, each with their phone, on the bridge's setup page or under Set up on the start screen.
         </Txt>
       ) : null}
       {rows.map((row, index) => (

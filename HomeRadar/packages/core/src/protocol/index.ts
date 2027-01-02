@@ -1,6 +1,7 @@
 import { HISTORY_LIMITS, isVisit, type Visit } from "../history/index";
 import type { BridgeHome, BridgeLive, HaStatus } from "../home/types";
 import type { Track } from "../plan/presence";
+import { isSetupState, parseSetupAction, type SetupAction, type SetupState } from "./setup";
 import { parsePairPhoneMessage, type PairPhoneMessage } from "../secure/approval";
 import { isSealedFrame, type SealedFrame } from "../secure/handshake";
 import { isValidRelay, type RelayInfo } from "../secure/pairing";
@@ -57,6 +58,8 @@ export type HandshakeServerMessage =
   | { type: "auth_failed"; reason: AuthFailReason; message: string };
 
 /** Handshake message from a phone (plain JSON). */
+export * from "./setup";
+
 export interface AuthMessage {
   type: "auth";
   protocol: number;
@@ -87,7 +90,12 @@ export type PlanBridgeMessage =
   | { type: "image_missing"; hash: string };
 
 /** Things a bridge can do beyond protocol 2's basics, listed in hello. */
-export type BridgeFeature = "history";
+export type BridgeFeature =
+  | "history"
+  /** It reads the room boxes itself: there is no Home Assistant. */
+  | "direct"
+  /** This phone is an owner, at home: it can set the bridge up (setup.ts). */
+  | "setup";
 
 /** A phone can change the plan and delete history; a wall screen only shows them. */
 export type DeviceRole = "phone" | "screen";
@@ -126,6 +134,9 @@ export type BridgeMessage =
   | HistoryResult
   /** History was cleared (from a phone or the setup page): sent to everyone. */
   | { type: "history_cleared"; at: number }
+  /** To owners who asked with setup_watch: now, and whenever something changes. */
+  | { type: "setup"; setup: SetupState }
+  | { type: "setup_result"; requestId: string; ok: boolean; message: string }
   | PlanBridgeMessage;
 
 /** Messages about the shared floor plan, from a phone. */
@@ -150,8 +161,14 @@ export type HistoryPhoneMessage =
  */
 export type SubscriptionReport = { type: "subscription_report"; accountId: string } & PlanReport;
 
+/** Setting up a standalone bridge, from an owner's phone. */
+export type SetupPhoneMessage =
+  /** The Set up screen opened or closed. */
+  | { type: "setup_watch"; on: boolean }
+  | { type: "setup_do"; requestId: string; action: SetupAction };
+
 /** Messages from a phone inside sealed frames. */
-export type PhoneMessage = { type: "ping"; ts: number } | PlanPhoneMessage | HistoryPhoneMessage | SubscriptionReport;
+export type PhoneMessage = { type: "ping"; ts: number } | PlanPhoneMessage | HistoryPhoneMessage | SubscriptionReport | SetupPhoneMessage;
 
 const PLAN_TYPES = new Set(["plan", "plan_result", "image_stored", "image_failed", "image_data", "image_missing"]);
 
@@ -206,7 +223,7 @@ export function parseFromBridge(raw: unknown): HandshakeServerMessage | SealedFr
 export function parseFromPhone(raw: unknown): AuthMessage | PairPhoneMessage | SealedFrame | null {
   const value = parseJson(raw);
   if (isSealedFrame(value)) return value;
-  if (isObject(value) && (value.type === "pair_hello" || value.type === "pair_nonce")) return parsePairPhoneMessage(value);
+  if (isObject(value) && (value.type === "pair_hello" || value.type === "pair_nonce" || value.type === "pair_setup")) return parsePairPhoneMessage(value);
   if (!isObject(value) || value.type !== "auth") return null;
   if (!isNumber(value.protocol) || !isString(value.deviceId) || !isString(value.nonce) || !isString(value.proof)) return null;
   return { type: "auth", protocol: value.protocol, deviceId: value.deviceId, nonce: value.nonce, proof: value.proof };
@@ -331,7 +348,7 @@ function toPlanBridgeMessage(value: Record<string, unknown>): PlanBridgeMessage 
   }
 }
 
-const BRIDGE_FEATURES = new Set<BridgeFeature>(["history"]);
+const BRIDGE_FEATURES = new Set<BridgeFeature>(["history", "direct", "setup"]);
 
 function toHistoryResult(value: Record<string, unknown>): HistoryResult | null {
   if (!isRequestId(value.requestId)) return null;
@@ -377,6 +394,12 @@ export function toBridgeMessage(value: unknown): BridgeMessage | null {
       return toHistoryResult(value);
     case "history_cleared":
       return isNumber(value.at) ? { type: "history_cleared", at: value.at } : null;
+    case "setup":
+      return isSetupState(value.setup) ? { type: "setup", setup: value.setup } : null;
+    case "setup_result":
+      return isRequestId(value.requestId) && typeof value.ok === "boolean" && isString(value.message)
+        ? { type: "setup_result", requestId: value.requestId, ok: value.ok, message: value.message.slice(0, 300) }
+        : null;
     case "home":
       return isBridgeHome(value.home) ? (value as BridgeMessage) : null;
     case "live":
@@ -424,6 +447,12 @@ export function toPhoneMessage(value: unknown): PhoneMessage | null {
       return { type: "history_get", requestId: value.requestId, from: value.from, to: value.to };
     case "history_clear":
       return { type: "history_clear" };
+    case "setup_watch":
+      return typeof value.on === "boolean" ? { type: "setup_watch", on: value.on } : null;
+    case "setup_do": {
+      const action = parseSetupAction(value.action);
+      return action && isRequestId(value.requestId) ? { type: "setup_do", requestId: value.requestId, action } : null;
+    }
     case "subscription_report": {
       const report = parsePlanReport(value);
       return report && isAccountId(value.accountId) ? { type: "subscription_report", accountId: value.accountId, ...report } : null;

@@ -5,6 +5,9 @@ import { BRIDGE_WS_PATH, PROTOCOL_VERSION, placesFromLive, type SubscriptionInfo
 import { WebSocketServer } from "ws";
 import { handleAdmin, type AdminContext } from "./admin";
 import { PairingDesk } from "./approvals";
+import { DirectSource } from "./boxes/source";
+import { PhoneKeyDesk } from "./phones/capture";
+import { BridgeSetup } from "./setup";
 import { ClientHub } from "./clients";
 import { DASHBOARD_PREFIX, serveDashboard } from "./dashboard";
 import type { HistoryStore } from "./history";
@@ -41,6 +44,8 @@ export interface BridgeServerOptions {
   subscriptions?: Subscriptions;
   /** Relay offered on the setup page (RELAY_URL / relay_url). */
   defaultRelayUrl?: string | null;
+  /** Gets phones' keys over Bluetooth (phones/capture.ts); null: this computer can't. */
+  phoneKeyCommand?: readonly string[] | null;
 }
 
 export interface BridgeServer {
@@ -77,12 +82,36 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
   const pairings = new PairingDesk();
   let actualPort = options.port;
   const subscriptions = options.subscriptions ?? null;
-  const hub = new ClientHub(options.store, model, options.plans, history, {
+  const source = options.source;
+  let setup: BridgeSetup | null = null;
+  let phoneKeys: PhoneKeyDesk | null = null;
+  if (source instanceof DirectSource) {
+    phoneKeys = new PhoneKeyDesk(
+      options.phoneKeyCommand ?? null,
+      async (name, key) => {
+        await source.addPhone(name, key);
+        model.refresh();
+      },
+      log,
+    );
+    setup = new BridgeSetup({
+      store: options.store,
+      source,
+      model,
+      history,
+      pairings,
+      phoneKeys,
+      deviceRemoved: (id) => hub.closeDevice(id),
+      ownersChanged: () => hub.helloAgain(),
+    });
+  }
+  const hub: ClientHub = new ClientHub(options.store, model, options.plans, history, {
     bridgeName: options.bridgeName,
     version: BRIDGE_VERSION,
     log,
     relay: () => remote?.info() ?? null,
     ...(subscriptions ? { subscriptions } : {}),
+    ...(setup ? { setup } : {}),
     pairing: {
       desk: pairings,
       hosts: () => pairingHosts(options.publicHost ?? null),
@@ -171,6 +200,7 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
     remote,
     pairings,
     close: async () => {
+      phoneKeys?.cancel();
       subscriptions?.stop();
       subscriptions?.off("change", onSubscription);
       remote.stop();

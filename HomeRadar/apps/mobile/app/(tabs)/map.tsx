@@ -214,7 +214,9 @@ export default function MapScreen() {
       {mode === "home" && floor && floorHasPlan(floor) && floor.rooms.length === 0 ? (
         <Txt variant="caption" style={styles.hint}>
           {source === "bridge"
-            ? "Draw the rooms on your plan, named like your Home Assistant areas, to see people on it."
+            ? session.direct
+              ? "Draw the rooms on your plan, named like your room boxes' rooms, to see people on it."
+              : "Draw the rooms on your plan, named like your Home Assistant areas, to see people on it."
             : "Draw the rooms on your plan to see simulated movement on it."}
         </Txt>
       ) : null}

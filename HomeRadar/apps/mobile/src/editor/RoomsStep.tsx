@@ -73,10 +73,10 @@ function areaCaption(room: Room, areas: HaArea[]): string {
   if (how === "link") {
     return area
       ? `Shows people whose phone is in the “${area.name}” area.`
-      : `Linked to an area Home Assistant no longer has (${room.haAreaId}). Pick another.`;
+      : `Linked to an area that's gone (${room.haAreaId}). Pick another.`;
   }
   if (how === "name") return `Matched by name to the “${area!.name}” area.`;
-  return "No Home Assistant area has this name. Pick one so people show up in this room.";
+  return "No area has this name. Pick one so people show up in this room.";
 }
 
 /** Where to put a wall's length label: just outside the room, beside the wall's middle. */
@@ -560,7 +560,7 @@ export function RoomsStep({ ctx, areas, connecting, footer, next }: RoomsStepPro
             ))}
           </View>
           {areas.length > 0 ? (
-            <Txt variant="caption">Use the name of its Home Assistant area and people show up in it automatically.</Txt>
+            <Txt variant="caption">Use the name of its area and people show up in it automatically.</Txt>
           ) : null}
           <View style={editorStyles.buttonRow}>
             <Button label="Add room" icon="checkmark" onPress={addRoom} compact testID="add-room" />
@@ -655,7 +655,7 @@ export function RoomsStep({ ctx, areas, connecting, footer, next }: RoomsStepPro
 
           {areas.length > 0 ? (
             <View style={editorStyles.block}>
-              <Txt variant="label">Home Assistant area</Txt>
+              <Txt variant="label">Area</Txt>
               <Txt variant="caption" testID="area-caption">
                 {areaCaption(selectedRoom, areas)}
               </Txt>
@@ -673,7 +673,7 @@ export function RoomsStep({ ctx, areas, connecting, footer, next }: RoomsStepPro
               </View>
             </View>
           ) : connecting ? (
-            <Txt variant="caption">Connecting to the bridge to list your Home Assistant areas…</Txt>
+            <Txt variant="caption">Connecting to the bridge to list your areas…</Txt>
           ) : null}
 
           <View style={editorStyles.buttonRow}>

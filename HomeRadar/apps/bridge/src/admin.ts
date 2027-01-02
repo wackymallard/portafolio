@@ -8,6 +8,7 @@ import {
   TIERS,
   colors,
   encodePairingLink,
+  encodeSetupLink,
   formatDuration,
   formatPairingCode,
   normalizeRelayUrl,
@@ -84,6 +85,9 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
   if (req.method === "GET") {
     // The page checks this every few seconds and reloads when a pairing request arrives or leaves.
     if (url.searchParams.has("pending")) return send(res, 200, String(ctx.pairings.revision), "text/plain; charset=utf-8");
+    if (url.searchParams.has("setup") && ctx.model.source instanceof DirectSource) {
+      return send(res, 200, page(ctx, "Set up from a phone", await setupCodeBody(ctx), ctx.store.setupSecret ? 3 : undefined));
+    }
     const pairId = url.searchParams.get("pair");
     if (pairId) {
       const screen = ctx.store.findDevice(pairId)?.role === "screen";
@@ -126,6 +130,10 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
         await directSource(ctx).addPhone(form.get("name") ?? "", form.get("key") ?? "");
         ctx.model.refresh();
         return redirect(res, "./#people");
+      case "new-setup-code":
+        directSource(ctx);
+        await ctx.store.ensureSetupSecret(true);
+        return redirect(res, "./?setup");
       case "remove-box":
         await directSource(ctx).removeBox(form.get("id") ?? "");
         return redirect(res, "./#room-boxes");
@@ -169,6 +177,8 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
         const id = form.get("id") ?? "";
         await ctx.store.removeDevice(id);
         ctx.hub.closeDevice(id);
+        // With the last owner gone, a new setup code lets someone else take over.
+        if (ctx.model.source instanceof DirectSource) await ctx.store.ensureSetupSecret();
         return redirect(res, "./");
       }
       case "clear-plan":
@@ -244,6 +254,27 @@ function directSource(ctx: AdminContext): DirectSource {
   const source = ctx.model.source;
   if (!(source instanceof DirectSource)) throw new Error("Room boxes are added in Home Assistant, not here.");
   return source;
+}
+
+/** Standalone mode: everything on this page that matters day to day is in the app too, for a bridge with no screen. */
+function setupBody(ctx: AdminContext): string {
+  const button = (label: string) => `<form method="post" action="./">${hidden(ctx, "new-setup-code")}<button class="secondary">${label}</button></form>`;
+  return ctx.store.setupSecret
+    ? `<p>The first phone to scan the setup code can add room boxes, people and other phones from the HomeRadar app.</p><p><a href="./?setup">Show the setup code</a></p>`
+    : `<div class="row"><span class="muted small">Phones marked “can change settings” do this from the app: open HomeRadar, then Set up. To let another phone in without one of those, make a new setup code.</span>${button("New setup code")}</div>`;
+}
+
+async function setupCodeBody(ctx: AdminContext): Promise<string> {
+  const back = `<p><a href="./">← Back</a></p>`;
+  const secret = ctx.store.setupSecret;
+  if (!secret) return `${back}<div class="card"><h2 class="ok">Done</h2><p>A phone used the setup code and can now set HomeRadar up. You can close this page.</p></div>`;
+  const link = encodeSetupLink({ bridgeId: ctx.store.bridgeId, hosts: pairingHosts(ctx.publicHost), port: ctx.port, secret });
+  const svg = await QRCode.toString(link, { type: "svg", margin: 1, errorCorrectionLevel: "M", color: { dark: "#0F1419", light: "#FFFFFF" } });
+  return `${back}<div class="card"><h2>Scan with HomeRadar</h2>
+<p class="muted">On your phone, open HomeRadar, tap <strong>Pair with bridge</strong>, then <strong>Scan a code</strong>. The phone must be on the same Wi-Fi. This page updates when it's done.</p>
+<div class="qr">${svg}</div>
+<p class="muted small">It works once, for the phone that will look after HomeRadar. Treat it like a key until then.</p>
+<details><summary class="small">Can't scan? Copy the setup link</summary><p><code id="link">${escapeHtml(link)}</code></p></details></div>`;
 }
 
 /** Standalone mode's card: the boxes added, the ones found on the network, and adding one. */
@@ -422,7 +453,7 @@ function mainBody(ctx: AdminContext, error?: string): string {
             d.pairedAt === null
               ? `not connected yet · expires in ${formatDuration(PAIRING_TTL_MS - (now - d.createdAt))} · <a href="./?pair=${encodeURIComponent(d.id)}">show QR code</a>`
               : `paired ${dateFormat.format(d.pairedAt)} · last seen ${d.lastSeenAt ? dateFormat.format(d.lastSeenAt) : "never"}`;
-          return `<div class="row"><div><strong>${escapeHtml(d.label)}</strong><br><span class="muted small">${status}</span></div>
+          return `<div class="row"><div><strong>${escapeHtml(d.label)}</strong>${d.owner ? ` <span class="muted">· can change settings</span>` : ""}<br><span class="muted small">${status}</span></div>
 <form method="post" action="./">${hidden(ctx, "remove-device", { id: d.id })}<button class="danger">Remove</button></form></div>`;
   };
   const phones = devices.filter((d) => d.role !== "screen");
@@ -432,7 +463,8 @@ function mainBody(ctx: AdminContext, error?: string): string {
 
   return `<header><h1>${escapeHtml(ctx.bridgeName)}</h1><div class="muted small">HomeRadar Bridge ${escapeHtml(ctx.version)} · ${ctx.hub.liveCount} phone${ctx.hub.liveCount === 1 ? "" : "s"} connected · <a href="./">Refresh</a></div></header>
 ${error ? `<div class="error">${escapeHtml(error)}</div>` : ""}
-${direct ? `<section class="card" id="room-boxes"><h2>Room boxes</h2>${roomBoxesBody(ctx, direct)}</section>
+${direct ? `<section class="card" id="setup"><h2>Set up from a phone</h2>${setupBody(ctx)}</section>
+<section class="card" id="room-boxes"><h2>Room boxes</h2>${roomBoxesBody(ctx, direct)}</section>
 <section class="card" id="people"><h2>People</h2>${directPeopleBody(ctx, direct)}</section>` : `<section class="card"><h2>Home Assistant</h2><div class="${ha.ok ? "ok" : "warn"}">${escapeHtml(ha.text)}</div>
 ${discovery.areas.length ? `<p class="muted small">Areas: ${discovery.areas.map((a) => escapeHtml(a.name)).join(", ")}. Name rooms on your plan the same way, or link them in the app.</p>` : ""}</section>
 <section class="card"><h2>People</h2>${people}</section>

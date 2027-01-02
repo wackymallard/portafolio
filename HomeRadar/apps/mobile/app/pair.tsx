@@ -3,12 +3,14 @@ import {
   PROTOCOL_VERSION,
   PairRequestError,
   formatPairingCode,
+  isSetupLink,
   pairRequestMessage,
+  parseSetupLink,
   requestPairing,
   type PairRequest,
 } from "@homeradar/core";
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -34,7 +36,7 @@ import {
   type FoundBridge,
 } from "@/bridge/discovery";
 import { randomBytes } from "@/bridge/random";
-import { useSession } from "@/session/SessionProvider";
+import { useSession, type PairResult } from "@/session/SessionProvider";
 import { colors, fontFamily, radii } from "@/theme";
 
 /** The camera scanner is for the phone app; the web build only takes a pasted link. */
@@ -63,7 +65,7 @@ function Scanner({ onCode, busy }: { onCode: (data: string) => void; busy: boole
     return (
       <View style={styles.stack}>
         <Txt muted>
-          HomeRadar uses the camera only to read the pairing code on the bridge's setup page. Nothing is recorded or
+          HomeRadar uses the camera only to read the bridge's code. Nothing is recorded or
           saved.
         </Txt>
         {permission.canAskAgain ? (
@@ -162,8 +164,10 @@ function FoundList({ onPick }: { onPick: (bridge: FoundBridge) => void }) {
 export default function PairScreen() {
   const session = useSession();
   const [address, setAddress] = useState("");
-  const [link, setLink] = useState("");
-  const [showQr, setShowQr] = useState(false);
+  // A setup code opened from outside the app (the phone's own camera) waits here for a tap.
+  const { code: opened } = useLocalSearchParams<{ code?: string }>();
+  const [link, setLink] = useState(typeof opened === "string" ? opened : "");
+  const [showQr, setShowQr] = useState(link !== "");
   const [asking, setAsking] = useState<Asking | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -249,7 +253,19 @@ export default function PairScreen() {
     handling.current = true;
     setBusy(true);
     setError(null);
-    const result = await session.pairBridge(text);
+    const setupCode = parseSetupLink(text);
+    const result: PairResult = setupCode
+      ? await session.claimBridge(setupCode, deviceLabel())
+      : isSetupLink(text)
+        ? { ok: false, error: "That setup code is damaged. Scan it again." }
+        : await session.pairBridge(text);
+    if (result.ok && setupCode) {
+      // A new bridge has nothing to show yet: go and add things.
+      session.startHome();
+      router.dismissTo("/");
+      router.push("/manage");
+      return;
+    }
     if (result.ok) {
       finish();
       return;
@@ -285,12 +301,12 @@ export default function PairScreen() {
                   {formatPairingCode(asking.code)}
                 </Txt>
                 <Txt muted>
-                  The bridge's setup page now shows a request from this {deviceLabel() === "Browser" ? "browser" : deviceLabel()}.
-                  If its code is the same as this one, tap Approve there.
+                  The bridge now has a request from this {deviceLabel() === "Browser" ? "browser" : deviceLabel()}. On its
+                  setup page, or on a phone that's already set up, check the code is the same as this one and tap Approve.
                 </Txt>
                 <Txt variant="caption">
-                  Open the setup page on the computer running the bridge (http://localhost:8099), or HomeRadar in Home
-                  Assistant's sidebar. If the codes are different, tap Cancel: something else answered.
+                  On a phone: HomeRadar's start screen, then Set up. The setup page is on the computer running the bridge
+                  (http://localhost:8099), or HomeRadar in Home Assistant's sidebar. If the codes are different, tap Cancel: something else answered.
                 </Txt>
                 <View style={styles.looking}>
                   <ActivityIndicator color={colors.accent} size="small" />
@@ -310,9 +326,8 @@ export default function PairScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <Txt muted>
-            Start the HomeRadar bridge and add yourself under People on its setup page. Then{" "}
-            {isDiscoveryAvailable() ? "pick it below" : "type its address below"} and approve the request on the setup
-            page.
+            New bridge with a setup code? Scan it. Otherwise {isDiscoveryAvailable() ? "pick the bridge below" : "type its address below"} and
+            approve the request on its setup page, or on a phone that's already set up.
           </Txt>
 
           {isDiscoveryAvailable() ? (
@@ -352,8 +367,10 @@ export default function PairScreen() {
 
           {showQr ? (
             <Card>
-              <Txt variant="heading">Pair with a QR code</Txt>
-              <Txt variant="caption">On the setup page, choose “Pair with a QR code”.</Txt>
+              <Txt variant="heading">{CAN_SCAN ? "Scan a code" : "Paste a link"}</Txt>
+              <Txt variant="caption">
+                The setup code that came with the bridge, or “Pair with a QR code” on its setup page.
+              </Txt>
               {CAN_SCAN ? <Scanner onCode={(data) => pairWithLink(data, true)} busy={busy} /> : null}
               <Txt variant="caption">{CAN_SCAN ? "Or paste the link under the code:" : "Paste the link under the code:"}</Txt>
               <TextInput
@@ -378,9 +395,9 @@ export default function PairScreen() {
             </Card>
           ) : (
             <Button
-              label={CAN_SCAN ? "Use a QR code instead" : "Paste a pairing link instead"}
+              label={CAN_SCAN ? "Scan a code" : "Paste a link"}
               icon="qr-code-outline"
-              kind="ghost"
+              kind="secondary"
               onPress={() => setShowQr(true)}
               testID="pair-show-qr"
             />

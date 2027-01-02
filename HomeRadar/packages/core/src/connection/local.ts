@@ -12,6 +12,8 @@ import {
   type AuthMessage,
   type BridgeFeature,
   type PhoneMessage,
+  type SetupAction,
+  type SetupState,
   type SubscriptionReport,
 } from "../protocol/index";
 import type { RandomBytes } from "../secure/encoding";
@@ -79,6 +81,8 @@ export interface BridgeState {
   placements: Map<string, PersonPlacement>;
   errorCode: BridgeErrorCode | null;
   error: string | null;
+  /** What the Set up screen shows, while it's open and this phone may use it. */
+  setup: SetupState | null;
 }
 
 export interface LocalBridgeConnectionOptions {
@@ -111,6 +115,14 @@ export interface LocalBridgeConnectionOptions {
   /** How long to wait for an answer to a history request. Default 10 s. */
   requestTimeoutMs?: number;
 }
+
+/** What came of a change asked for on the Set up screen; `message` says what went wrong. */
+export interface SetupAnswer {
+  ok: boolean;
+  message: string;
+}
+
+const NOT_CONNECTED: SetupAnswer = { ok: false, message: "Not connected to the bridge right now. Try again in a moment." };
 
 type Phase = "challenge" | "auth" | "live";
 
@@ -165,6 +177,8 @@ export class LocalBridgeConnection extends BaseConnection {
   private lastMessageAt = 0;
   private state: BridgeState;
   private requestSeq = 0;
+  private setupWatched = false;
+  private pendingSetup = new Map<string, { resolve: (answer: SetupAnswer) => void; timer: unknown }>();
   private pending = new Map<string, { resolve: (answer: HistoryAnswer) => void; timer: unknown }>();
   /** Requests made just after connecting, waiting for the bridge's hello to say what it can do. */
   private helloWaiters = new Set<(arrived: boolean) => void>();
@@ -187,6 +201,7 @@ export class LocalBridgeConnection extends BaseConnection {
       placements: new Map(),
       errorCode: null,
       error: null,
+      setup: null,
     };
   }
 
@@ -268,6 +283,39 @@ export class LocalBridgeConnection extends BaseConnection {
   reportSubscription(report: Omit<SubscriptionReport, "type">): boolean {
     if (!this.state.subscription) return false;
     return this.send({ type: "subscription_report", ...report });
+  }
+
+  /** The Set up screen opened or closed: while it's open, the bridge says what it sees. */
+  watchSetup(on: boolean): void {
+    this.setupWatched = on;
+    if (on) this.askForSetup();
+    else {
+      this.send({ type: "setup_watch", on: false });
+      this.state = { ...this.state, setup: null };
+    }
+  }
+
+  private askForSetup(): void {
+    if (this.setupWatched && this.state.features?.includes("setup")) this.send({ type: "setup_watch", on: true });
+  }
+
+  /** Changes something on the bridge, from an owner's phone. */
+  setup(action: SetupAction): Promise<SetupAnswer> {
+    const requestId = `s${++this.requestSeq}`;
+    return new Promise((resolve) => {
+      // Adding a box waits for the box itself to answer.
+      const timer = this.scheduler.setTimeout(() => this.settleSetup(requestId, { ok: false, message: "The bridge didn't answer. Try again." }), 30_000);
+      this.pendingSetup.set(requestId, { resolve, timer });
+      if (!this.send({ type: "setup_do", requestId, action })) this.settleSetup(requestId, NOT_CONNECTED);
+    });
+  }
+
+  private settleSetup(requestId: string, answer: SetupAnswer): void {
+    const request = this.pendingSetup.get(requestId);
+    if (!request) return;
+    this.pendingSetup.delete(requestId);
+    this.scheduler.clearTimeout(request.timer);
+    request.resolve(answer);
   }
 
   /** Asks the bridge to delete all history. */
@@ -464,6 +512,7 @@ export class LocalBridgeConnection extends BaseConnection {
     this.clearTimer("pingTimer");
     this.stopLanProbe();
     for (const requestId of [...this.pending.keys()]) this.settle(requestId, { ok: false, reason: "offline" });
+    for (const requestId of [...this.pendingSetup.keys()]) this.settleSetup(requestId, NOT_CONNECTED);
     this.helloSettled(false);
     const socket = this.socket;
     this.socket = null;
@@ -570,6 +619,7 @@ export class LocalBridgeConnection extends BaseConnection {
         route: this.currentRoute?.kind ?? null,
         // Until this bridge's hello says what it can do.
         features: null,
+        setup: null,
         errorCode: null,
         error: null,
       };
@@ -604,9 +654,18 @@ export class LocalBridgeConnection extends BaseConnection {
         if (msg.relay !== undefined) this.updateRelay(msg.relay);
         this.emit({ type: "bridge", bridge: this.state });
         this.helloSettled(true);
+        this.askForSetup();
         break;
       case "history":
         this.handleHistory(msg);
+        break;
+      case "setup":
+        if (!this.setupWatched) break;
+        this.state = { ...this.state, setup: msg.setup };
+        this.emit({ type: "bridge", bridge: this.state });
+        break;
+      case "setup_result":
+        this.settleSetup(msg.requestId, { ok: msg.ok, message: msg.message });
         break;
       case "history_cleared":
         this.emit({ type: "history_cleared" });

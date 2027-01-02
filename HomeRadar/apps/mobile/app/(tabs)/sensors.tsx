@@ -59,7 +59,7 @@ function RadarRow({
   const area = areas.find((a) => a.id === radar.areaId);
   let reading: string;
   if (!frame) reading = "Waiting for data…";
-  else if (!frame.available) reading = "Offline (Home Assistant says unavailable)";
+  else if (!frame.available) reading = "Offline";
   else if (frame.targets.length === 0) reading = "No one detected";
   else reading = frame.targets.map((t) => `Target ${t.index}: x ${mm(t.x)}, y ${mm(t.y)}`).join("\n");
 
@@ -77,7 +77,7 @@ function RadarRow({
       <Txt variant="mono" selectable>
         {radar.id}_target_1_xy (or _x / _y)
       </Txt>
-      <Txt variant="caption">{area ? `Area: ${area.name}` : "No area set on this device in Home Assistant"}</Txt>
+      <Txt variant="caption">{area ? `Area: ${area.name}` : "No area set for this radar"}</Txt>
       <Txt
         variant="mono"
         color={frame?.available === false ? colors.warn : colors.text}
@@ -108,7 +108,7 @@ function RadarRow({
 }
 
 export default function SensorsScreen() {
-  const { config, mode, source, bridge, homeFloors, units } = useSession();
+  const { config, mode, source, bridge, direct, homeFloors, units } = useSession();
   if (!config) return null;
   const placedFloors = floorsTopDown(config).filter((f) => f.sensors.length > 0);
   const radars = bridge?.home?.radars ?? [];
@@ -122,11 +122,13 @@ export default function SensorsScreen() {
 
       {source === "bridge" ? (
         <Card>
-          <Txt variant="heading">Radars in Home Assistant</Txt>
+          <Txt variant="heading">{direct ? "Radars" : "Radars in Home Assistant"}</Txt>
           {radars.length === 0 ? (
             <Txt muted>
               {bridge?.home
-                ? "The bridge found no radars. It looks for sensors named like sensor.kitchen_radar_target_1_xy (or _target_1_x and _y), from ESPHome's LD2450 component. The README's guide (steps 4–7) shows how to build a room box."
+                ? direct
+                  ? "No room boxes yet. Add them under Set up, on the start screen."
+                  : "The bridge found no radars. It looks for sensors named like sensor.kitchen_radar_target_1_xy (or _target_1_x and _y), from ESPHome's LD2450 component. The README's guide (steps 4–7) shows how to build a room box."
                 : "Waiting for the bridge…"}
             </Txt>
           ) : (
@@ -156,7 +158,7 @@ export default function SensorsScreen() {
         <EmptyState
           icon="radio-outline"
           title="No radars yet"
-          body="Pair the HomeRadar Bridge to see the LD2450 radars from Home Assistant, then place each one on your plan: where it sits and which way it faces."
+          body="Pair the HomeRadar Bridge to see your radars, then place each one on your plan: where it sits and which way it faces."
         >
           {mode === "home" ? (
             <Button label="Pair with bridge" kind="secondary" icon="qr-code-outline" onPress={() => router.push("/pair")} />

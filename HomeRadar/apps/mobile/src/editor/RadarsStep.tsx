@@ -44,7 +44,7 @@ export function facingText(deg: number): string {
 
 function liveText(frame: RadarFrame | undefined): string {
   if (!frame) return "Waiting for its readings…";
-  if (!frame.available) return "Offline: Home Assistant says its sensors are unavailable.";
+  if (!frame.available) return "Offline: check its power and Wi-Fi.";
   if (frame.targets.length === 0) return "No one in view right now.";
   return frame.targets.length === 1 ? "Sees 1 person now (the dot on the plan)." : `Sees ${frame.targets.length} people now.`;
 }
@@ -242,7 +242,7 @@ export function RadarsStep({ ctx, floors, saveFloors, radars, frames, paired, in
       <Card>
         <Txt variant="heading">Pair the bridge first</Txt>
         <Txt muted>
-          Radars come from Home Assistant through the HomeRadar Bridge. Pair this phone with it, then come back to place
+          Radars come from the HomeRadar Bridge. Pair this phone with it, then come back to place
           them.
         </Txt>
         <Button label="Pair with bridge" icon="qr-code-outline" kind="secondary" onPress={() => router.push("/pair")} />
@@ -253,8 +253,9 @@ export function RadarsStep({ ctx, floors, saveFloors, radars, frames, paired, in
   } else if (known.length === 0) {
     body = (
       <Txt muted>
-        The bridge found no radars in Home Assistant. It looks for ESPHome LD2450 sensors named like
-        sensor.kitchen_radar_target_1_xy (or _target_1_x and _y).
+        The bridge has no radars yet. Without Home Assistant, add your room boxes under Set up, on the start screen. With
+        it, the bridge looks for ESPHome LD2450 sensors named like sensor.kitchen_radar_target_1_xy (or _target_1_x and
+        _y).
       </Txt>
     );
   } else {

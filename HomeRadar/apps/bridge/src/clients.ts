@@ -1,6 +1,10 @@
 import { randomBytes } from "node:crypto";
 import {
   IMAGE_CHUNK_BYTES,
+  checkSetupProof,
+  setupSealKey,
+  type BridgeFeature,
+  type SetupPhoneMessage,
   PAIR_APPROVAL_TTL_MS,
   PROTOCOL_VERSION,
   SecureChannel,
@@ -42,6 +46,7 @@ import type { PairingDesk } from "./approvals";
 import type { HistoryStore } from "./history";
 import type { HomeModel } from "./home";
 import type { PlanStore } from "./plans";
+import type { BridgeSetup } from "./setup";
 import type { BridgeStore } from "./store";
 import type { Subscriptions } from "./subscription";
 
@@ -81,6 +86,8 @@ interface PairingSession {
   label: string;
   transcript: PairTranscript | null;
   requestId: string | null;
+  /** It says it has the setup code, and will prove it. */
+  setup: boolean;
 }
 
 interface Session {
@@ -98,6 +105,8 @@ interface Session {
   /** Pictures being sent to this phone, one after another. */
   outgoing: Promise<void>;
   queuedImages: number;
+  /** Its Set up screen is open; the text last sent to it, so only changes go out. */
+  setupSent: string | null;
 }
 
 /** The `remote` of phones connected through the relay: the bridge never learns their address. */
@@ -117,6 +126,8 @@ export interface ClientHubOptions {
   relay?: () => RelayInfo | null;
   /** The household's plan (milestone 8): told to phones in hello; phones report purchases to it. */
   subscriptions?: Subscriptions;
+  /** Setting up from an owner's phone; only a standalone bridge has it. */
+  setup?: BridgeSetup;
   /** Pairing by approval on the setup page. Without it, pair requests are turned away. */
   pairing?: {
     desk: PairingDesk;
@@ -132,6 +143,7 @@ export interface ClientHubOptions {
  */
 export class ClientHub {
   private sessions = new Set<Session>();
+  private setupTimer: NodeJS.Timeout | null = null;
 
   constructor(
     private readonly store: BridgeStore,
@@ -171,6 +183,7 @@ export class ClientHub {
       upload: null,
       outgoing: Promise.resolve(),
       queuedImages: 0,
+      setupSent: null,
     };
     this.sessions.add(session);
     session.authTimer = setTimeout(() => this.reject(session, "timeout", "No authentication in time."), this.options.authTimeoutMs ?? 10_000);
@@ -197,6 +210,8 @@ export class ClientHub {
   }
 
   closeAll(): void {
+    if (this.setupTimer) clearInterval(this.setupTimer);
+    this.setupTimer = null;
     for (const session of this.sessions) this.drop(session);
   }
 
@@ -205,7 +220,7 @@ export class ClientHub {
     if (!message) return this.drop(session);
 
     if (!session.channel) {
-      if (message.type === "pair_hello" || message.type === "pair_nonce") return this.onPairMessage(session, message);
+      if (message.type === "pair_hello" || message.type === "pair_nonce" || message.type === "pair_setup") return this.onPairMessage(session, message);
       if (message.type !== "auth" || session.deviceId !== null || session.pairing) return this.drop(session);
       if (message.protocol !== PROTOCOL_VERSION) {
         return this.reject(session, "protocol", `This bridge speaks protocol ${PROTOCOL_VERSION}.`);
@@ -269,6 +284,10 @@ export class ClientHub {
       await this.onHistoryMessage(session, phoneMessage);
       return;
     }
+    if (phoneMessage.type === "setup_watch" || phoneMessage.type === "setup_do") {
+      await this.onSetupMessage(session, phoneMessage);
+      return;
+    }
     if (phoneMessage.type === "subscription_report") {
       await this.onSubscriptionReport(phoneMessage);
       return;
@@ -278,7 +297,12 @@ export class ClientHub {
 
   // --- pairing by approval (milestone 7) --------------------------------------
 
-  private onPairMessage(session: Session, message: PairPhoneMessage): void {
+  /** Only a bridge that can be set up from a phone honours a setup code. */
+  private get setupSecret(): string | null {
+    return this.options.setup ? this.store.setupSecret : null;
+  }
+
+  private onPairMessage(session: Session, message: PairPhoneMessage): void | Promise<void> {
     const pairing = this.options.pairing;
     const deny = (reason: PairDeniedReason, text: string) => {
       this.sendPlain(session, { type: "pair_denied", reason, message: text });
@@ -289,18 +313,35 @@ export class ClientHub {
       if (message.protocol !== PROTOCOL_VERSION) return deny("protocol", `This bridge speaks protocol ${PROTOCOL_VERSION}.`);
       // Through the relay anyone could knock; pairing stays on the home network.
       if (!pairing || session.remote === RELAY_REMOTE) return deny("not_here", "Pair on your home network.");
-      if (pairing.desk.full) return deny("busy", "Too many pairing requests are waiting.");
+      const setup = message.setup === true;
+      if (setup && !this.setupSecret) return deny("setup_code", "This setup code has been used.");
+      if (!setup && pairing.desk.full) return deny("busy", "Too many pairing requests are waiting.");
       const keys = newPairKeys(random);
       const bridgeNonce = newPairNonce(random);
-      session.pairing = { keys, phonePub: message.pub, bridgeNonce, label: message.label ?? "", transcript: null, requestId: null };
+      session.pairing = { keys, phonePub: message.pub, bridgeNonce, label: message.label ?? "", transcript: null, requestId: null, setup };
       this.restartTimer(session, this.options.authTimeoutMs ?? 10_000, () => this.drop(session));
       this.sendPlain(session, { type: "pair_commit", pub: keys.pub, commit: pairCommitment(keys.pub, message.pub, bridgeNonce) });
       return;
     }
     const pending = session.pairing;
-    if (!pending || pending.transcript || !pairing) return this.drop(session);
-    if (pairing.desk.full) return deny("busy", "Too many pairing requests are waiting.");
+    if (!pending || !pairing) return this.drop(session);
+    if (message.type === "pair_setup") {
+      const secret = this.setupSecret;
+      if (!pending.setup || !pending.transcript) return this.drop(session);
+      pending.setup = false;
+      if (!secret || !checkSetupProof(message.proof, secret, this.store.bridgeId, pending.transcript)) {
+        return deny("setup_code", "This setup code doesn't work any more.");
+      }
+      return this.approvePairing(session, secret);
+    }
+    if (pending.transcript) return this.drop(session);
+    if (!pending.setup && pairing.desk.full) return deny("busy", "Too many pairing requests are waiting.");
     pending.transcript = { phonePub: pending.phonePub, bridgePub: pending.keys.pub, phoneNonce: message.nonce, bridgeNonce: pending.bridgeNonce };
+    if (pending.setup) {
+      // Nothing to approve: the phone proves it has the setup code next.
+      this.sendPlain(session, { type: "pair_reveal", nonce: pending.bridgeNonce });
+      return;
+    }
     const requestId = pairing.desk.add(
       { label: pending.label || "A phone", code: pairingCode(pending.transcript), remote: session.remote, createdAt: Date.now() },
       {
@@ -317,11 +358,11 @@ export class ClientHub {
     this.options.log?.(`Pairing request from ${session.remote}: approve it on the setup page`);
   }
 
-  private async approvePairing(session: Session): Promise<void> {
+  private async approvePairing(session: Session, setupSecret: string | null = null): Promise<void> {
     const pending = session.pairing;
     const pairing = this.options.pairing;
     if (!pending?.transcript || !pairing || !this.sessions.has(session)) return;
-    const device = await this.store.createDevice(Date.now(), "phone", pending.label);
+    const device = await this.store.createDevice(Date.now(), "phone", pending.label, setupSecret !== null);
     const relay = this.options.relay?.() ?? null;
     const info: PairingInfo = {
       bridgeId: this.store.bridgeId,
@@ -332,9 +373,10 @@ export class ClientHub {
       key: device.key,
       ...(relay ? { relay } : {}),
     };
-    const sealed = sealPairing(pairSealKey(pending.keys.secretKey, pending.phonePub, pending.transcript), info, random);
+    const sealKey = pairSealKey(pending.keys.secretKey, pending.phonePub, pending.transcript);
+    const sealed = sealPairing(setupSecret ? setupSealKey(setupSecret, sealKey) : sealKey, info, random);
     this.sendPlain(session, { type: "pair_approved", ...sealed });
-    this.options.log?.(`Pairing approved: ${device.label}`);
+    this.options.log?.(`${setupSecret ? "Paired with the setup code" : "Pairing approved"}: ${device.label}`);
     // The phone hangs up and connects again with its new key; don't wait long.
     this.restartTimer(session, 5_000, () => this.drop(session));
   }
@@ -342,6 +384,64 @@ export class ClientHub {
   private restartTimer(session: Session, ms: number, then: () => void): void {
     if (session.authTimer) clearTimeout(session.authTimer);
     session.authTimer = setTimeout(then, ms);
+  }
+
+  // --- setting up from an owner's phone ----------------------------------------
+
+  /** Owners set the bridge up at home only: away from home a phone just looks. */
+  private maySetUp(session: Session): boolean {
+    return (
+      this.options.setup !== undefined &&
+      session.remote !== RELAY_REMOTE &&
+      session.deviceId !== null &&
+      this.store.findDevice(session.deviceId)?.owner === true
+    );
+  }
+
+  private async onSetupMessage(session: Session, message: SetupPhoneMessage): Promise<void> {
+    const setup = this.options.setup;
+    const allowed = this.maySetUp(session);
+    if (message.type === "setup_watch") {
+      session.setupSent = message.on && allowed ? "" : null;
+      this.sendSetup();
+      return;
+    }
+    const { requestId, action } = message;
+    if (!setup || !allowed) {
+      this.sendSealed(session, { type: "setup_result", requestId, ok: false, message: "This phone can't change settings. Ask whoever set HomeRadar up." });
+      return;
+    }
+    let problem = "";
+    try {
+      await setup.run(action);
+    } catch (error) {
+      problem = (error as Error).message;
+    }
+    // What changed first, so the screen is right by the time it hears it worked.
+    this.sendSetup();
+    this.sendSealed(session, { type: "setup_result", requestId, ok: problem === "", message: problem });
+  }
+
+  /** Sends open Set up screens what's new, and keeps doing so while there are any. */
+  private sendSetup(): void {
+    const setup = this.options.setup;
+    const watching = [...this.sessions].filter((s) => s.setupSent !== null && s.channel);
+    for (const session of watching) {
+      if (!setup || !this.maySetUp(session)) {
+        session.setupSent = null;
+        continue;
+      }
+      const state = setup.state(session.deviceId);
+      const text = JSON.stringify(state);
+      if (text === session.setupSent) continue;
+      session.setupSent = text;
+      this.sendSealed(session, { type: "setup", setup: state });
+    }
+    if (watching.length > 0) this.setupTimer ??= setInterval(() => this.sendSetup(), 1_000);
+    else if (this.setupTimer) {
+      clearInterval(this.setupTimer);
+      this.setupTimer = null;
+    }
   }
 
   // --- activity history ------------------------------------------------------
@@ -399,15 +499,19 @@ export class ClientHub {
       bridgeName: this.options.bridgeName,
       version: this.options.version,
       protocol: PROTOCOL_VERSION,
-      features: this.history ? ["history"] : [],
+      features: [
+        ...(this.history ? (["history"] satisfies BridgeFeature[]) : []),
+        ...(this.options.setup ? (["direct"] satisfies BridgeFeature[]) : []),
+        ...(this.maySetUp(session) ? (["setup"] satisfies BridgeFeature[]) : []),
+      ],
       relay: this.options.relay?.() ?? null,
       role: session.role,
       ...(subscription ? { subscription } : {}),
     };
   }
 
-  /** Remote access was turned on or off: tell connected phones, so they save (or forget) the relay. */
-  remoteChanged(): void {
+  /** Remote access or the owners changed: tell connected phones what they can use now. */
+  helloAgain(): void {
     for (const session of this.sessions) if (session.channel) this.sendSealed(session, this.hello(session));
   }
 

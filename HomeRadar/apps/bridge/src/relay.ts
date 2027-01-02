@@ -285,7 +285,7 @@ export class RemoteAccess {
 
   constructor(
     private readonly store: BridgeStore,
-    private readonly hub: Pick<ClientHub, "handle" | "remoteChanged" | "closeRemote">,
+    private readonly hub: Pick<ClientHub, "handle" | "helloAgain" | "closeRemote">,
     private readonly log?: (message: string) => void,
     private readonly clientOptions: Partial<RelayClientOptions> = {},
   ) {}
@@ -322,14 +322,14 @@ export class RemoteAccess {
     await this.store.enableRemote(url);
     this.log?.(`Remote access turned on (relay ${relayHost({ url, relayId: "x" })})`);
     this.start();
-    this.hub.remoteChanged();
+    this.hub.helloAgain();
   }
 
   async disable(): Promise<void> {
     this.stopClient();
     await this.store.disableRemote();
     this.log?.("Remote access turned off");
-    this.hub.remoteChanged();
+    this.hub.helloAgain();
   }
 
   stop(): void {

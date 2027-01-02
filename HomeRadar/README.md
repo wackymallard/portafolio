@@ -929,7 +929,8 @@ corners), type **32** ft and tap **Set scale**. Draw the rooms on top.
 ### Without Home Assistant (early)
 
 The bridge can also talk to the room boxes itself: the first step toward a
-kit that doesn't need Home Assistant. It's off unless you turn it on. See [`docs/KIT.md`](docs/KIT.md).
+kit that doesn't need Home Assistant. You set it up from the app. It's off
+unless you turn it on. See [`docs/KIT.md`](docs/KIT.md).
 
 ## Wall screens (the dashboard)
 

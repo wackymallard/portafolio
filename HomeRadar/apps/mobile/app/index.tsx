@@ -83,7 +83,7 @@ export default function Welcome() {
       </Card>
 
       <Card>
-        <Txt variant="heading">Home Assistant bridge</Txt>
+        <Txt variant="heading">HomeRadar Bridge</Txt>
         {paired ? (
           <>
             <View style={styles.paired}>
@@ -100,6 +100,9 @@ export default function Welcome() {
                 ? `Away from home: through the relay ${relayHost(paired.relay)}`
                 : "Away from home: off (turn on Remote access on the bridge's setup page, then connect once at home)"}
             </Txt>
+            {session.direct ? (
+              <Button label="Set up boxes, people and phones" kind="secondary" icon="construct-outline" onPress={() => router.push("/manage")} testID="open-setup" />
+            ) : null}
             <View style={styles.planRow}>
               <Txt variant="caption" style={styles.planText} testID="plan-line">
                 {planLine(session.subscription) ?? "Plans: longer activity history and the map away from home"}
@@ -127,9 +130,9 @@ export default function Welcome() {
         ) : (
           <>
             <Txt muted>
-              The HomeRadar Bridge reads Home Assistant for you and sends live positions to this phone over your home
-              network. Start it and add yourself under People on its setup page. Then tap Pair: this phone asks, and you
-              approve on the setup page.
+              The HomeRadar Bridge sends live positions to this phone over your home network. Scan its setup code if it
+              came with one. Otherwise start it, tap Pair, and approve this phone on the bridge's setup page or on a phone
+              that's already set up.
             </Txt>
             <Button
               label="Pair with bridge"

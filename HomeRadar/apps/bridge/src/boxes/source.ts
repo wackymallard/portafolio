@@ -1,5 +1,5 @@
 import { EventEmitter } from "node:events";
-import type { HaRegistries, HaState, HaStatus } from "@homeradar/core";
+import type { HaRegistries, HaState, HaStatus, SetupBoxStatus } from "@homeradar/core";
 import {
   EncryptionKeyInvalidError,
   EncryptionRequiredError,
@@ -286,6 +286,11 @@ export class DirectSource extends EventEmitter implements HomeSource {
 
   problem(id: string): BoxProblem | null {
     return this.links.get(id)?.problem ?? null;
+  }
+
+  boxStatus(id: string): SetupBoxStatus {
+    const link = this.links.get(id);
+    return link?.connected ? "connected" : (link?.problem ?? "connecting");
   }
 
   /** Boxes announcing themselves on the network that haven't been added. */

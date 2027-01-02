@@ -1,4 +1,5 @@
 import {
+  claimBridge,
   createEmptyFloor,
   createHomeConfig,
   DEFAULT_FLOOR_NAMES,
@@ -6,6 +7,7 @@ import {
   DemoConnection,
   EMPTY_SYNC_RECORD,
   LocalBridgeConnection,
+  PairRequestError,
   parsePairingLink,
   parseSubscriptionInfo,
   PlanSync,
@@ -23,6 +25,9 @@ import {
   type PlanSyncStatus,
   type PlanReport,
   type RelayInfo,
+  type SetupAction,
+  type SetupAnswer,
+  type SetupCode,
   type Snapshot,
   type SubscriptionInfo,
   type UnitSystem,
@@ -73,6 +78,8 @@ export interface SessionValue {
    * last time. Null if never heard (not paired, or a bridge older than 0.8).
    */
   subscription: SubscriptionInfo | null;
+  /** The paired bridge reads the room boxes itself: there is no Home Assistant to talk about. */
+  direct: boolean;
   paused: boolean;
   /** Floors of your own house, saved on this phone. */
   homeFloors: Floor[];
@@ -109,7 +116,13 @@ export interface SessionValue {
   pairBridge(link: string, options?: { screen?: boolean }): Promise<PairResult>;
   /** Saves a pairing the bridge sent after someone tapped Approve on its setup page. */
   savePairing(info: PairingInfo): Promise<PairResult>;
+  /** Uses a bridge's setup code, which makes this phone the one that can set it up. */
+  claimBridge(code: SetupCode, label: string): Promise<PairResult>;
   forgetBridge(): Promise<void>;
+  /** The Set up screen opened or closed: fills in (or empties) bridge.setup. */
+  watchSetup(on: boolean): void;
+  /** Changes something on the bridge from the Set up screen. */
+  setup(action: SetupAction): Promise<SetupAnswer>;
   /**
    * Room visits overlapping [from, to) from the bridge (or the demo). Nothing
    * is kept on the phone: each call asks again.
@@ -147,6 +160,31 @@ function pageLocation(): { protocol: string; hostname: string; port: string } | 
   return { protocol: location.protocol, hostname: location.hostname, port: typeof location.port === "string" ? location.port : "" };
 }
 
+/** Looks for this bridge on the Wi-Fi for a few seconds. Null where the app can't look (Expo Go, the web). */
+function findBridgeHost(bridgeId: string): Promise<string | null> {
+  if (!isDiscoveryAvailable()) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    let stop: (() => void) | null = null;
+    let settled = false;
+    const done = (host: string | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      // The first answer can come before browseBridges returns.
+      setTimeout(() => stop?.(), 0);
+      resolve(host);
+    };
+    const timer = setTimeout(() => done(null), 8_000);
+    stop = browseBridges(
+      (found) => {
+        const bridge = found.find((b) => b.bridgeId === bridgeId);
+        if (bridge) done(bridge.host);
+      },
+      () => done(null),
+    );
+  });
+}
+
 function phoneLocale(): string | undefined {
   try {
     return Intl.DateTimeFormat().resolvedOptions().locale;
@@ -164,6 +202,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [bridge, setBridge] = useState<BridgeState | null>(null);
   const [savedAreas, setSavedAreas] = useState<HaArea[]>([]);
   const [savedSubscription, setSavedSubscription] = useState<SubscriptionInfo | null>(null);
+  const [savedDirect, setSavedDirect] = useState(false);
   const [paused, setPausedState] = useState(false);
   const [homeFloors, setHomeFloors] = useState<Floor[]>(defaultFloors);
   const [planLoaded, setPlanLoaded] = useState(false);
@@ -178,6 +217,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const connectionRef = useRef<HomeConnection | null>(null);
   const unsubscribeRef = useRef<(() => void) | null>(null);
   const planSyncRef = useRef<PlanSync | null>(null);
+  const setupWatchedRef = useRef(false);
   const pausedRef = useRef(false);
   const pendingRef = useRef<Snapshot | null>(null);
   const homeFloorsRef = useRef(homeFloors);
@@ -186,7 +226,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const modeRef = useRef(mode);
   modeRef.current = mode;
   /** Everything saved in plan.json, kept here so each save writes all of it. */
-  const storedRef = useRef<{ darkPlan: boolean; units?: UnitSystem; unknownDots?: UnknownDots; sync: PlanSyncRecord; areas?: HaArea[]; subscription?: SubscriptionInfo }>({
+  const storedRef = useRef<{ darkPlan: boolean; units?: UnitSystem; unknownDots?: UnknownDots; sync: PlanSyncRecord; areas?: HaArea[]; subscription?: SubscriptionInfo; direct?: boolean }>({
     darkPlan: true,
     sync: EMPTY_SYNC_RECORD,
   });
@@ -206,6 +246,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       sync: stored.sync,
       areas: stored.areas,
       subscription: stored.subscription,
+      direct: stored.direct,
     };
     const next = saveChainRef.current.then(() => savePlan(plan));
     saveChainRef.current = next.catch((error: unknown) => console.warn("HomeRadar: couldn't save the plan", error));
@@ -225,6 +266,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
         sync: plan.sync ?? EMPTY_SYNC_RECORD,
         areas: plan.areas,
         subscription: parseSubscriptionInfo(plan.subscription) ?? undefined,
+        direct: plan.direct === true,
       };
       // Pictures from before milestone 3 get their fingerprint, so they can be shared.
       const fingerprinted = await fingerprintImages(floors);
@@ -237,6 +279,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setUnknownDotsState(plan.unknownDots === "hide" ? "hide" : "show");
       setSavedAreas(plan.areas ?? []);
       setSavedSubscription(storedRef.current.subscription ?? null);
+      setSavedDirect(storedRef.current.direct === true);
       if (fingerprinted) await persist();
     })()
       .catch((error: unknown) => console.warn("HomeRadar: couldn't load the plan", error))
@@ -285,6 +328,19 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [persist],
   );
 
+  /** Keeps whether the bridge works without Home Assistant, for the words and buttons shown before it answers. */
+  const rememberDirect = useCallback(
+    (features: readonly string[] | null) => {
+      if (!features) return;
+      const direct = features.includes("direct");
+      if ((storedRef.current.direct ?? false) === direct) return;
+      storedRef.current = { ...storedRef.current, direct };
+      setSavedDirect(direct);
+      void persist();
+    },
+    [persist],
+  );
+
   /** Remote access changed on the bridge: keep (or drop) the relay with the pairing. */
   const rememberRelay = useCallback(async (relay: RelayInfo | null) => {
     const current = pairingRef.current;
@@ -324,6 +380,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
             setBridge(event.bridge);
             rememberAreas(event.bridge.home?.areas);
             rememberSubscription(event.bridge.subscription);
+            rememberDirect(event.bridge.features);
             break;
           case "plan":
             sync?.handle(event.message);
@@ -350,9 +407,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       setBridge(null);
       setHistoryVersion((v) => v + 1);
       pendingRef.current = null;
+      if (setupWatchedRef.current && connection instanceof LocalBridgeConnection) connection.watchSetup(true);
       void connection.connect();
     },
-    [disconnect, rememberAreas, rememberRelay, rememberSubscription],
+    [disconnect, rememberAreas, rememberDirect, rememberRelay, rememberSubscription],
   );
 
   useEffect(() => disconnect, [disconnect]);
@@ -573,12 +631,47 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     [keepPairing],
   );
 
+  const claim = useCallback(
+    async (code: SetupCode, label: string): Promise<PairResult> => {
+      const request = (hosts: string[]) => claimBridge({ ...code, hosts }, { label, random: randomBytes, socketFactory: (url) => new WebSocket(url) }).result;
+      try {
+        let info: PairingInfo;
+        try {
+          info = await request(code.hosts);
+        } catch (error) {
+          if (!(error instanceof PairRequestError) || error.code !== "unreachable") throw error;
+          // A sticker only knows the bridge's name, which some Wi-Fi routers don't pass on: look for it.
+          const host = await findBridgeHost(code.bridgeId);
+          if (!host) throw error;
+          info = await request([host]);
+        }
+        return await keepPairing(info);
+      } catch (error) {
+        return { ok: false, error: error instanceof PairRequestError ? error.message : "Setting up didn't work. Try again." };
+      }
+    },
+    [keepPairing],
+  );
+
+  const watchSetup = useCallback((on: boolean) => {
+    setupWatchedRef.current = on;
+    const connection = connectionRef.current;
+    if (connection instanceof LocalBridgeConnection) connection.watchSetup(on);
+  }, []);
+
+  const setup = useCallback(async (action: SetupAction): Promise<SetupAnswer> => {
+    const connection = connectionRef.current;
+    if (!(connection instanceof LocalBridgeConnection)) return { ok: false, message: "Not connected to the bridge right now." };
+    return connection.setup(action);
+  }, []);
+
   const forgetBridge = useCallback(async () => {
     await clearCredentials();
     setPairing(null);
     pairingRef.current = null;
     // The area list came from that bridge's Home Assistant: don't keep it.
-    storedRef.current = { ...storedRef.current, areas: undefined, subscription: undefined };
+    storedRef.current = { ...storedRef.current, areas: undefined, subscription: undefined, direct: undefined };
+    setSavedDirect(false);
     setSavedAreas([]);
     // So is its plan.
     setSavedSubscription(null);
@@ -639,6 +732,8 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const areas = bridge?.home?.areas ?? savedAreas;
   const subscription = (source === "bridge" ? bridge?.subscription : null) ?? (pairing ? savedSubscription : null);
 
+  const direct = (source === "bridge" ? bridge?.features?.includes("direct") : undefined) ?? (pairing !== null && savedDirect);
+
   const value = useMemo<SessionValue>(
     () => ({
       mode,
@@ -649,6 +744,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       bridge,
       areas,
       subscription,
+      direct,
       paused,
       homeFloors,
       planLoaded,
@@ -672,7 +768,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       saveHomeFloors,
       pairBridge,
       savePairing,
+      claimBridge: claim,
       forgetBridge,
+      watchSetup,
+      setup,
       history,
       clearHistory,
       historyVersion,
@@ -687,6 +786,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       bridge,
       areas,
       subscription,
+      direct,
       paused,
       homeFloors,
       planLoaded,
@@ -710,7 +810,10 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       saveHomeFloors,
       pairBridge,
       savePairing,
+      claim,
       forgetBridge,
+      watchSetup,
+      setup,
       history,
       clearHistory,
       historyVersion,

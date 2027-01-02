@@ -22,8 +22,8 @@ function Field({ label, value, mono, testID }: { label: string; value: string; m
 /** The raw readings behind one person's position, so a wrong room can be traced. */
 function RawPresence({ placement, now, personId }: { placement: PersonPlacement | undefined; now: number; personId: string }) {
   const presence = placement?.presence;
-  if (!presence) return <Field label="Bermuda state" value="Waiting for the bridge…" />;
-  const state = presence.state === null ? "Sensor not found in Home Assistant" : JSON.stringify(presence.state);
+  if (!presence) return <Field label="Phone's room" value="Waiting for the bridge…" />;
+  const state = presence.state === null ? "Phone sensor not found" : JSON.stringify(presence.state);
   const area = presence.areaId
     ? `${presence.areaName} (${presence.areaId})`
     : presence.areaName
@@ -35,8 +35,8 @@ function RawPresence({ placement, now, personId }: { placement: PersonPlacement 
     : "No room on your plan";
   return (
     <>
-      <Field label="Bermuda state" value={state} mono testID={`raw-state-${personId}`} />
-      <Field label="Home Assistant area" value={area} />
+      <Field label="Phone's room" value={state} mono testID={`raw-state-${personId}`} />
+      <Field label="Area" value={area} />
       <Field label="Room on your plan" value={room} testID={`raw-room-${personId}`} />
       {presence.since ? <Field label="Last changed" value={`${formatDuration(now - presence.since)} ago`} /> : null}
     </>
@@ -44,7 +44,7 @@ function RawPresence({ placement, now, personId }: { placement: PersonPlacement 
 }
 
 export default function PeopleScreen() {
-  const { config, snapshot, mode, source, bridge, unknownDots, setUnknownDots } = useSession();
+  const { config, snapshot, mode, source, bridge, direct, unknownDots, setUnknownDots } = useSession();
   if (!config) return null;
   const live = source === "bridge";
   const placements = live ? bridge?.placements : undefined;
@@ -58,14 +58,20 @@ export default function PeopleScreen() {
         {mode === "demo"
           ? "The pretend household in the sample house."
           : live
-            ? "People are set up on the bridge's setup page. Each one follows their phone's Bermuda area sensor."
+            ? direct
+              ? "Each person follows their phone. Add people under Set up, on the start screen."
+              : "People are set up on the bridge's setup page. Each one follows their phone's Bermuda area sensor."
             : "Simulated until you pair the bridge. Each person is matched to their phone's Bermuda area sensor."}
       </Txt>
       {live && config.people.length === 0 ? (
         <EmptyState
           icon="people-outline"
           title={bridge?.home ? "No people yet" : "Waiting for the bridge"}
-          body="On the bridge's setup page (http://localhost:8099 on the computer running it), add each person with their phone's Bermuda area sensor. They show up here right away."
+          body={
+            direct
+              ? "Add each person and their phone under Set up, on the start screen. They show up here right away."
+              : "On the bridge's setup page (http://localhost:8099 on the computer running it), add each person with their phone's Bermuda area sensor. They show up here right away."
+          }
         />
       ) : null}
       {config.people.map((person) => {
@@ -113,8 +119,8 @@ export default function PeopleScreen() {
         {mode === "demo"
           ? "In the demo, a visitor walks in now and then: a “?” dot, since their phone isn't one of the household's."
           : live
-            ? "If someone is in the wrong room, compare the Bermuda state above with your room names, or link the room to an area in the plan editor."
-            : "Pair the bridge to see real people from Home Assistant."}
+            ? "If someone is in the wrong room, compare the phone's room above with your room names, or link the room to an area in the plan editor."
+            : "Pair the bridge to see real people."}
       </Txt>
     </Screen>
   );

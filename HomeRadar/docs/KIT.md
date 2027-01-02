@@ -12,10 +12,10 @@ hardware. Both use the same bridge, app, floor plans and room boxes.
 | # | Step | State |
 | --- | --- | --- |
 | 1 | The Pi reads the room boxes itself | **Built**, see below. Not tried on real hardware |
-| 2 | The Pi works out who is who from their phones (Bermuda's job today) | **Built**, see below. Not tried with a real phone; adding one still needs a key from a Mac |
-| 3 | Setup from the app: the setup page opens only on the bridge's own computer, which a Pi with no screen doesn't have. Getting a phone's key without a Mac belongs here too | Next |
-| 4 | Room boxes that arrive programmed: join Wi-Fi from the phone, each with its own key on a sticker, updates from the Pi | |
-| 5 | A ready-made memory card for the Pi that starts HomeRadar by itself and updates safely | |
+| 2 | The Pi works out who is who from their phones (Bermuda's job today) | **Built**, see below. Not tried with a real phone |
+| 3 | Setup from the app, for a Pi with no screen, including getting a phone's key without a Mac | **Built**, see below. Not tried with a real Pi or phone |
+| 4 | Room boxes that arrive programmed: join Wi-Fi from the phone, each with its own key on a sticker, updates from the Pi | Next |
+| 5 | A ready-made memory card for the Pi that starts HomeRadar by itself and updates safely. Also: a way to reset a Pi whose only owner phone is lost (see step 3) | |
 | 6 | A few kits in other people's homes | |
 | 7 | Clearances to sell, final parts, packaging, support | Ask about these before buying parts in bulk |
 
@@ -34,8 +34,6 @@ then has a **Room boxes** card in place of Home Assistant:
 - A box sends its radar readings to both at once, so the radar side can be
   tried beside a working Home Assistant without changing the boxes. Its
   Bluetooth goes to one listener only: see step 2.
-
-**Not yet:** the app's own help texts still mention Home Assistant.
 
 The bridge uses [`esphome-client`](https://github.com/hjdhjd/esphome-client)
 (ISC licence, no dependencies of its own). Keys are kept in `bridge.json`,
@@ -79,11 +77,58 @@ rooms 7 m apart with a noisy, often silent phone. At least 99% had no false
 room changes, and 95% showed the new room within 25 seconds of setting off
 (8 of those are the walk). Real walls, pockets and phones will be worse.
 
-**For a kit, the key is the problem.** Buyers won't dig in a Mac's Keychain,
-and many have no Mac. A phone hands over its key when it pairs over
-Bluetooth, which the community
-[IRK Capture](https://github.com/DerekSeaman/irk-capture) program for ESP32
-boards uses. The Pi, or a room box, could do the same during setup.
+Step 3 gets the key without a Mac.
+
+## Step 3: setup from a phone
+
+- **The setup code.** `pnpm --filter @homeradar/bridge setup-code` prints a QR
+  code for the sticker (with the bridge stopped). A Pi with a screen also
+  shows it on the setup page. The first phone to scan it, with the phone's own
+  camera or in the app, becomes an **owner**. Then the code stops working.
+- **The app's Set up screen** (start screen, **Set up boxes, people and
+  phones**). An owner adds and removes room boxes, people and other phones,
+  and can make another phone an owner. Other phones only see the map. It works
+  at home only, not through the relay.
+- **A phone's key by Bluetooth.** **Add a person** makes the Pi show up in
+  that phone's Bluetooth settings as "HomeRadar" and a number. Tap it, tap
+  Pair, and the Pi reads the key and forgets the phone. It does what
+  [IRK Capture](https://github.com/DerekSeaman/irk-capture) does on an ESP32,
+  including calling itself a heart rate monitor, which iPhones list.
+
+**Turning on the Bluetooth part** on a Raspberry Pi (step 5's card will do
+this by itself). The helper needs root, so give it a copy only root can change,
+and allow only that. Replace `pi` with the account that runs the bridge:
+
+```bash
+sudo apt install python3-dbus python3-gi
+sudo install -D -o root -g root -m 755 apps/bridge/scripts/phone-key.py /opt/homeradar/phone-key.py
+echo 'pi ALL=(root) NOPASSWD: /usr/bin/python3 /opt/homeradar/phone-key.py ""' | sudo tee /etc/sudoers.d/homeradar
+sudo visudo -c
+```
+
+Then in `.env`:
+`BRIDGE_PHONE_KEY_COMMAND=sudo -n /usr/bin/python3 /opt/homeradar/phone-key.py`
+
+**Limits for now**
+
+- A lost phone: if it was the only owner, only the setup page on the Pi
+  itself can make a new setup code. So make a second phone an owner. The card
+  in step 5 needs a reset that works with no screen.
+- The sticker is for the first phone only, so a second-hand kit needs that
+  reset too.
+- Remote access and pairing wall screens are still on the setup page only.
+- Anyone within Bluetooth range could pair during the 3 minutes it waits, and
+  would be added under that person's name. Check the phone itself says it
+  paired; if not, remove the person and try again.
+
+**What was tested:** the built bridge and the app's web version together, from
+the printed setup code to a connected (pretend) room box, a person added over
+Bluetooth, and a second phone approved. The Bluetooth helper ran against a
+stand-in for the Pi's Bluetooth service (`apps/bridge/scripts/tests`), with
+the key and address from the Bluetooth specification's sample. Someone in the
+middle of the setup exchange was tried too, and got nowhere. **Not tested:** a
+real iPhone pairing with a real Pi, which is the riskiest part, and scanning
+with a camera.
 
 ## Before selling
 

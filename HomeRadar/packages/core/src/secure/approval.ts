@@ -48,12 +48,14 @@ const KEY_BYTES = 32;
 const SEAL_NONCE_BYTES = 24;
 const LABEL_MAX = 40;
 
-export type PairDeniedReason = "denied" | "expired" | "busy" | "not_here" | "protocol";
+export type PairDeniedReason = "denied" | "expired" | "busy" | "not_here" | "protocol" | "setup_code";
 
 /** Plain JSON from a phone that wants to pair (instead of auth). */
 export type PairPhoneMessage =
-  | { type: "pair_hello"; protocol: number; pub: string; label?: string }
-  | { type: "pair_nonce"; nonce: string };
+  | { type: "pair_hello"; protocol: number; pub: string; label?: string; setup?: true }
+  | { type: "pair_nonce"; nonce: string }
+  /** In place of waiting for Approve: proof of the bridge's setup code (setupCode.ts). */
+  | { type: "pair_setup"; proof: string };
 
 /** Plain JSON from the bridge while pairing. */
 export type PairBridgeMessage =
@@ -173,7 +175,10 @@ export function parsePairPhoneMessage(value: Record<string, unknown>): PairPhone
   if (value.type === "pair_hello") {
     if (typeof value.protocol !== "number" || !decodeExact(value.pub, KEY_BYTES)) return null;
     const label = cleanPairLabel(value.label);
-    return { type: "pair_hello", protocol: value.protocol, pub: value.pub as string, ...(label ? { label } : {}) };
+    return { type: "pair_hello", protocol: value.protocol, pub: value.pub as string, ...(label ? { label } : {}), ...(value.setup === true ? { setup: true as const } : {}) };
+  }
+  if (value.type === "pair_setup") {
+    return decodeExact(value.proof, 32) ? { type: "pair_setup", proof: value.proof as string } : null;
   }
   if (value.type === "pair_nonce") {
     if (!decodeExact(value.nonce, NONCE_BYTES)) return null;
@@ -182,7 +187,7 @@ export function parsePairPhoneMessage(value: Record<string, unknown>): PairPhone
   return null;
 }
 
-const DENIED_REASONS = new Set<PairDeniedReason>(["denied", "expired", "busy", "not_here", "protocol"]);
+const DENIED_REASONS = new Set<PairDeniedReason>(["denied", "expired", "busy", "not_here", "protocol", "setup_code"]);
 
 export function parsePairBridgeMessage(value: Record<string, unknown>): PairBridgeMessage | null {
   switch (value.type) {

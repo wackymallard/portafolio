@@ -60,6 +60,8 @@ export default function RootLayout() {
             <Stack.Screen name="plan/index" options={{ title: "Floor plans" }} />
             <Stack.Screen name="plan/[floorId]" options={{ title: "Edit floor plan" }} />
             <Stack.Screen name="pair" options={{ title: "Pair with bridge" }} />
+            <Stack.Screen name="manage" options={{ title: "Set up" }} />
+            <Stack.Screen name="setup" options={{ title: "Set up" }} />
             <Stack.Screen name="plans" options={{ title: "Plans" }} />
             <Stack.Screen name="dashboard" options={{ headerShown: false, title: "HomeRadar" }} />
           </Stack>

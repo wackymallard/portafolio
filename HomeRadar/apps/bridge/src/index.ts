@@ -8,6 +8,7 @@ import { UnconfiguredSource, type HomeSource } from "./home";
 import { advertise } from "./mdns";
 import { PlanStore } from "./plans";
 import { BRIDGE_VERSION, startBridgeServer } from "./server";
+import { printSetupCode } from "./setupCode";
 import { BridgeStore } from "./store";
 import { Subscriptions } from "./subscription";
 
@@ -17,6 +18,15 @@ const config = loadConfig();
 for (const warning of config.warnings) log(`Warning: ${warning}`);
 
 const store = await BridgeStore.open(config.dataDir);
+if (process.argv.includes("--setup-code")) {
+  try {
+    await printSetupCode(store, config, process.argv.includes("--new"));
+    process.exit(0);
+  } catch (error) {
+    console.error((error as Error).message);
+    process.exit(1);
+  }
+}
 const plans = await PlanStore.open(config.dataDir);
 // The plan decides how long history is kept (HISTORY_DAYS, if set, is the most).
 const subscriptions = new Subscriptions(store, { capDays: config.historyCapDays, log });
@@ -25,6 +35,7 @@ const history = await HistoryStore.open(config.dataDir, { keepDays: subscription
 let source: HomeSource;
 const finder = config.standalone ? startBoxFinder(log) : null;
 if (config.standalone) {
+  await store.ensureSetupSecret();
   const boxes = new DirectSource(store, { log, finder });
   boxes.start();
   source = boxes;
@@ -56,6 +67,7 @@ const server = await startBridgeServer({
   log,
   subscriptions,
   defaultRelayUrl: config.relayUrl,
+  phoneKeyCommand: config.phoneKeyCommand,
 });
 
 const stopAdvertising = config.mdns ? advertise({ name: config.bridgeName, port: server.port, bridgeId: store.bridgeId, log }) : null;
@@ -67,7 +79,7 @@ log(
     : `Setup page: http://localhost:${server.port} (opens on this computer only)`,
 );
 // The token is never printed, only whether there is one.
-log(`Home Assistant: ${config.haLabel}; token ${config.haToken ? "present" : "absent"}`);
+if (!config.standalone) log(`Home Assistant: ${config.haLabel}; token ${config.haToken ? "present" : "absent"}`);
 const plan = subscriptions.state();
 log(`Plan: ${plan.plan ? `${plan.plan}${plan.status === "ended" ? " (ended)" : ""}` : "free"}; activity history kept for ${plan.keepDays === 1 ? "24 hours" : `${plan.keepDays} days`}`);
 log(webDir ? `Wall-screen dashboard: http://<this computer>:${server.port}/app/dashboard` : "Wall-screen dashboard: not built (pnpm --filter @homeradar/mobile build:dashboard)");

@@ -27,6 +27,11 @@ export interface BridgeConfig {
   historyCapDays: number | null;
   /** The relay offered on the setup page when turning on remote access; null: type one in. */
   relayUrl: string | null;
+  /**
+   * The program that gets a phone's key over Bluetooth (phones/capture.ts) and
+   * its arguments, or null. It needs administrator rights, so it's off until set.
+   */
+  phoneKeyCommand: string[] | null;
   warnings: string[];
 }
 
@@ -127,6 +132,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
     mdns: (setting(env.BRIDGE_MDNS) ?? "true").toLowerCase() !== "false",
     historyCapDays,
     relayUrl,
+    phoneKeyCommand: standalone ? (setting(env.BRIDGE_PHONE_KEY_COMMAND)?.split(/\s+/) ?? null) : null,
     warnings,
   };
 }

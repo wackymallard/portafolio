@@ -4,7 +4,9 @@ import { join } from "node:path";
 import {
   accountIdFor,
   generateDeviceKey,
+  isSetupSecret,
   isValidId,
+  newSetupSecret,
   parsePlanRecord,
   personPalette,
   randomId,
@@ -44,6 +46,8 @@ export interface StoredDevice {
   lastSeenAt: number | null;
   /** "screen": a wall screen (dashboard) that can only look. Missing means a phone. */
   role?: DeviceRole;
+  /** May set up a standalone bridge: add room boxes, people and other phones. */
+  owner?: true;
 }
 
 /** A room box the bridge talks to itself (standalone mode, without Home Assistant). */
@@ -79,6 +83,11 @@ interface StoreData {
   devices: StoredDevice[];
   remote?: StoredRemote;
   boxes?: StoredBox[];
+  /**
+   * In the setup code of a standalone bridge (its sticker). Whoever has it can
+   * become an owner, once: it's deleted when that phone first connects.
+   */
+  setupSecret?: string;
   /**
    * Random and secret (milestone 8): the bridge's account ID is worked out
    * from it, and it is the token the bridge gives the relay. Never sent to phones.
@@ -164,6 +173,26 @@ export class BridgeStore {
     await this.save();
   }
 
+  /** What the setup code proves; null once a phone has used it. */
+  get setupSecret(): string | null {
+    return this.data.setupSecret ?? null;
+  }
+
+  /** Makes a setup code if nobody can set this bridge up yet, or (`another`) whatever the case. */
+  async ensureSetupSecret(another = false): Promise<void> {
+    if (!another && (isSetupSecret(this.data.setupSecret) || this.data.devices.some((d) => d.owner && d.pairedAt !== null))) return;
+    this.data.setupSecret = newSetupSecret(nodeRandom);
+    await this.save();
+  }
+
+  async setOwner(id: string, owner: boolean): Promise<void> {
+    const device = this.data.devices.find((d) => d.id === id);
+    if (!device || device.role === "screen") throw new Error("That phone isn't paired any more.");
+    if (owner) device.owner = true;
+    else delete device.owner;
+    await this.save();
+  }
+
   /** Paired phones and codes still waiting to be scanned (expired codes left out). */
   devices(now = Date.now()): StoredDevice[] {
     return this.data.devices.filter((d) => d.pairedAt !== null || now - d.createdAt < PAIRING_TTL_MS);
@@ -218,8 +247,9 @@ export class BridgeStore {
    * A new device key: one per phone or wall screen. `name` is what the phone
    * called itself when it asked to pair ("iPhone"); a number is added if taken.
    */
-  async createDevice(now = Date.now(), role: DeviceRole = "phone", name = ""): Promise<StoredDevice> {
-    this.data.devices = this.devices(now);
+  async createDevice(now = Date.now(), role: DeviceRole = "phone", name = "", owner = false): Promise<StoredDevice> {
+    // One setup code makes one owner: an earlier phone that never connected gives way.
+    this.data.devices = this.devices(now).filter((d) => !(owner && d.owner && d.pairedAt === null));
     const sameRole = this.data.devices.filter((d) => d.pairedAt !== null && (d.role ?? "phone") === role).length;
     const labels = new Set(this.data.devices.map((d) => d.label));
     let label = `${role === "screen" ? "Screen" : "Phone"} ${sameRole + 1}`;
@@ -235,6 +265,7 @@ export class BridgeStore {
       pairedAt: null,
       lastSeenAt: null,
       ...(role === "screen" ? { role } : {}),
+      ...(owner ? { owner: true as const } : {}),
     };
     this.data.devices.push(device);
     await this.save();
@@ -246,6 +277,8 @@ export class BridgeStore {
     if (!device) return;
     const first = device.pairedAt === null;
     device.pairedAt ??= now;
+    // The setup code has done its job.
+    if (first && device.owner) delete this.data.setupSecret;
     device.lastSeenAt = now;
     // Saving on every connection would wear an SD card for nothing; first pairing matters.
     if (first) await this.save();

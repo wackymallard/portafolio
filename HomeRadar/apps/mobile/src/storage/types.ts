@@ -25,6 +25,8 @@ export interface StoredPlan {
    * start screen can show it and a plan can be bought away from home.
    */
   subscription?: SubscriptionInfo;
+  /** The bridge reads the room boxes itself, with no Home Assistant, as it said last time. */
+  direct?: boolean;
 }
 
 export interface PickedImage {
