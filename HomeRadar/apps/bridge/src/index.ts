@@ -1,4 +1,6 @@
 import { findDashboard } from "./dashboard";
+import { startBoxFinder } from "./boxes/finder";
+import { DirectSource } from "./boxes/source";
 import { loadConfig } from "./config";
 import { HomeAssistantClient } from "./ha/client";
 import { HistoryStore } from "./history";
@@ -21,7 +23,13 @@ const subscriptions = new Subscriptions(store, { capDays: config.historyCapDays,
 const history = await HistoryStore.open(config.dataDir, { keepDays: subscriptions.state().keepDays, log });
 
 let source: HomeSource;
-if (config.haWebSocketUrl && config.haToken) {
+const finder = config.standalone ? startBoxFinder(log) : null;
+if (config.standalone) {
+  const boxes = new DirectSource(store, { log, finder });
+  boxes.start();
+  source = boxes;
+  log(`Standalone: talking to ${store.boxes.length} room box${store.boxes.length === 1 ? "" : "es"} directly, without Home Assistant`);
+} else if (config.haWebSocketUrl && config.haToken) {
   const client = new HomeAssistantClient({ url: config.haWebSocketUrl, token: config.haToken, log });
   client.on("status", (status, message) => log(`Home Assistant: ${status}${message ? ` — ${message}` : ""}`));
   client.start();
@@ -68,6 +76,8 @@ log(store.remote?.enabled ? `Remote access: on (${store.remote.url})` : "Remote 
 const shutdown = async () => {
   log("Shutting down");
   if (source instanceof HomeAssistantClient) source.stop();
+  if (source instanceof DirectSource) await source.stop();
+  finder?.stop();
   await stopAdvertising?.();
   await server.close();
   await history.close();

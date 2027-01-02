@@ -13,6 +13,8 @@ export interface BridgeConfig {
   /** Never logged. From the Supervisor inside Home Assistant, else HA_TOKEN in .env. */
   haToken: string | null;
   insideHomeAssistant: boolean;
+  /** Talk to the room boxes directly, without Home Assistant (BRIDGE_STANDALONE=true). */
+  standalone: boolean;
   /** Where the bridge keeps bridge.json. /data inside Home Assistant. */
   dataDir: string;
   /** Put this address in pairing links instead of the detected ones. */
@@ -87,6 +89,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
     if (!haWebSocketUrl) warnings.push(`HA_URL "${env.HA_URL}" isn't a valid http(s) address.`);
   }
 
+  const standaloneAsked = (setting(env.BRIDGE_STANDALONE) ?? "false").toLowerCase() === "true";
+  const standalone = standaloneAsked && !insideHomeAssistant;
+  if (standaloneAsked && insideHomeAssistant) warnings.push("BRIDGE_STANDALONE is ignored inside Home Assistant.");
+  if (standalone) {
+    haWebSocketUrl = null;
+    haToken = null;
+    haLabel = "not used (standalone)";
+  }
+
   const historySetting = setting(options.history_days) ?? setting(env.HISTORY_DAYS);
   let historyCapDays: number | null = null;
   if (historySetting !== undefined) {
@@ -110,6 +121,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
     haLabel,
     haToken,
     insideHomeAssistant,
+    standalone,
     dataDir: insideHomeAssistant ? "/data" : resolve(setting(env.BRIDGE_DATA_DIR) ?? resolve(import.meta.dirname ?? ".", "../data")),
     publicHost: publicHost && isValidHost(publicHost) ? publicHost : null,
     mdns: (setting(env.BRIDGE_MDNS) ?? "true").toLowerCase() !== "false",

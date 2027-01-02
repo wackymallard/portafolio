@@ -1,0 +1,36 @@
+# A pretend room box: real ESPHome, running as a program on a Mac or Linux
+# computer instead of an ESP32, with one person walking side to side. For
+# trying the bridge without Home Assistant or hardware (docs/KIT.md):
+#   pip install esphome && esphome run pretend-box.yaml
+# Dummy key, for testing only. It has no radar, Bluetooth or Wi-Fi: it says
+# made-up values under the names homeradar-room.yaml uses.
+esphome:
+  name: kitchen-radar
+  friendly_name: Kitchen Radar
+  project: {name: homeradar.room_box, version: "1.0.0"}
+host:
+  mac_address: "06:35:69:ab:f6:79"
+logger: {level: WARN}
+api:
+  encryption:
+    key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8="
+text_sensor:
+  - {platform: template, id: t1, name: Target 1 XY}
+  - {platform: template, id: t2, name: Target 2 XY}
+  - {platform: template, id: t3, name: Target 3 XY}
+  - {platform: template, id: fw, name: Radar Firmware}
+binary_sensor:
+  - {platform: template, name: Radar Link, lambda: "return true;"}
+sensor:
+  - {platform: template, name: WiFi Signal, lambda: "return -55;", update_interval: 1s}
+  - {platform: template, name: Bluetooth Heard, lambda: "return 240;", update_interval: 1s}
+switch:
+  - {platform: template, name: Radar Bluetooth, optimistic: true}
+interval:
+  - interval: 250ms
+    then:
+      - lambda: |-
+          static int x = 0; x = (x + 50) % 1000;
+          id(t1).publish_state(std::to_string(x) + ",2000");
+          id(t2).publish_state("NA"); id(t3).publish_state("NA");
+          id(fw).publish_state("V2.14.24112209");

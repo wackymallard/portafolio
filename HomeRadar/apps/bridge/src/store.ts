@@ -40,6 +40,21 @@ export interface StoredDevice {
   role?: DeviceRole;
 }
 
+/** A room box the bridge talks to itself (standalone mode, without Home Assistant). */
+export interface StoredBox {
+  /** What its sensors are named after, e.g. "kitchen_radar" (sensor.kitchen_radar_target_1_xy). */
+  id: string;
+  name: string;
+  /** ESPHome's device name, e.g. "kitchen-radar": how it announces itself. */
+  deviceName: string;
+  mac: string;
+  host: string;
+  port: number;
+  /** The box's ESPHome encryption key. Secret: never shown or logged. */
+  key: string;
+  room: string;
+}
+
 /** Remote access through the relay (milestone 6). Off unless turned on in the setup page. */
 export interface StoredRemote {
   /** Your relay, e.g. https://homeradar-relay.you.workers.dev */
@@ -57,6 +72,7 @@ interface StoreData {
   people: StoredPerson[];
   devices: StoredDevice[];
   remote?: StoredRemote;
+  boxes?: StoredBox[];
   /**
    * Random and secret (milestone 8): the bridge's account ID is worked out
    * from it, and it is the token the bridge gives the relay. Never sent to phones.
@@ -126,6 +142,20 @@ export class BridgeStore {
 
   get people(): readonly StoredPerson[] {
     return this.data.people;
+  }
+
+  get boxes(): readonly StoredBox[] {
+    return this.data.boxes ?? [];
+  }
+
+  async addBox(box: StoredBox): Promise<void> {
+    this.data.boxes = [...this.boxes, box];
+    await this.save();
+  }
+
+  async removeBox(id: string): Promise<void> {
+    this.data.boxes = this.boxes.filter((b) => b.id !== id);
+    await this.save();
   }
 
   /** Paired phones and codes still waiting to be scanned (expired codes left out). */

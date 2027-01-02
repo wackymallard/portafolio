@@ -15,6 +15,7 @@ import {
   type HaStatus,
 } from "@homeradar/core";
 import type { PairingDesk } from "./approvals";
+import { DirectSource } from "./boxes/source";
 import type { ClientHub } from "./clients";
 import type { HistoryStore } from "./history";
 import type { HomeModel } from "./home";
@@ -115,6 +116,17 @@ export async function handleAdmin(req: IncomingMessage, res: ServerResponse, ctx
         ctx.model.refresh();
         return redirect(res, "./");
       }
+      case "add-box": {
+        const boxes = directSource(ctx);
+        await boxes.addBox({ address: form.get("address") ?? "", key: form.get("key") ?? "", room: form.get("room") ?? "" });
+        return redirect(res, "./#room-boxes");
+      }
+      case "remove-box":
+        await directSource(ctx).removeBox(form.get("id") ?? "");
+        return redirect(res, "./#room-boxes");
+      case "radar-bluetooth-off":
+        if (!directSource(ctx).turnOffRadarBluetooth(form.get("id") ?? "")) throw new Error("That box isn't connected right now. Try again when it's back.");
+        return redirect(res, "./#room-sensors");
       case "approve-pair": {
         const approved = await ctx.pairings.approve(form.get("id") ?? "");
         if (!approved) {
@@ -223,6 +235,39 @@ function hidden(ctx: AdminContext, action: string, extra: Record<string, string>
     .join("");
 }
 
+function directSource(ctx: AdminContext): DirectSource {
+  const source = ctx.model.source;
+  if (!(source instanceof DirectSource)) throw new Error("Room boxes are added in Home Assistant, not here.");
+  return source;
+}
+
+/** Standalone mode's card: the boxes added, the ones found on the network, and adding one. */
+function roomBoxesBody(ctx: AdminContext, source: DirectSource): string {
+  const rows = source.boxes
+    .map((box) => {
+      const problem = source.problem(box.id);
+      const status =
+        problem === "wrong_key"
+          ? `<span class="warn">The box refused its key. Remove it and add it again with the key from its ESPHome file.</span>`
+          : problem === "unreachable"
+            ? `<span class="warn">Can't reach it: check its power and Wi-Fi. Trying again in the background.</span>`
+            : `<span class="muted">in ${escapeHtml(box.room)}</span>`;
+      return `<div class="row"><div><strong>${escapeHtml(box.name)}</strong> · ${status}<br><code>${escapeHtml(box.host)}</code></div>
+<form method="post" action="./">${hidden(ctx, "remove-box", { id: box.id })}<button class="danger">Remove</button></form></div>`;
+    })
+    .join("");
+  const form = (address: string, title: string) => `<div class="row"><div>${title}</div>
+<form method="post" action="./" style="flex-wrap:wrap">${hidden(ctx, "add-box")}${
+    address
+      ? `<input type="hidden" name="address" value="${escapeHtml(address)}">`
+      : `<input type="text" name="address" placeholder="kitchen-radar.local" aria-label="The box's address" required>`
+  }<input type="text" name="room" placeholder="Room" aria-label="Room" maxlength="40" required><input type="password" name="key" placeholder="Key" aria-label="The box's key" autocomplete="off" required><button>Add</button></form></div>`;
+  const found = source.found().map((b) => form(`${b.address}:${b.port}`, `<strong>${escapeHtml(b.name)}</strong> <span class="muted">· found on your network</span>`));
+  return `${rows || `<p class="muted">No room boxes yet.</p>`}
+${found.join("")}${form("", "Add a box by its address")}
+<p class="muted small">HomeRadar talks to each box directly, encrypted with the box's own key (the <code>key:</code> line in its ESPHome file). Name the room the same as on your plan.</p>`;
+}
+
 function haStatusText(status: HaStatus, ctx: AdminContext): { ok: boolean; text: string } {
   const source = ctx.model.source;
   switch (status) {
@@ -260,7 +305,7 @@ h1{margin:0;font-size:26px;font-weight:650} h2{margin:0 0 8px;font-size:17px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:8px;vertical-align:middle}
 .ok{color:#5CCB8A} .warn{color:${colors.danger}}
 code{font:13px ui-monospace,Menlo,monospace;background:${colors.cardRaised};padding:2px 6px;border-radius:6px;word-break:break-all}
-input[type=text],input[type=url]{background:${colors.cardRaised};color:${colors.text};border:1px solid ${colors.wall};border-radius:10px;padding:8px 10px;font:inherit;width:140px}
+input[type=text],input[type=url],input[type=password]{background:${colors.cardRaised};color:${colors.text};border:1px solid ${colors.wall};border-radius:10px;padding:8px 10px;font:inherit;width:140px}
 input.wide{width:min(360px,100%)}
 .qrs{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
 .qrs h3{margin:8px 0 0;font-size:15px}
@@ -291,6 +336,7 @@ function mainBody(ctx: AdminContext, error?: string): string {
   const live = model.live();
   const presence = new Map(live.people.map((p) => [p.personId, p]));
   const ha = haStatusText(source.status, ctx);
+  const direct = source instanceof DirectSource ? source : null;
   const linked = new Set(store.people.map((p) => p.phoneAreaEntity));
   const now = Date.now();
 
@@ -338,6 +384,7 @@ function mainBody(ctx: AdminContext, error?: string): string {
     placed,
     now,
     time: (ms) => timeFormat.format(ms),
+    ...(direct ? { bluetoothOffForm: (id: string) => `<form method="post" action="./">${hidden(ctx, "radar-bluetooth-off", { id: id.replace(/^sensor\./, "") })}<button class="secondary">Turn it off</button></form>` } : {}),
   });
 
   const devices = store.devices(now);
@@ -356,10 +403,11 @@ function mainBody(ctx: AdminContext, error?: string): string {
 
   return `<header><h1>${escapeHtml(ctx.bridgeName)}</h1><div class="muted small">HomeRadar Bridge ${escapeHtml(ctx.version)} · ${ctx.hub.liveCount} phone${ctx.hub.liveCount === 1 ? "" : "s"} connected · <a href="./">Refresh</a></div></header>
 ${error ? `<div class="error">${escapeHtml(error)}</div>` : ""}
-<section class="card"><h2>Home Assistant</h2><div class="${ha.ok ? "ok" : "warn"}">${escapeHtml(ha.text)}</div>
+${direct ? `<section class="card" id="room-boxes"><h2>Room boxes</h2>${roomBoxesBody(ctx, direct)}</section>
+<section class="card"><h2>People</h2><p class="muted">Without Home Assistant, HomeRadar can't tell who is who yet: everyone shows on the map as an unnamed dot.</p></section>` : `<section class="card"><h2>Home Assistant</h2><div class="${ha.ok ? "ok" : "warn"}">${escapeHtml(ha.text)}</div>
 ${discovery.areas.length ? `<p class="muted small">Areas: ${discovery.areas.map((a) => escapeHtml(a.name)).join(", ")}. Name rooms on your plan the same way, or link them in the app.</p>` : ""}</section>
 <section class="card"><h2>People</h2>${people}</section>
-<section class="card"><h2>Phone sensors found</h2>${phoneRows}</section>
+<section class="card"><h2>Phone sensors found</h2>${phoneRows}</section>`}
 <section class="card" id="phones"><h2>Paired phones</h2>${pairRequests(ctx, now)}${deviceRows}
 <div class="row"><span class="muted small">To add a phone, open HomeRadar on it, tap <strong>Pair with bridge</strong> and choose this bridge (or type its address: ${bridgeAddresses(ctx)}). Its request shows up here with a code to compare. No luck? Pair with a QR code instead (one per phone; each works for 15 minutes).</span><form method="post" action="./">${hidden(ctx, "pair")}<button class="secondary">Pair with a QR code</button></form></div></section>
 ${ctx.subscriptions ? `<section class="card" id="plan"><h2>Plan</h2>${subscriptionBody(ctx, ctx.subscriptions)}</section>` : ""}

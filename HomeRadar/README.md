@@ -926,6 +926,12 @@ pick your phone; it saves to Photos. Then **Main** → **Trace a picture** →
 **Photos**, put the scale pins on the two ends of the top wall (outside
 corners), type **32** ft and tap **Set scale**. Draw the rooms on top.
 
+### Without Home Assistant (early)
+
+The bridge can also talk to the room boxes itself: the first step toward a
+kit that doesn't need Home Assistant. It's off unless you turn it on, and
+people show as unnamed dots for now. See [`docs/KIT.md`](docs/KIT.md).
+
 ## Wall screens (the dashboard)
 
 The dashboard is a web page, so any tablet or computer with a browser can

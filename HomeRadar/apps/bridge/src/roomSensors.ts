@@ -19,6 +19,8 @@ export interface RoomSensorsInput {
   now: number;
   /** formats an epoch ms as a time, e.g. "14:02" */
   time: (ms: number) => string;
+  /** Standalone mode: a button that turns the radar's own Bluetooth off, in place of pointing at Home Assistant. */
+  bluetoothOffForm?: (radarId: string) => string;
 }
 
 /** Someone seen this recently counts as "now". */
@@ -64,7 +66,11 @@ function row(radar: BridgeRadar, h: RadarHealth | undefined, input: RoomSensorsI
     : `<span class="warn">⚠ no area</span>`;
   const floor = input.placed.get(radar.id);
   const where = floor ? `placed on ${escapeHtml(floor)}` : `<span class="warn">not on the plan yet</span>`;
-  const warnings = (h?.warnings ?? []).map((w) => `<p class="warn small">${escapeHtml(warningText(w))}</p>`).join("");
+  const warnings = (h?.warnings ?? []).map((w) =>
+      w.kind === "radar_bluetooth_on" && input.bluetoothOffForm
+        ? `<p class="warn small">The radar's own Bluetooth is on, and isn't needed. ${input.bluetoothOffForm(radar.id)}</p>`
+        : `<p class="warn small">${escapeHtml(warningText(w))}</p>`,
+    ).join("");
   return `<div class="row"><div><strong>${escapeHtml(radar.name)}</strong> · ${area} · ${where}<br><span class="small">${statusLine(h, input)}</span> <code class="small">${escapeHtml(radar.id)}</code>${warnings}</div></div>`;
 }
 
@@ -72,6 +78,8 @@ export function renderRoomSensors(input: RoomSensorsInput): string {
   const byId = new Map(input.health.map((h) => [h.id, h]));
   const rows = input.radars.length
     ? input.radars.map((radar) => row(radar, byId.get(radar.id), input)).join("")
-    : `<p class="muted">No room sensors found yet. Build one with the guide (steps 4–7): it shows up here once Home Assistant has it. HomeRadar looks for sensors named like <code>sensor.kitchen_radar_target_1_xy</code> (or <code>_target_1_x</code> and <code>_y</code>).</p>`;
+    : input.bluetoothOffForm
+      ? `<p class="muted">No room sensors yet. Add a room box above.</p>`
+      : `<p class="muted">No room sensors found yet. Build one with the guide (steps 4–7): it shows up here once Home Assistant has it. HomeRadar looks for sensors named like <code>sensor.kitchen_radar_target_1_xy</code> (or <code>_target_1_x</code> and <code>_y</code>).</p>`;
   return `<section class="card" id="room-sensors"><h2>Room sensors</h2>${rows}<p class="muted small">Place each radar on your plan in the app: Plan → choose a floor → Radars.</p></section>`;
 }

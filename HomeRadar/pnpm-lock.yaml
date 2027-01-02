@@ -26,6 +26,9 @@ importers:
       bonjour-service:
         specifier: ^1.4.4
         version: 1.4.4
+      esphome-client:
+        specifier: ^2.1.0
+        version: 2.1.0
       qrcode:
         specifier: ^1.5.4
         version: 1.5.4
@@ -2507,6 +2510,11 @@ packages:
   escape-string-regexp@1.0.5:
     resolution: {integrity: sha512-vbRorB5FUQWvla16U8R/qgaFIya2qGzwDrNmCZuYKrbdSUMG6I1ZCGQRefkRVhuOkIGVne7BQ35DSfo1qvJqFg==}
     engines: {node: '>=0.8.0'}
+
+  esphome-client@2.1.0:
+    resolution: {integrity: sha512-nZz5qxz3UP14JD6EScL7GeVYp30MyZ4Z2/etEYljC8eXZy8KvyDIT9JklHa2vOxyLuDlFrCQ+9WqRt0VX3MwYw==}
+    engines: {node: '>=22.20'}
+    hasBin: true
 
   estree-walker@3.0.3:
     resolution: {integrity: sha512-7RUKfXgSMMkzt6ZuXmqapOurLGPPfgj6l9uRZ7lRGolvk0y2yocc35LdcxKC5PQZdn2DMqioAQ2NoWcrTKmm6g==}
@@ -6544,6 +6552,8 @@ snapshots:
   escape-html@1.0.3: {}
 
   escape-string-regexp@1.0.5: {}
+
+  esphome-client@2.1.0: {}
 
   estree-walker@3.0.3:
     dependencies:
