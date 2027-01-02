@@ -315,6 +315,8 @@ describe("bridge server", () => {
     expect(page.status).toBe(200);
     expect(page.headers["content-security-policy"]).toContain("default-src 'none'");
     expect(page.body).toContain("sensor.juan_phone_area");
+    expect(page.body).toContain("<h2>Room sensors</h2>");
+    expect(page.body).not.toContain("Radars found");
     const noToken = await http(server.port, "/", { form: { action: "pair" } });
     expect(noToken.status).toBe(403);
     expect(store.devices()).toHaveLength(0);
@@ -576,5 +578,30 @@ describe("bridge server", () => {
     connections.push(connection);
     await connection.connect();
     await waitFor(() => connection.bridge.errorCode === "unpaired");
+  });
+});
+
+describe("setup page without phone sensors", () => {
+  it("tells iPhone owners to set up Private BLE Device first", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "homeradar-bridge-"));
+    const ha = await startFakeHomeAssistant({ token: "token", states: {} });
+    const client = new HomeAssistantClient({ url: ha.url, token: "token" });
+    client.start();
+    const store = await BridgeStore.open(dir);
+    const plans = await PlanStore.open(dir);
+    const history = await HistoryStore.open(dir, { keepDays: 30 });
+    const server = await startBridgeServer({ port: 0, host: "127.0.0.1", bridgeName: "Test bridge", store, plans, history, source: client, publicHost: "127.0.0.1" });
+    try {
+      await waitFor(() => client.status === "connected");
+      const page = await http(server.port, "/");
+      expect(page.body).toContain("No Bermuda area sensors found.");
+      expect(page.body).toContain("Using an iPhone? Set up Private BLE Device first, then track it in Bermuda (guide steps 9–10).");
+    } finally {
+      await server.close();
+      await history.close();
+      client.stop();
+      await ha.close();
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

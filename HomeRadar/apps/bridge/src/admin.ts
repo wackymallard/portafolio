@@ -21,6 +21,7 @@ import type { HomeModel } from "./home";
 import { pairingHosts } from "./network";
 import type { PlanStore } from "./plans";
 import type { RemoteAccess } from "./relay";
+import { escapeHtml, renderRoomSensors } from "./roomSensors";
 import { PAIRING_TTL_MS, type BridgeStore, type StoredDevice } from "./store";
 import type { Subscriptions } from "./subscription";
 
@@ -209,11 +210,10 @@ function redirect(res: ServerResponse, location: string): void {
   res.end();
 }
 
-export function escapeHtml(text: unknown): string {
-  return String(text).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
-}
+export { escapeHtml };
 
 const dateFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const timeFormat = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit" });
 const dayFormat = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 
 function hidden(ctx: AdminContext, action: string, extra: Record<string, string> = {}): string {
@@ -324,29 +324,21 @@ function mainBody(ctx: AdminContext, error?: string): string {
         source.status === "connected"
           ? discovery.phones.length
             ? "Every phone sensor found is linked to someone."
-            : "No Bermuda area sensors found. In Home Assistant, check Bermuda is tracking your phone (its sensor ends in <code>_area</code>)."
+            : "No Bermuda area sensors found. In Home Assistant, check Bermuda is tracking your phone (its sensor ends in <code>_area</code>). Using an iPhone? Set up Private BLE Device first, then track it in Bermuda (guide steps 9–10)."
           : "Connect to Home Assistant to find phone sensors."
       }</p>`;
 
   const placed = new Map<string, string>();
   for (const floor of ctx.plans.plan?.floors ?? []) for (const sensor of floor.sensors) placed.set(sensor.entityPrefix, floor.name);
-  const frames = new Map(live.radars.map((r) => [r.id, r]));
   const areaNames = new Map(discovery.areas.map((a) => [a.id, a.name]));
-  const radarRows = discovery.radars.length
-    ? discovery.radars
-        .map((radar) => {
-          const frame = frames.get(radar.id);
-          const targets = !frame?.available
-            ? `<span class="warn">offline</span>`
-            : frame.targets.length
-              ? frame.targets.map((t) => `T${t.index} (${t.x}, ${t.y}) mm`).join(" · ")
-              : `<span class="muted">no one in view</span>`;
-          const floorName = placed.get(radar.id);
-          const where = floorName ? `placed on ${escapeHtml(floorName)}` : `<span class="warn">not on the plan yet</span>`;
-          return `<div class="row"><div><strong>${escapeHtml(radar.name)}</strong>${radar.areaId ? ` <span class="muted">· ${escapeHtml(areaNames.get(radar.areaId) ?? radar.areaId)}</span>` : ""} <span class="small">· ${where}</span><br><code>${escapeHtml(radar.id)}_target_1_x</code></div><div class="small">${targets}</div></div>`;
-        })
-        .join("")
-    : `<p class="muted">No LD2450 radars found (sensors named like <code>sensor.kitchen_radar_target_1_x</code>).</p>`;
+  const roomSensors = renderRoomSensors({
+    radars: discovery.radars,
+    health: model.radarHealth(now),
+    areaNames,
+    placed,
+    now,
+    time: (ms) => timeFormat.format(ms),
+  });
 
   const devices = store.devices(now);
   const deviceRow = (d: StoredDevice) => {
@@ -376,7 +368,7 @@ ${ctx.subscriptions ? `<section class="card" id="plan"><h2>Plan</h2>${subscripti
 <div class="row"><span class="muted small">A browser on a tablet or computer showing every floor, who's home and today's activity. Screens can look but not change anything.${ctx.dashboardAvailable ? "" : ' <span class="warn">The dashboard isn\'t built yet: run <code>pnpm --filter @homeradar/mobile build:dashboard</code>, then restart the bridge.</span>'}</span><form method="post" action="./">${hidden(ctx, "pair-screen")}<button>Pair a screen</button></form></div></section>
 <section class="card"><h2>Floor plan</h2>${planBody(ctx)}</section>
 <section class="card"><h2>Activity history</h2>${historyBody(ctx)}</section>
-<section class="card"><h2>Radars found</h2>${radarRows}<p class="muted small">Place each radar on your plan in the app: Plan → choose a floor → Radars.</p></section>
+${roomSensors}
 ${watchPairings(ctx)}`;
 }
 
