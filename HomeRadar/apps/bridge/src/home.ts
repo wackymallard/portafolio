@@ -93,7 +93,7 @@ export class HomeModel extends EventEmitter<HomeModelEvents> {
   /** Radar prefix → when it last had someone in view. */
   private lastSeen = new Map<string, number>();
   /** Target sensor → the last update time seen, so a re-sent snapshot isn't counted as a reading. */
-  private targetStamps = new Map<string, string | undefined>();
+  private targetStamps = new Map<string, string | number | undefined>();
 
   constructor(
     private readonly store: BridgeStore,
