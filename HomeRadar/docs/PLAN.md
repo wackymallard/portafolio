@@ -60,6 +60,13 @@ network.
 | M8: relay | One shared relay run by you for everyone (your answer), the same code as M6 with `REVENUECAT_SECRET_KEY` set. A relay without the key checks nothing (your own, or for development). |
 | M8: when a plan ends | Phones see 24 hours at once; the bridge keeps the rest 7 days (your answer), or up to 30 days if a renewal was due and hasn't been confirmed, then trims to 24 hours. A plan that disappears (refund, moved to another bridge) gets the same 7 days. |
 | M8: privacy | Purchase history and a user ID (the account ID), linked, not tracking, app functionality, on both stores. Exact answers in `PRIVACY.md`. RevenueCat's SDK is set to send no device identifiers, no diagnostics, no ad events, and is only set up when Plans is opened or the bridge has a plan. |
+| M9: Home Assistant first | The Pi runs Home Assistant OS with Bermuda, ESPHome Device Builder and the HomeRadar app (your answer). A kit for people without Home Assistant, with its own Pi software, is a separate later project. Design: `docs/superpowers/specs/2027-01-02-pi-and-room-sensors-design.md`. |
+| M9: radar readings | The room program sends ESPHome's `xy` text sensor per target (`"x,y"` from one radar frame, or `NA`), so x and y can't come from different moments. The bridge prefers `_target_N_xy` and still reads `_x`/`_y` from anyone's own YAML. |
+| M9: reading rate | 250 ms per target (`throttle_with_priority` 250 ms, `NA` sent at once, `timeout` 1 s): about 4 readings a second per person. ESPHome's default is 1 s. Radar readings are kept out of Home Assistant's recorder (guide step 8). |
+| M9: room box | ESP32 D1 Mini (ESP32-WROOM-32, USB-C) with the LD2450 on IO16 (RX) and IO17 (TX), 256000 baud, ESP-IDF. A shared package (`esphome/homeradar-room.yaml`) pulled by a short per-room file, so fixes reach every box at its next install. |
+| M9: Bluetooth | Each room box is a passive Bluetooth proxy (`active: false`): it listens for Bermuda, never connects. It counts adverts heard per minute for the setup page. The radar's own Bluetooth is turned off after its firmware check. |
+| M9: how the app is installed | From this repository's `homeradar-release` branch (`https://github.com/wackymallard/portafolio#homeradar-release`), built by `pnpm release:pi` and pushed only when you say so. The branch holds just the app (`homeradar_bridge/`) and the room program (`esphome/`). The Dockerfile names its own base image (Supervisor 2026.04 dropped `build.yaml`). |
+| M9: iPhone | The guide's path: the IRK from Keychain Access on a Mac with the same iCloud account, then Private BLE Device, then Bermuda tracks that device. IRK Capture on a board as the fallback; Android linked to Home Assistant's docs. |
 
 ## Repository layout
 
@@ -93,8 +100,10 @@ HomeRadar/
     src/smoothing/        deadband + EMA / Kalman         (milestone 4)
   apps/mobile/            Expo SDK 58, Expo Router, TypeScript (main product),
                           and the wall-screen dashboard in its web build (M6)
-  apps/bridge/            Node 22 service + Home Assistant add-on files
+  apps/bridge/            Node 22 service + the HomeRadar app for Home Assistant (addon/)
   apps/relay/             Cloudflare Worker + Durable Object for remote access (M6)
+  esphome/                the room box program and a room's own file (M9)
+  scripts/release-pi.mjs  builds the homeradar-release branch (M9)
 ```
 
 ## Core data model
@@ -514,6 +523,26 @@ the label says so.
 - Not done: anything with real stores, RevenueCat, a deployed shared relay or
   a native build.
 
+### 9. Raspberry Pi and room sensors, on Home Assistant (done)
+
+- Room box program: `esphome/homeradar-room.yaml` (LD2450 `xy` at 250 ms,
+  radar link and firmware, radar Bluetooth switch, passive Bluetooth proxy,
+  Wi-Fi signal, Bluetooth heard per minute) and `esphome/example-room.yaml`.
+- Core: `parseXy`, discovery of `_target_N_xy`, `radarHealthEntityIds`,
+  and `home/health.ts` (working / offline / radar not answering, and the
+  warnings: no area, old firmware, radar Bluetooth on, no Bluetooth heard,
+  weak Wi-Fi).
+- Bridge 0.9.0: readings per minute and when each radar last saw someone,
+  the setup page's **Room sensors** card, the iPhone hint, the pretend Home
+  Assistant playing room boxes, and the app packaging for Supervisor
+  2026.04+ (base image in the Dockerfile, `io.hass.*` labels, icon and
+  logo).
+- `pnpm release:pi`: the `homeradar-release` branch, pushed only with
+  `--push`.
+- README: the guide from a blank memory card to your dot on the map.
+- Not done: anything on real hardware; compiling the room program and
+  building the app image (blocked or unavailable in this container).
+
 ## What I'll ask before each later milestone
 
 - **2 (answered):** bridge on the Mac first, QR in Expo Go, Bermuda states
@@ -531,6 +560,8 @@ the label says so.
   stores, bundle ID later, icon A, approve on the setup page.
 - **8 (answered):** Plus and Pro, one relay for everyone, a plan covers the
   whole bridge, 24 hours free, no device caps, 7 days' grace.
+- **9 (answered):** Home Assistant first, the kit later; an iPhone; a guide
+  from a blank memory card to your dot on the map.
 - **When your hardware arrives:** whether left and right came out right;
   how many seconds Bermuda takes to change room; after how long an LD2450
   loses you sitting still; whether the dog shows; how often ESPHome sends

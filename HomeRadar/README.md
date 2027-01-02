@@ -8,16 +8,49 @@ last 24 hours of activity; Plus and Pro (subscriptions) keep 30 or 90 days
 and add the map away from home, through a relay that passes along messages it
 can't read.
 
-> **Status: milestone 8.** Built: a live map of every floor, one dot per
+> **Status: milestone 9.** Built: a live map of every floor, one dot per
 > person from Bermuda and the radars, "?" dots for anyone without a phone,
 > an Activity tab, remote access, a wall-screen dashboard, what the App Store
-> and Google Play need (icon, splash screen, builds without Expo Go, finding
-> the bridge on the Wi-Fi, the privacy answers), and now **Plus and Pro**
-> through RevenueCat. What's left is checking it with your real phone, Pi,
-> radars, store accounts and RevenueCat. See [`docs/PLAN.md`](docs/PLAN.md)
-> for the full plan.
+> and Google Play need, Plus and Pro through RevenueCat, and now **the room
+> box program and the Home Assistant app for your Raspberry Pi**, with a
+> [step-by-step guide](#from-a-blank-memory-card-to-your-dot-on-the-map)
+> from a blank memory card to your dot on the map. What's left is checking
+> it with your real Pi, radars, iPhone, store accounts and RevenueCat. See
+> [`docs/PLAN.md`](docs/PLAN.md) for the full plan.
 
-## What's new in milestone 8
+## What's new in milestone 9
+
+- **A step-by-step guide**,
+  [From a blank memory card to your dot on the map](#from-a-blank-memory-card-to-your-dot-on-the-map):
+  what to buy and why, Home Assistant OS on the Pi, one room box at a time,
+  your iPhone's Bluetooth key, Bermuda, HomeRadar and the app. Each step
+  says what you should see, and what to do if you don't.
+- **The room box program** ([`esphome/homeradar-room.yaml`](esphome/homeradar-room.yaml)),
+  for an ESP32 D1 Mini with an HLK-LD2450. Each room's own file is a few
+  lines ([`esphome/example-room.yaml`](esphome/example-room.yaml)) that pull
+  it in, so a fix reaches every box the next time you install. It sends each
+  person's position as one `x,y` reading about 4 times a second (ESPHome's
+  new `xy` sensors, so x and y always come from the same moment), passes
+  phone Bluetooth to Bermuda (listen-only), and reports the box's health:
+  radar link, radar firmware, Wi-Fi signal and how much Bluetooth it hears.
+- **Room sensors on the setup page** (replacing "Radars found"): each box
+  with its readings per second, Wi-Fi, Bluetooth and when it last saw
+  someone, and plain fixes for what's wrong: offline since when, the radar
+  not answering (the wires), no area, old radar firmware, the radar's own
+  Bluetooth left on, no Bluetooth heard, weak Wi-Fi. The pretend Home
+  Assistant now plays room boxes, including a few set up wrong on purpose.
+- **The HomeRadar app installs on today's Home Assistant.** Home Assistant
+  now calls add-ons "apps" and, since Supervisor 2026.04, no longer reads
+  `build.yaml`; the app names its own base image now. You install it from
+  this repository's `homeradar-release` branch (step 11 of the guide), which
+  `pnpm release:pi` builds and pushes only when you say so.
+- Radars with your own ESPHome YAML (separate X and Y sensors) still work.
+  If a radar has both, HomeRadar uses the `xy` ones.
+- The bridge is now 0.9.0. Its privacy list has four new rows (the box's
+  health readings, kept in memory only):
+  [`docs/PRIVACY.md`](docs/PRIVACY.md).
+
+## From milestone 8
 
 - **Plans: Free, Plus and Pro** (your answers). Free: the live map at home
   and the last 24 hours of activity. **Plus**: 30 days of activity and the
@@ -281,8 +314,11 @@ HomeRadar/
 │   │                modules/bridge-discovery: its own native code (Swift, Kotlin)
 │   │                that finds bridges with Bonjour. eas.json and release.json:
 │   │                store builds
-│   ├── bridge/      Node service + Home Assistant add-on (addon/)
+│   ├── bridge/      Node service + the HomeRadar app for Home Assistant (addon/)
 │   └── relay/       Cloudflare Worker for remote access (optional, your own account)
+├── esphome/         The room box program (homeradar-room.yaml) and a room's own
+│                    file (example-room.yaml); tests/ validates them with ESPHome
+├── scripts/         release-pi.mjs: builds the homeradar-release branch
 ├── packages/
 │   └── core/        Pure TypeScript: geometry, plan editing, simulator,
 │                    fusion and smoothing, activity history, Home Assistant
@@ -296,6 +332,356 @@ HomeRadar/
     ├── sample-plan.png  The sample house's main floor (32 × 24 ft) the pretend Home Assistant plays
     └── sample-plan.svg  The same, as a drawing (pnpm --filter @homeradar/bridge sample-plan)
 ```
+
+## From a blank memory card to your dot on the map
+
+Everything from a new Raspberry Pi to seeing yourself move on your floor
+plan, with an iPhone. There's no typing commands: it's all clicks in Home
+Assistant and the HomeRadar app. Plan on an afternoon for the Pi and the
+first room, then about 20 minutes for each room after that (steps 4–7).
+
+> **Before you start:** step 11 installs HomeRadar from the
+> `homeradar-release` branch, and the room boxes get their program from it
+> too (step 5). That branch is published when you say so; until then, step 5
+> can't fetch the room program and step 11 won't find the app.
+
+### 0. What to buy
+
+For the house:
+
+- **Raspberry Pi 5, 4 GB of memory or more.** It runs Home Assistant,
+  Bermuda, ESPHome and HomeRadar together; 4 GB leaves them room.
+- **The official Raspberry Pi 27 W USB-C power supply.** A weaker one makes
+  the Pi restart at random and starves its USB ports, which power the room
+  box while you give it its program.
+- **A case with a fan.** The Pi 5 gets hot, most of all on a room box's
+  first build.
+- **A microSD card, 32 GB or more, rated A2.** Home Assistant recommends it:
+  A2 cards cope with the small writes Home Assistant makes all day.
+- **An Ethernet cable** to your router (steadier than Wi-Fi, and Home
+  Assistant recommends it), and **a microSD card reader** if your Mac has no
+  slot.
+
+For each room:
+
+- **An ESP32 "D1 Mini" board (ESP32-WROOM-32, USB-C).** Small, cheap, with
+  Wi-Fi and Bluetooth, and the board Bermuda's author uses. The room program
+  is set up for it. (Another ESP32 board works too, but you'd change the
+  pins in its room file.)
+- **An HLK-LD2450 radar, with its cable.** It sees up to 3 people in the
+  room and where each one is.
+- **4 female-to-female jumper wires** to connect the two, no soldering.
+- **A USB-C power adapter and cable** to keep the box on (any phone charger
+  will do).
+- Optionally **a small plastic case**. The radar sees through plastic, but
+  not through metal.
+
+You don't need a spare board for your iPhone's key (step 9): if the Mac way
+doesn't work, a room box can do that job first.
+
+### 1. Install Home Assistant OS
+
+**Write Home Assistant to the card on your Mac.**
+
+1. On the Mac, open
+   [Home Assistant's Raspberry Pi page](https://www.home-assistant.io/installation/raspberrypi/)
+   and download the **Home Assistant Installer** app.
+2. Put the microSD card in the Mac. In the Installer choose **Raspberry Pi
+   & other boards**, then **Raspberry Pi 5**, then your card, and write it.
+3. Put the card in the Pi, connect the Pi to your router with the Ethernet
+   cable, and only then plug in its power.
+4. Wait about 20 minutes: the first start downloads the newest Home
+   Assistant. Then open http://homeassistant.local:8123 on the Mac.
+
+**You should see:** a Home Assistant page that says it's preparing, then
+asks you to create an account.
+**If not:** give it another 10 minutes. Check the Ethernet port's lights on
+the Pi. If `homeassistant.local` doesn't open, find the Pi in your router's
+list of devices and open `http://<its address>:8123`. If the Installer says
+writing failed, try another card.
+
+### 2. First start
+
+**Make your account and one area per room.**
+
+1. Create your account and follow the welcome pages.
+2. Go to **Settings → Areas, labels & zones → Create area** and make one
+   area for each room you'll draw in HomeRadar, named as you'll name the
+   rooms ("Kitchen", "Living Room"…).
+3. Give the Pi's own Bluetooth an area: **Settings → Devices & services →
+   Bluetooth**, open the adapter's device, then the pencil, and choose the
+   room the Pi sits in. Bermuda uses it as one more listener.
+
+**You should see:** your rooms under **Areas**, and the Pi's Bluetooth in
+the room you chose.
+**If not:** if **Bluetooth** isn't listed yet, restart once (**Settings →
+System →** the power icon, top right **→ Restart Home Assistant**).
+
+### 3. Install ESPHome Device Builder
+
+**Add the app that gives room boxes their program.**
+
+1. **Settings → Apps → Install app**, search for **ESPHome Device
+   Builder** and open it.
+2. **Install**, then **Start**, and turn on **Show in sidebar**.
+
+**You should see:** **ESPHome Builder** in the sidebar, and an empty page
+with **+ New device** when you open it.
+**If not:** open the app's **Log** tab; if it's still installing, wait a
+minute and refresh.
+
+### 4. Build a room box
+
+**Connect the radar to the board with the 4 wires.** The pins are printed
+next to them on both boards.
+
+```
+D1 Mini 5V  → LD2450 5V
+GND         → GND
+IO16 (RX)   → TX
+IO17 (TX)   → RX
+```
+
+TX goes to RX and RX to TX: the crossing is on purpose. On some boards IO16
+and IO17 are printed as just 16 and 17.
+
+**Check your Wi-Fi is 2.4 GHz.** The board can't join a 5 GHz network. If
+your router has one name for both bands, that's fine; if it has a separate
+"5G" network, you'll use the other one.
+
+**You should see:** four wires, each from a pin to its partner in the table.
+**If not:** a wire that wobbles on its pin is the usual cause of "Radar not
+answering" later: swap it for another.
+
+Where to put it comes later, once you can see it working: see
+[Placing radars](#placing-radars).
+
+### 5. Give the box its program
+
+**Make the box's file in ESPHome Builder and install it over the Pi's USB.**
+
+1. Open **ESPHome Builder** and choose **+ New device**. If it asks for
+   your Wi-Fi, give it your 2.4 GHz network. Name the box after its room
+   with `-radar` on the end, lower case with dashes: `kitchen-radar`. If it
+   asks which kind of board, choose **ESP32**. Skip installing for now.
+2. On the new box, choose **Edit**. Its file has an `api:` part with a
+   `key:` line that ESPHome made for this box, and an `ota:` part. Replace
+   the file with this (it's [`esphome/example-room.yaml`](esphome/example-room.yaml)),
+   change the two names, and put your own `key:` line back:
+
+   ```yaml
+   substitutions:
+     name: kitchen-radar
+     friendly_name: Kitchen Radar
+
+   packages:
+     homeradar:
+       url: https://github.com/wackymallard/portafolio
+       ref: homeradar-release
+       files: [esphome/homeradar-room.yaml]
+       refresh: 1d
+
+   # Keep the lines ESPHome generated for you: your box's own key. It also
+   # protects updates over Wi-Fi.
+   api:
+     encryption:
+       key: "keep the key ESPHome generated here"
+
+   ota:
+     - platform: esphome
+       encryption:
+   ```
+
+   **Save.** The HomeRadar room program ([`esphome/homeradar-room.yaml`](esphome/homeradar-room.yaml))
+   does the rest: the radar, the Bluetooth listening, and the box's health.
+3. Check **Secrets** (top right of ESPHome Builder) has your Wi-Fi as
+   `wifi_ssid` and `wifi_password`.
+4. Plug the box into one of the Pi's USB ports.
+5. Choose **Install → Plug into the computer running ESPHome Device
+   Builder** and pick the port that appeared.
+
+The first build takes about 10 minutes, because the Pi downloads the tools
+for the board; after that, builds take a minute or two.
+
+**You should see:** the log ends with the box starting up, and
+`kitchen-radar` shows **Online** in ESPHome Builder. Unplug it from the Pi
+and plug it into its own power in the room.
+**If not:**
+- No port to pick: try another cable (some only charge), or the way round
+  it: **Install → Manual download**, then on the Mac open
+  https://web.esphome.io in Chrome, **Connect**, choose the board and
+  install the file you downloaded.
+- The build says it can't get `homeradar-room.yaml`: the release branch
+  isn't published yet (see the note at the top), or the Pi isn't online.
+
+### 6. Add it to Home Assistant
+
+**Let Home Assistant take the box, and put it in its room.**
+
+1. **Settings → Devices & services.** Under **Discovered**, the box
+   (`kitchen-radar`) waits: **Add**.
+2. If it asks for a key, copy the `key:` from the box's file in ESPHome
+   Builder.
+3. Choose its area (Kitchen).
+
+**You should see:** the box's page with **Target 1 XY** to **Target 3
+XY**, **Radar Link**, **Radar Firmware**, **WiFi Signal** and **Bluetooth
+Heard**.
+**If not:** **Add integration → ESPHome** and type `kitchen-radar.local`.
+Forgot the area? The HomeRadar setup page will say so in step 11.
+
+### 7. Check the radar
+
+**Make sure the radar's firmware is new enough, then turn off its own
+Bluetooth.**
+
+1. On the box's page, **Radar Firmware** must be `V2.02.23090617` or
+   later. If it's older, install **HLKRadarTool** from the App Store on your
+   iPhone, stand near the box, connect to the radar in the app and update
+   it. (It uses the radar's own Bluetooth, which is on until the next step.)
+2. Turn **Radar Bluetooth** off on the same page. HomeRadar doesn't need
+   it.
+3. Walk in front of the radar.
+
+**You should see:** **Radar Link** on, and **Target 1 XY** changing as you
+move, like `-320,1850`: millimetres to the left (minus) or right of the
+radar, then away from it. It says `NA` when nobody's there.
+**If not:**
+- **Radar Link** is off: the board can't hear the radar. Check the 4 wires,
+  with TX and RX crossed.
+- Always `NA`: stand between half a metre and 4 m in front of it, and
+  check the firmware again.
+
+Repeat steps 4–7 for each room.
+
+### 8. Stop Home Assistant saving radar readings
+
+**Keep the radar's 4 readings a second out of Home Assistant's history.**
+HomeRadar reads them live; saving them would fill the memory card and wear
+it out.
+
+1. **Settings → Apps → Install app → File editor → Install → Start**, and
+   turn on **Show in sidebar**.
+2. Open **File editor**, then `configuration.yaml`, and add at the end (if
+   it already has a `recorder:` part, add the `exclude:` lines under it):
+
+   ```yaml
+   recorder:
+     exclude:
+       entity_globs:
+         - sensor.*_target_*
+   ```
+
+3. Save. Then **Developer tools → YAML → Check configuration**, and
+   **Restart**.
+
+**You should see:** **Check configuration** says it's valid, and after the
+restart a **Target 1 XY** sensor's history stays empty while you walk past.
+**If not:** the check points at the line: it's usually the spaces (two per
+level, no tabs).
+
+### 9. Your iPhone's Bluetooth key
+
+**Give Home Assistant the key that follows your iPhone.** iPhones change
+their Bluetooth address every few minutes so shops can't track them. Home
+Assistant follows yours with **Private BLE Device**, which needs your
+iPhone's key (its IRK). These steps are the ones in
+[Home Assistant's Private BLE Device page](https://www.home-assistant.io/integrations/private_ble_device/).
+
+On a Mac signed in to the same Apple Account (iCloud) as the iPhone:
+
+1. On the iPhone, note its Bluetooth address: **Settings → General →
+   About → Bluetooth**.
+2. On the Mac, open **Keychain Access**. On macOS 26 choose **Local Items**
+   on the left; on older macOS, **iCloud**.
+3. Type **Bluetooth** in the search box. Click each entry in turn: the one
+   whose **Account** shows `Public:` and your iPhone's Bluetooth address is
+   yours (skip ones that start with `Random`).
+4. Tick **Show password** and type your Mac's password. In the text that
+   appears, copy the value after **Remote IRK**.
+5. In Home Assistant: **Settings → Devices & services → Add integration →
+   Private BLE Device**, paste it as it is, and keep the iPhone nearby and
+   unlocked.
+
+**You should see:** your iPhone as a device, with a signal strength, within
+a minute or two.
+**If not:** the key was from another device: try the next Bluetooth entry.
+No luck at all? Use a board (before step 5, or a room box you then give its
+program again) with the community
+[IRK Capture](https://github.com/KyleTeal/irk-capture) ESPHome program:
+pair the iPhone with it from the iPhone's Bluetooth settings, and it shows
+the key in Home Assistant. While it runs IRK Capture, that board isn't a
+room box; give it its room program (step 5) afterwards.
+
+Android phones: Home Assistant's
+[Private BLE Device page](https://www.home-assistant.io/integrations/private_ble_device/)
+has ways to get an Android phone's key too.
+
+### 10. Bermuda
+
+**Install Bermuda, which works out which room your iPhone is in.**
+
+1. **Settings → Marketplace**, search for **Bermuda BLE Trilateration**,
+   **Download** it, and restart if asked.
+2. **Settings → Devices & services → Add integration → Bermuda BLE
+   Trilateration.**
+3. Open Bermuda, **Configure**, and tick your iPhone (the Private BLE
+   device from step 9) in its list of devices to track.
+
+**You should see:** a sensor ending in `_area` (**Developer tools →
+States**, filter `_area`) that names the room you're in, and changes a few
+seconds after you walk into another room.
+**If not:** check each room box's **Bluetooth Heard** is above 0 and each
+box has an area. iPhones can go quiet while locked: unlock yours and wait a
+moment.
+
+### 11. Install HomeRadar in Home Assistant
+
+**Add the HomeRadar repository and install the app.**
+
+1. Open
+   [this link to add the repository to your Home Assistant](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2Fwackymallard%2Fportafolio%23homeradar-release),
+   or by hand: **Settings → Apps → Install app → ⋮** (top right) **→
+   Repositories**, paste `https://github.com/wackymallard/portafolio#homeradar-release`
+   and **Add**.
+2. Find **HomeRadar Bridge** in the list of apps: **Install**, **Start**,
+   and turn on **Show in sidebar**.
+3. Open **HomeRadar** in the sidebar. **Room sensors** lists each box with
+   its readings, Wi-Fi and Bluetooth. Anything red says what to fix. `0.0
+   readings/s` in an empty room is normal: readings only come when someone
+   moves.
+4. Under **Phone sensors found**, type your name next to your `_area`
+   sensor and tap **Add person**.
+
+**You should see:** **Connected to Home Assistant** under **Home Assistant**, every box under **Room
+sensors**, and you under **People**.
+**If not:** no HomeRadar Bridge in the list: the release branch isn't
+published yet, or try **⋮ → Check for updates**. A box missing from **Room
+sensors**: see [Radars](#radars-esphome--hlk-ld2450) for the names
+HomeRadar looks for.
+
+The app's own page in Home Assistant has the rest:
+[`apps/bridge/addon/DOCS.md`](apps/bridge/addon/DOCS.md).
+
+### 12. The app
+
+**Pair your iPhone and draw your house.**
+
+1. In HomeRadar on the iPhone, tap **Pair with bridge** and choose your
+   bridge. Tap **Approve** on the setup page if the six-digit code matches.
+2. In **Plan**, draw or trace your floors ([Making your floor plan](#making-your-floor-plan)),
+   name the rooms like your areas (or link them in the app), and place each
+   radar on its wall, facing into the room ([Placing radars](#placing-radars)).
+
+**You should see:** **Live** at the top of the map.
+**If not:** see [Pair your phone](#4-pair-your-phone).
+
+### 13. Walk around
+
+**Your dot follows you:** Bermuda says which room, the radar says where in
+it. Then work through [What to check](#what-to-check) (the list under
+"When your radars and Pi arrive") and tell me what you see, so I can tune
+it.
 
 ## Requirements
 
@@ -312,7 +698,7 @@ HomeRadar/
   Only the development build finds the bridge on your Wi-Fi by itself; in
   Expo Go you type the bridge's address (or scan its QR code).
 - A Home Assistant **long-lived access token** for running the bridge on your
-  computer (see below). The add-on doesn't need one.
+  computer (see below). The HomeRadar app in Home Assistant doesn't need one.
 
 ## Setup
 
@@ -361,7 +747,8 @@ and add `export EXPO_NO_TELEMETRY=1` to your `~/.zshrc`.
 | Build the wall-screen dashboard, which the bridge then serves at http://localhost:8099/app/dashboard | `pnpm dashboard` |
 | Relay on your computer, to try remote access without Cloudflare (http://127.0.0.1:8787) | `pnpm relay:dev` |
 | Put the relay on your Cloudflare account ([below](#away-from-home-remote-access)) | `pnpm relay:deploy` |
-| Build the Home Assistant add-on, dashboard included | `pnpm addon` |
+| Build the Home Assistant app, dashboard included | `pnpm addon` |
+| Publish the Home Assistant app and room program (a local branch; `--push` to publish) | `pnpm release:pi` |
 | Pretend Home Assistant, to try the bridge without yours | `pnpm --filter @homeradar/bridge fake-ha` |
 | Redraw `docs/sample-plan.svg` | `pnpm --filter @homeradar/bridge sample-plan` |
 | All tests | `pnpm test` |
@@ -373,7 +760,8 @@ dev server.
 ## Connect your Home Assistant
 
 The bridge runs on your Mac for now. It needs your Mac to be awake and the
-terminal open; the Home Assistant add-on (below) will run all the time.
+terminal open; the HomeRadar app in Home Assistant
+([guide step 11](#11-install-homeradar-in-home-assistant)) runs all the time.
 
 ### 1. Make a token
 
@@ -585,7 +973,7 @@ From milestone 8 there are two kinds of relay:
   the app (with RevenueCat's secret key, see
   [Subscriptions](#subscriptions-plus-and-pro)). It only lets in bridges with
   Plus or Pro. Its address is the default on every bridge's setup page once
-  you put it in `RELAY_URL` (computer) or the add-on's `relay_url`.
+  you put it in `RELAY_URL` (computer) or the app's `relay_url`.
 - **Your own relay** on your own Cloudflare account, deployed the same way
   but without the secret key. It checks no plans. That's how milestones 6
   and 7 worked, and how you can try remote access before the stores are set
@@ -998,25 +1386,35 @@ Check the People tab to see which form yours uses.
 
 iPhones change their Bluetooth address every few minutes, so Bermuda can only
 follow them through Home Assistant's **Private BLE Device** integration (it
-uses the phone's IRK). If your Area sensor keeps going to "unknown", check
-Bermuda's documentation on iOS devices.
+uses the phone's IRK): see [guide step 9](#9-your-iphones-bluetooth-key).
+If your Area sensor keeps going to "unknown", check Bermuda's documentation
+on iOS devices.
 
 ### Radars (ESPHome + HLK-LD2450)
 
-Each target's position comes from two sensors, X and Y, in millimetres
-relative to the radar. They exist only if your ESPHome YAML declares them
-under the `ld2450` sensor platform (`target_1:` with `x:` and `y:`, and the
-same for targets 2 and 3).
+A box running the HomeRadar room program (guide step 5) has one sensor per
+target, **Target 1 XY** to **Target 3 XY**, reading `x,y` in millimetres
+relative to the radar (x is minus to the left, plus to the right; y is the
+distance away), or `NA` when nobody's there. Radars with your own ESPHome
+YAML instead have two sensors per target, **Target 1 X** and **Target 1 Y**
+(under the `ld2450` sensor platform: `target_1:` with `x:` and `y:`), where
+`0` for both means "no target". Either works; if a radar has both, HomeRadar
+uses the XY ones.
 
 1. Go to **Settings → Devices & services → ESPHome**, open the device (e.g.
-   "kitchen-radar") and look for **Target 1 X**, **Target 1 Y**, and so on.
-2. Or in **Developer tools → States** filter by `target_1_x`.
+   "kitchen-radar") and look for **Target 1 XY** (or **Target 1 X**).
+2. Or in **Developer tools → States** filter by `target_1_xy` (or
+   `target_1_x`).
 
-Entity ids look like `sensor.kitchen_radar_target_1_x`. HomeRadar only needs
-the part before `_target`: `sensor.kitchen_radar`. A target that reads `0`
-for both X and Y means "no target". The bridge finds radars by this naming
-on its own, and names each one after its ESPHome device. Give the device an
-area in Home Assistant and the Sensors tab shows it.
+Entity ids look like `sensor.kitchen_radar_target_1_xy` (or
+`sensor.kitchen_radar_target_1_x`). HomeRadar only needs the part before
+`_target`: `sensor.kitchen_radar`. The bridge finds radars by this naming on
+its own, and names each one after its ESPHome device. Give the device an
+area in Home Assistant and the Sensors tab shows it. A room box's health
+sensors are named the same way: `binary_sensor.kitchen_radar_radar_link`,
+`sensor.kitchen_radar_radar_firmware`, `sensor.kitchen_radar_wifi_signal`,
+`sensor.kitchen_radar_bluetooth_heard` and
+`switch.kitchen_radar_radar_bluetooth`.
 
 ### List them all at once
 
@@ -1026,12 +1424,12 @@ Paste this into **Developer tools → Template**:
 Phones:
 {{ states.sensor | selectattr('entity_id', 'search', '_area$') | map(attribute='entity_id') | list }}
 Radars:
-{{ states.sensor | selectattr('entity_id', 'search', '_target_1_x$') | map(attribute='entity_id') | map('replace', '_target_1_x', '') | list }}
+{{ states.sensor | selectattr('entity_id', 'search', '_target_1_xy?$') | map(attribute='entity_id') | map('regex_replace', '_target_1_xy?$', '') | unique | list }}
 ```
 
 Your areas (to link rooms to) are under **Settings → Areas, labels & zones**.
 
-## The bridge and add-on
+## The bridge and the HomeRadar app for Home Assistant
 
 The bridge is the only part that holds Home Assistant access. The app never
 gets a token; it only gets what the bridge sends it.
@@ -1046,15 +1444,18 @@ gets a token; it only gets what the bridge sends it.
   the plan says (24 hours on Free, 30 days on Plus, 90 on Pro, see
   [Subscriptions](#subscriptions-plus-and-pro)); `HISTORY_DAYS` in `.env`
   (1 to 365) can only make that shorter.
-- **As an add-on** (not tested yet, see below): build it with `pnpm addon`,
-  which builds the dashboard and writes `apps/bridge/addon/app/index.mjs`
-  with the dashboard next to it in `addon/app/web`. Then copy the `apps/bridge/addon` folder
-  into the `addons` share on your Pi (via the Samba or SSH add-on) as
-  `addons/homeradar_bridge`. In Home Assistant go to **Settings → Add-ons →
-  Add-on store → ⋮ → Check for updates**, then install **HomeRadar Bridge**
-  from "Local add-ons". It uses the Supervisor's access, so no token is
-  needed, and its setup page is the **HomeRadar** panel in the sidebar. See
-  [`apps/bridge/addon/DOCS.md`](apps/bridge/addon/DOCS.md).
+- **In Home Assistant** (not tested on a real one yet, see below): install
+  the HomeRadar app from this repository's `homeradar-release` branch, as in
+  [step 11 of the guide](#11-install-homeradar-in-home-assistant). It uses
+  the Supervisor's access, so no token is needed, and its setup page is the
+  **HomeRadar** panel in the sidebar. See
+  [`apps/bridge/addon/DOCS.md`](apps/bridge/addon/DOCS.md). To publish a new
+  version: raise `version` in `apps/bridge/addon/config.yaml` (and in
+  `apps/bridge/package.json` and `BRIDGE_VERSION` in
+  `apps/bridge/src/server.ts`; a test checks they match), commit, then run
+  `pnpm release:pi`. It builds the app (`pnpm addon`), commits the release
+  on a local `homeradar-release` branch, and pushes it only with
+  `pnpm release:pi --push`.
 
 Security, in short:
 - Phones must be paired. A pairing code holds a key made for one phone, works
@@ -1063,7 +1464,7 @@ Security, in short:
   encrypt every message (XChaCha20-Poly1305). Someone else on your Wi-Fi
   can't read positions or pretend to be your bridge.
 - The setup page only opens on the computer running the bridge (or through
-  Home Assistant's sidebar for the add-on).
+  Home Assistant's sidebar for the app).
 - Don't forward port 8099 on your router. For away from home, use
   [remote access](#away-from-home-remote-access), which keeps everything
   encrypted between your phone and the bridge.
@@ -1091,7 +1492,48 @@ The bridge also announces itself on your network with Bonjour
 ## What was tested, and what wasn't
 
 Tested here (Linux, headless Chromium at phone, tablet and computer sizes).
-Milestone 8 first:
+Milestone 9 first:
+- 397 automated tests: 281 for the core, 94 for the bridge, 15 for the
+  relay (`pnpm test`) and 7 for the release script (`pnpm test:scripts`);
+  typecheck clean. New: reading `x,y`, `NA`, `0,0`, `unknown` and
+  `unavailable`; finding radars with XY sensors, X and Y sensors, or both
+  (XY wins, a reading counted once); every Room sensors rule and message;
+  readings per second through the pretend Home Assistant (a resent snapshot
+  isn't counted); the app, package and bridge versions agreeing; and the
+  release script against a local bare repository (first release, the same
+  version refused, a second version, `--push`, carrying on from the
+  remote's branch, refusing with uncommitted changes or no built app, and
+  never touching your working tree).
+- The setup page's **Room sensors** card in a browser, with the pretend Home
+  Assistant playing five room boxes: the living room at 4.8 readings/s
+  while the pretend person and the dog moved there, the kitchen "last saw someone 1 min
+  ago", the office (its own YAML) with no Wi-Fi or Bluetooth details, the
+  loft's "⚠ no area" and the bedroom's old-firmware and radar-Bluetooth
+  warnings.
+- `esphome config` (ESPHome 2026.12.3) on a room file that includes the room
+  program from this folder: valid, no warnings.
+- `pnpm release:pi` once on this repository, without `--push`: a local
+  `homeradar-release` branch with just the app and the room program.
+
+Not tested in milestone 9 (no Pi, radar, ESP32 or iPhone here):
+- **Building the room program** (`esphome compile`): blocked in this
+  container, which may not download ESP-IDF from `dl.espressif.com`. Your
+  Pi's ESPHome Builder downloads it on the first build.
+- **Building the app's image**: no Docker here. Home Assistant builds it on
+  the Pi when you install the app; tell me if that fails.
+- Home Assistant OS on the Pi, and the Home Assistant Installer app.
+- Adding the repository and installing HomeRadar in a real Home Assistant
+  (and the `my.home-assistant.io` link in step 11).
+- Installing the room program over the Pi's USB, the wiring and the pins.
+- A real radar's `x,y` readings and how often they arrive (about 4 a second
+  per person is what the program asks for).
+- The Bluetooth Heard count.
+- Your iPhone's key from Keychain Access, Private BLE Device, and Bermuda
+  following an iPhone (iPhones can go quiet when locked).
+- The recorder exclusion in step 8 actually keeping the readings out.
+- Whether Wi-Fi and Bluetooth together on one ESP32 stay reliable.
+
+Milestone 8:
 - 334 automated tests: 254 for the core, 65 for the bridge and 15 for the
   relay (`pnpm test`); typecheck clean in all four packages. New: account IDs (checked against an independent
   SHA-256), plan states from bought to ended to trimmed, the 7- and 30-day
@@ -1474,10 +1916,10 @@ The second command asks for the secret key from step 2.6 and stores it in
 Cloudflare (encrypted, never shown again). Then make the relay the default
 for bridges:
 
-- **The add-on** for everyone: in `apps/bridge/addon/config.yaml`, add
+- **The Home Assistant app** for everyone: in `apps/bridge/addon/config.yaml`, add
   `relay_url: https://homeradar-relay.<your-subdomain>.workers.dev` under
-  `options:` (the schema already has `relay_url: str?`), then rebuild and
-  publish the add-on.
+  `options:` (the schema already has `relay_url: str?`), raise its
+  `version`, and publish it with `pnpm release:pi --push`.
 - **A bridge on a computer**: `RELAY_URL=https://…` in `.env`.
 
 To try the relay with RevenueCat on your Mac, put

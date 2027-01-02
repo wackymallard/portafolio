@@ -254,7 +254,7 @@ export function RadarsStep({ ctx, floors, saveFloors, radars, frames, paired, in
     body = (
       <Txt muted>
         The bridge found no radars in Home Assistant. It looks for ESPHome LD2450 sensors named like
-        sensor.kitchen_radar_target_1_x and _y.
+        sensor.kitchen_radar_target_1_xy (or _target_1_x and _y).
       </Txt>
     );
   } else {

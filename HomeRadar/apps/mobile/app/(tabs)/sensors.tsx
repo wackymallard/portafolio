@@ -75,7 +75,7 @@ function RadarRow({
     <View style={[styles.row, !first && styles.divider]} testID={`radar-${radar.id}`}>
       <Txt variant="label">{radar.name}</Txt>
       <Txt variant="mono" selectable>
-        {radar.id}_target_1_x / _y
+        {radar.id}_target_1_xy (or _x / _y)
       </Txt>
       <Txt variant="caption">{area ? `Area: ${area.name}` : "No area set on this device in Home Assistant"}</Txt>
       <Txt
@@ -126,7 +126,7 @@ export default function SensorsScreen() {
           {radars.length === 0 ? (
             <Txt muted>
               {bridge?.home
-                ? "The bridge found no radars. It looks for sensors named like sensor.kitchen_radar_target_1_x and _y (ESPHome's LD2450 component)."
+                ? "The bridge found no radars. It looks for sensors named like sensor.kitchen_radar_target_1_xy (or _target_1_x and _y), from ESPHome's LD2450 component. The README's guide (steps 4–7) shows how to build a room box."
                 : "Waiting for the bridge…"}
             </Txt>
           ) : (
@@ -172,7 +172,7 @@ export default function SensorsScreen() {
                 <View key={sensor.id} style={[styles.row, index > 0 && styles.divider]}>
                   <Txt variant="label">{room?.name ?? sensor.roomId}</Txt>
                   <Txt variant="mono" selectable>
-                    {sensor.entityPrefix}_target_1_x / _y
+                    {sensor.entityPrefix}_target_1_xy (or _x / _y)
                   </Txt>
                   <Txt variant="caption">
                     Facing {facingText(sensor.pose.rotationDeg)} · range {formatLength(sensor.rangeMm, units, { round: "foot" })}

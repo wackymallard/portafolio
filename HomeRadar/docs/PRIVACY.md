@@ -40,7 +40,11 @@ Details in [Plans and purchases](#plans-and-purchases-milestone-8).
 | Each person's raw Bermuda state (the area name it reports) and when it changed | Read live by the bridge; sent to paired phones; memory only | No | M2 |
 | Live positions of household members: room, x/y on the plan, walking or still, and where the radar last saw someone sitting still | Worked out on the bridge from their phone's room and the radar readings (sensor fusion), sent to paired phones as dots; memory only on both. Positions are never written to disk; only which room someone was in goes into the activity history (below). | No | M1 (simulated), M2 (rooms), M4 (fused on the bridge) |
 | Positions of anyone else the radars see (visitors, someone without their phone, pets): x/y on the plan, walking or still, with no name or identity, just a numbered "Person or pet" dot | Bridge memory, sent to paired phones. **Hide** on the People tab only stops that phone drawing them: the bridge still works them out (it must, so they can't take a household member's name) and still sends them, because each phone chooses for itself. | No | M4 |
-| Radar names, entity ids and raw targets (x/y in mm) | Read live by the bridge; sent to paired phones; memory only | No | M2 |
+| Radar names, entity ids and raw targets (x/y in mm; from milestone 9 also read from a room box's `x,y` sensors) | Read live by the bridge; sent to paired phones; memory only | No | M2 |
+| Room box Wi-Fi signal (dBm) | Read live by the bridge from Home Assistant, shown on the setup page's Room sensors card; memory only, never sent to phones | No | M9 |
+| Room box Bluetooth heard: how many Bluetooth adverts the box heard in the last minute (a count, no addresses or names) | Read live by the bridge from Home Assistant, shown on the setup page; memory only, never sent to phones | No | M9 |
+| Room box radar link (whether the board can hear its radar) and the radar's firmware version, plus whether the radar's own Bluetooth is on | Read live by the bridge from Home Assistant, shown on the setup page; memory only, never sent to phones | No | M9 |
+| How many radar readings arrived in the last minute, and when each radar last saw someone (a time, no position) | Worked out on the bridge from Home Assistant's updates, shown on the setup page; memory only, never sent to phones | No | M9 |
 | Activity history: room visits of household members (people with a phone on the bridge). Each visit is the person's id, the room's or Home Assistant area's id and name, and when they walked in and out. No positions, no visitors or pets, nothing shorter than 30 s. | Bridge only: one file per day in `history/` next to `bridge.json` (`history/YYYY-MM-DD.jsonl`, folder mode 0700, files 0600), plus `history/ongoing.json` for visits still going on. Kept for the plan's time (milestone 8): the last 24 hours on Free, 30 days on Plus, 90 on Pro; when a plan ends, 7 more days, then trimmed to 24 hours. `HISTORY_DAYS` / the add-on's `history_days` (1–365) can only shorten that. Sent to a paired phone only when it opens the Activity tab, one day at a time; the phone keeps it in memory while the tab shows it and never saves it. Deleted for everyone with **Delete activity history** (Activity tab or the setup page); removing a person deletes theirs. | No | M5 (plan times: M8) |
 | The demo's activity history | Made up on the phone for the past 30 days and recorded from the simulation for today; memory only, gone when you leave the demo | No | M5 |
 | Wall screens (tablets and computers showing the dashboard): the same pairing as a phone, marked as a screen, plus the bridge's addresses and relay | Browser storage on that tablet or computer (`localStorage` for the dashboard's address), because a browser has no Keychain. Anyone who can use that browser can see the map: remove the screen on the setup page if a tablet goes missing. Bridge: `bridge.json` as "Screen 1", "Screen 2". Screens can't change the plan, upload pictures or delete history. | No | M6 |
@@ -57,7 +61,7 @@ Details in [Plans and purchases](#plans-and-purchases-milestone-8).
 | Which bridge account this phone last bought, restored or looked up a plan for | Phone: Keychain / Keystore (expo-secure-store, this device only), so the app knows to keep that bridge's plan up to date | No | M8 |
 | Purchase history: which plan was bought, the price, currency and store country, purchase, renewal, cancellation and refund dates, and the store's transaction ids (from the App Store receipt or the Google Play purchase token) | Apple or Google, and RevenueCat (the developer's subscription service), filed under the bridge's account ID. Neither the app nor the bridge stores it. | **Yes**: collected by RevenueCat for the developer. See [Plans and purchases](#plans-and-purchases-milestone-8). | M8 |
 | The shared relay's latest answer from RevenueCat: the account ID, the plan, its end date, whether it renews, when it checked | The shared relay's storage (a Cloudflare Durable Object on the developer's account), one per relay id, replaced at each check | **Yes**, on the developer's relay (only for bridges that use it) | M8 |
-| Home Assistant access | Inside the add-on only, from the Supervisor. On a computer: `HA_TOKEN` in `.env`. **Never on the phone, never sent to it.** | No | M2 |
+| Home Assistant access | Inside the HomeRadar app in Home Assistant only, from the Supervisor. On a computer: `HA_TOKEN` in `.env`. **Never on the phone, never sent to it.** | No | M2 |
 
 ### How it travels
 
@@ -73,7 +77,18 @@ Details in [Plans and purchases](#plans-and-purchases-milestone-8).
   them to the other paired phones. Pictures travel in 64 KB pieces and are
   checked against their SHA-256 fingerprint on arrival.
 - Bridge ↔ Home Assistant: Home Assistant's WebSocket API with the token,
-  over your network (or inside the Supervisor for the add-on).
+  over your network (or inside the Supervisor for the HomeRadar app in Home
+  Assistant).
+- Room boxes (milestone 9) ↔ Home Assistant: ESPHome's own encrypted API on
+  your network. A box sends Home Assistant its radar readings, its health
+  readings and the Bluetooth adverts it hears (as a listen-only Bluetooth
+  proxy, for Bermuda); it talks to nothing else.
+- Downloads, not data: when you install or update them, Home Assistant
+  fetches the HomeRadar app, and ESPHome Device Builder on your Pi fetches
+  the room program (at most once a day, when it builds a box), from this
+  project's GitHub repository. Nothing about your house is sent. This is
+  Home Assistant on your Pi, not the phone app, so it doesn't change the
+  store privacy answers.
 - The bridge announces itself on the local network with Bonjour
   (`_homeradar._tcp`), which shows its name, a random bridge id and that it
   can pair by approval to devices on the same network. Turn it off with
