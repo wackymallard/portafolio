@@ -1455,7 +1455,8 @@ gets a token; it only gets what the bridge sends it.
   `apps/bridge/src/server.ts`; a test checks they match), commit, then run
   `pnpm release:pi`. It builds the app (`pnpm addon`), commits the release
   on a local `homeradar-release` branch, and pushes it only with
-  `pnpm release:pi --push`.
+  `pnpm release:pi --push`. Until you push, running it again rebuilds that
+  release; a version already pushed is refused.
 
 Security, in short:
 - Phones must be paired. A pairing code holds a key made for one phone, works
@@ -1493,16 +1494,16 @@ The bridge also announces itself on your network with Bonjour
 
 Tested here (Linux, headless Chromium at phone, tablet and computer sizes).
 Milestone 9 first:
-- 397 automated tests: 281 for the core, 94 for the bridge, 15 for the
-  relay (`pnpm test`) and 7 for the release script (`pnpm test:scripts`);
+- 399 automated tests: 281 for the core, 94 for the bridge, 15 for the
+  relay (`pnpm test`) and 9 for the release script (`pnpm test:scripts`);
   typecheck clean. New: reading `x,y`, `NA`, `0,0`, `unknown` and
   `unavailable`; finding radars with XY sensors, X and Y sensors, or both
   (XY wins, a reading counted once); every Room sensors rule and message;
   readings per second through the pretend Home Assistant (a resent snapshot
   isn't counted); the app, package and bridge versions agreeing; and the
   release script against a local bare repository (first release, the same
-  version refused, a second version, `--push`, carrying on from the
-  remote's branch, refusing with uncommitted changes or no built app, and
+  version refused once pushed, a second version, `--push`, publishing a
+  release made without `--push`, carrying on from the remote's branch, refusing with uncommitted changes or no built app, and
   never touching your working tree).
 - The setup page's **Room sensors** card in a browser, with the pretend Home
   Assistant playing five room boxes: the living room at 4.8 readings/s

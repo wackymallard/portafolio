@@ -1,5 +1,5 @@
 // Tests for release-pi.mjs, each in a throwaway git repo with a bare "origin".
-// Run: node --test scripts/
+// Run: node --test "scripts/*.test.mjs"
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
@@ -98,7 +98,7 @@ test("the first release makes a local homeradar-release branch with just the app
 });
 
 test("the same version isn't released twice", () => {
-  assert.equal(release().code, 0);
+  assert.equal(release("--push").code, 0);
   const again = release();
   assert.equal(again.code, 1);
   assert.match(again.stderr, /already released/);
@@ -107,12 +107,32 @@ test("the same version isn't released twice", () => {
 });
 
 test("a new version adds a commit to the branch", () => {
-  assert.equal(release().code, 0);
+  assert.equal(release("--push").code, 0);
   setVersion("0.9.1");
   const result = release();
   assert.equal(result.code, 0, result.stderr);
   assert.equal(git("rev-list", "--count", "homeradar-release"), "2");
   assert.match(git("show", "homeradar-release:homeradar_bridge/config.yaml"), /version: "0\.9\.1"/);
+  assertRepoUntouched();
+});
+
+test("running again with --push publishes a release that wasn't pushed", () => {
+  assert.equal(release().code, 0);
+  const result = release("--push");
+  assert.equal(result.code, 0, result.stderr);
+  assert.equal(git("rev-list", "--count", "homeradar-release"), "1");
+  assert.equal(execFileSync("git", ["rev-parse", "homeradar-release"], { cwd: remote, encoding: "utf8" }).trim(), git("rev-parse", "homeradar-release"));
+  assertRepoUntouched();
+});
+
+test("a release that wasn't pushed is replaced, not kept under the next one", () => {
+  assert.equal(release("--push").code, 0);
+  setVersion("0.9.1");
+  assert.equal(release().code, 0);
+  setVersion("0.9.2");
+  const result = release();
+  assert.equal(result.code, 0, result.stderr);
+  assert.deepEqual(git("log", "--format=%s", "homeradar-release").split("\n"), ["HomeRadar release 0.9.2", "HomeRadar release 0.9.0"]);
   assertRepoUntouched();
 });
 

@@ -96,25 +96,28 @@ function main(argv) {
   const version = versionOf(readFileSync(join(homeradar, "apps/bridge/addon/config.yaml"), "utf8"));
   if (!version) throw new Refusal("no version in apps/bridge/addon/config.yaml");
 
-  // A missing remote branch is fine: this may be the first release.
+  // Only what's on the remote is released. A release made here but not
+  // pushed is rebuilt from the remote's branch (or from nothing), so running
+  // again, with or without --push, always gives one fresh release on top of
+  // the published ones. A missing remote branch is fine: this may be the
+  // first release.
   git.ok("fetch", "--quiet", remote, BRANCH);
   const local = git.ok("rev-parse", "--verify", "--quiet", `refs/heads/${BRANCH}`);
   const remoteRef = `refs/remotes/${remote}/${BRANCH}`;
   const onRemote = git.ok("rev-parse", "--verify", "--quiet", remoteRef);
-  const released = local ? BRANCH : onRemote ? remoteRef : null;
-  if (released) {
-    const shown = spawnSync("git", ["show", `${released}:homeradar_bridge/config.yaml`], { cwd: repoRoot, encoding: "utf8" });
+  if (onRemote) {
+    const shown = spawnSync("git", ["show", `${remoteRef}:homeradar_bridge/config.yaml`], { cwd: repoRoot, encoding: "utf8" });
     if (shown.status === 0 && versionOf(shown.stdout) === version) {
-      throw new Refusal(`version ${version} is already released on ${BRANCH}: raise the version in apps/bridge/addon/config.yaml first`);
+      throw new Refusal(`version ${version} is already released on ${remote}/${BRANCH}: raise the version in apps/bridge/addon/config.yaml first`);
     }
   }
 
   const work = mkdtempSync(join(tmpdir(), "homeradar-release-"));
   rmSync(work, { recursive: true });
   try {
-    if (local) git("worktree", "add", "--quiet", work, BRANCH);
-    else if (onRemote) git("worktree", "add", "--quiet", "-b", BRANCH, work, remoteRef);
+    if (onRemote) git("worktree", "add", "--quiet", "-B", BRANCH, work, remoteRef);
     else {
+      if (local) git("branch", "--quiet", "-D", BRANCH);
       // Not "worktree add --orphan": the git that comes with macOS is too old for it.
       git("worktree", "add", "--quiet", "--detach", work);
       gitIn(work)("checkout", "--quiet", "--orphan", BRANCH);
