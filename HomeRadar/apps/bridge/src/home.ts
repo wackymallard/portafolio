@@ -161,7 +161,7 @@ export class HomeModel extends EventEmitter<HomeModelEvents> {
     };
   }
 
-  /** Target readings Home Assistant sent for this radar in the 60 s before `now`, one per radar frame. */
+  /** Target readings Home Assistant sent for this radar in the 60 s before `now` (about 4 a second per person in view; 0 in an empty room). */
   readingsLastMinute(prefix: string, now = Date.now()): number {
     return (this.readings.get(prefix) ?? []).filter((t) => t > now - READINGS_WINDOW_MS && t <= now).length;
   }
@@ -180,7 +180,7 @@ export class HomeModel extends EventEmitter<HomeModelEvents> {
   }
 
   /**
-   * One reading per radar frame: a target's xy sensor when the radar has one,
+   * One reading per target update: a target's xy sensor when the radar has one,
    * else its x sensor (x and y of an old-style radar change together). Only
    * updates count: the snapshot Home Assistant sends when the bridge
    * (re)subscribes carries update times the bridge has already seen, or sets

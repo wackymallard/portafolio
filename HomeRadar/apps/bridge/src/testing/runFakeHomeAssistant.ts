@@ -1,6 +1,6 @@
 import { writeFileSync } from "node:fs";
-import type { HaDeviceEntry, HaEntityEntry, Point } from "@homeradar/core";
-import { startFakeHomeAssistant, type FakeState } from "./fakeHomeAssistant";
+import type { Point } from "@homeradar/core";
+import { startFakeHomeAssistant } from "./fakeHomeAssistant";
 import {
   RADAR_LOSES_STILL_AFTER_S,
   SAMPLE_RADARS,
@@ -13,6 +13,7 @@ import {
   toMm,
   type Whereabouts,
 } from "./sampleHome";
+import { SAMPLE_SENSOR_OPTIONS, sampleSensorSetup, targetUpdates } from "./sampleSensors";
 
 /**
  * A pretend Home Assistant for trying HomeRadar without your real one:
@@ -30,6 +31,11 @@ import {
  * the odd missed reading. Like a real LD2450, a radar stops seeing anyone who
  * has been still for a few seconds (Juan on the sofa).
  *
+ * The radars are HomeRadar room boxes (an "x,y" sensor per target, plus Wi-Fi,
+ * Bluetooth and radar diagnostics), except the office, which has someone's
+ * own ESPHome YAML with x and y sensors. The loft box has no area and the
+ * bedroom's radar has old firmware, so the setup page has warnings to show.
+ *
  * FAKE_HA_TRUTH_FILE=/some/file.json writes where Juan and the dog really
  * are, four times a second, for automated tests.
  */
@@ -45,20 +51,13 @@ const truthFile = process.env.FAKE_HA_TRUTH_FILE;
 const areas = SAMPLE_ROOMS.filter((r) => r.areaId).map((r) => ({ area_id: r.areaId!, name: r.name }));
 const areaName = new Map(areas.map((a) => [a.area_id, a.name]));
 
-const states: Record<string, FakeState> = {
+const sample = sampleSensorSetup(SAMPLE_RADARS, SAMPLE_SENSOR_OPTIONS);
+const states = {
   "sensor.juan_phone_area": { state: "Kitchen", attributes: { friendly_name: "Juan Phone Area" } },
+  ...sample.states,
 };
-const entities: HaEntityEntry[] = [{ entity_id: "sensor.juan_phone_area", platform: "bermuda" }];
-const devices: HaDeviceEntry[] = [];
-for (const radar of SAMPLE_RADARS) {
-  const prefix = radarPrefix(radar);
-  for (let n = 1; n <= 3; n += 1) {
-    states[`${prefix}_target_${n}_x`] = { state: "0", attributes: { friendly_name: `${radar.device} Target ${n} X`, unit_of_measurement: "mm" } };
-    states[`${prefix}_target_${n}_y`] = { state: "0", attributes: { friendly_name: `${radar.device} Target ${n} Y`, unit_of_measurement: "mm" } };
-  }
-  entities.push({ entity_id: `${prefix}_target_1_x`, platform: "esphome", device_id: radar.device });
-  devices.push({ id: radar.device, name: radar.device, area_id: radar.areaId });
-}
+const entities = [{ entity_id: "sensor.juan_phone_area", platform: "bermuda" }, ...sample.entities];
+const devices = sample.devices;
 
 const ha = await startFakeHomeAssistant({ token, port, states, areas, entities, devices });
 
@@ -100,7 +99,7 @@ function tick(): void {
     console.log(juanLost ? "Juan is sitting still: the radar loses him" : "Juan moves: the radar sees him again");
   }
 
-  // Radars: targets 1–3 are whoever the radar can see, nearest first; 0, 0 is "nobody".
+  // Radars: targets 1–3 are whoever the radar can see, nearest first; NA (or 0, 0) is "nobody".
   const bodies = [juanNow, dogNow].filter(visible);
   for (const radar of SAMPLE_RADARS) {
     const readings = bodies
@@ -109,13 +108,13 @@ function tick(): void {
       .sort((a, b) => Math.hypot(a.x, a.y) - Math.hypot(b.x, b.y))
       .slice(0, 3);
     const prefix = radarPrefix(radar);
-    for (let n = 1; n <= 3; n += 1) {
-      const reading = readings[n - 1] ?? { x: 0, y: 0 };
-      const key = `${reading.x},${reading.y}`;
+    const legacy = SAMPLE_SENSOR_OPTIONS.legacy.includes(radar.device);
+    for (const n of [1, 2, 3] as const) {
+      const reading = readings[n - 1] ?? null;
+      const key = reading ? `${reading.x},${reading.y}` : "NA";
       if (lastReading.get(`${radar.device}/${n}`) === key) continue;
       lastReading.set(`${radar.device}/${n}`, key);
-      ha.setState(`${prefix}_target_${n}_x`, String(reading.x));
-      ha.setState(`${prefix}_target_${n}_y`, String(reading.y));
+      for (const [entityId, value] of targetUpdates(prefix, n, reading, legacy)) ha.setState(entityId, value);
     }
   }
 

@@ -47,7 +47,7 @@ export interface RadarHealth {
 export interface RadarHealthInput {
   radar: BridgeRadar;
   getState: (entityId: string) => HaState | undefined;
-  /** Target sensor updates in the last 60 s, one per radar frame. */
+  /** Target sensor updates in the last 60 s: one per target per radar frame that changed, so about 4 a second per person in view and 0 in an empty room. */
   readingsLastMinute: number;
   lastSeenSomeoneAt: number | null;
 }

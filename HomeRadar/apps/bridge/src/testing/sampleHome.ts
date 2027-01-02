@@ -44,7 +44,7 @@ export const SAMPLE_ROOMS: SampleRoom[] = [
 ];
 
 export interface SampleRadar {
-  /** ESPHome device name; entities are sensor.<name with _>_target_N_x/y. */
+  /** ESPHome device name; entities are sensor.<name with _>_target_N_xy (or _x and _y). */
   device: string;
   floor: SampleFloor;
   areaId: string;
