@@ -1,5 +1,6 @@
 import { parseHaTime, radarHealthEntityIds } from "./discovery";
-import type { BridgeRadar, HaState } from "./types";
+import type { HaState } from "./discovery";
+import type { BridgeRadar } from "./types";
 
 /**
  * How a HomeRadar room box (ESP32 + LD2450, see esphome/homeradar-room.yaml)

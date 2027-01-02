@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { compareRadarFirmware, radarHealth, type RadarHealthInput } from "../home/health";
-import type { BridgeRadar, HaState } from "../home/types";
+import type { HaState } from "../home/discovery";
+import type { BridgeRadar } from "../home/types";
 
 const state = (entity_id: string, value: string, changed = "2026-12-17T10:00:00+00:00"): HaState => ({
   entity_id,
