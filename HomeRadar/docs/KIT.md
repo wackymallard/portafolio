@@ -14,8 +14,8 @@ hardware. Both use the same bridge, app, floor plans and room boxes.
 | 1 | The Pi reads the room boxes itself | **Built**, see below. Not tried on real hardware |
 | 2 | The Pi works out who is who from their phones (Bermuda's job today) | **Built**, see below. Not tried with a real phone |
 | 3 | Setup from the app, for a Pi with no screen, including getting a phone's key without a Mac | **Built**, see below. Not tried with a real Pi or phone |
-| 4 | Room boxes that arrive programmed: join Wi-Fi from the phone, each with its own key on a sticker, updates from the Pi | Next |
-| 5 | A ready-made memory card for the Pi that starts HomeRadar by itself and updates safely. Also: a way to reset a Pi whose only owner phone is lost (see step 3) | |
+| 4 | Room boxes that arrive programmed: join Wi-Fi from the phone, each with its own key on a sticker, updates from the Pi | **Built**, see below. Not tried on a real ESP32 |
+| 5 | A ready-made memory card for the Pi that starts HomeRadar by itself and updates safely. Also: a way to reset a Pi whose only owner phone is lost (see step 3) | Next |
 | 6 | A few kits in other people's homes | |
 | 7 | Clearances to sell, final parts, packaging, support | Ask about these before buying parts in bulk |
 
@@ -130,6 +130,80 @@ middle of the setup exchange was tried too, and got nowhere. **Not tested:** a
 real iPhone pairing with a real Pi, which is the riskiest part, and scanning
 with a camera.
 
+## Step 4: room boxes that arrive programmed
+
+**For the buyer.** On **Set up**, tap **Add a room box** and scan the sticker
+on the box (the phone's own camera works too). Pick the room, type the Wi-Fi
+name and password, and plug the box in near the Pi. The app says when it has
+joined. To move a box to new Wi-Fi, unplug it, plug it back in and scan it
+again. When the Pi has a newer program, the box gets an **Update** button.
+Nothing updates by itself.
+
+**How it works**
+
+- Every box runs the same program, `esphome/kit/room-box.yaml`, with no Wi-Fi
+  or key in it. The box's own key is written beside it when it's made. The
+  sticker holds that key and the box's address.
+- The phone sends the Wi-Fi password to the Pi encrypted. The Pi passes it to
+  the box over Bluetooth, with the open
+  [Improv](https://www.improv-wifi.com/ble/) method, and doesn't keep it.
+- Updates use ESPHome's own method, encrypted with the box's key. The bridge
+  only updates boxes made this way: one programmed from an ordinary ESPHome
+  file would lose its Wi-Fi and key.
+
+**Making boxes** (on a computer, with each ESP32 plugged in by USB)
+
+```bash
+pip install esphome esptool esp-idf-nvs-partition-gen segno
+esphome compile esphome/kit/room-box.yaml   # says where it put the files
+python3 esphome/kit/make-box.py make <that folder>/firmware.factory.bin --stickers stickers/
+```
+
+This erases the ESP32 first. Print the sticker, stick it on **that** box, and
+delete the picture: the sticker is then the only copy of the key. A box whose
+sticker is lost has to be made again, so put a second one in the leaflet.
+
+**Making an update.** Raise `version` in `room-box.yaml`, compile, then run
+`make-box.py pack <that folder>/firmware.ota.bin --version 1.1.0 --out
+box-program/` with that same version. Put the folder on the Pi and its path in
+`BRIDGE_BOX_PROGRAM_DIR`.
+
+**Turning on the Wi-Fi part** on a Raspberry Pi (step 5's card will do this by
+itself). It doesn't need root. Replace `pi` with the account that runs the
+bridge, then restart the Pi:
+
+```bash
+sudo apt install python3-dbus python3-gi
+sudo install -D -o root -g root -m 755 apps/bridge/scripts/box-wifi.py /opt/homeradar/box-wifi.py
+sudo usermod -aG bluetooth pi
+```
+
+Then in `.env`:
+`BRIDGE_BOX_WIFI_COMMAND=/usr/bin/python3 /opt/homeradar/box-wifi.py`
+
+**Limits for now**
+
+- **Improv isn't encrypted.** Someone within Bluetooth range with the right
+  equipment, listening at that moment, could read the Wi-Fi password.
+- For 30 minutes after it's plugged in, a box without Wi-Fi accepts Wi-Fi from
+  anyone in Bluetooth range. They still couldn't read it without its key.
+- Boxes only use 2.4 GHz Wi-Fi.
+- Anyone who can read a sticker and is on the same Wi-Fi can read that box.
+- A box that fails to start 10 times in a row goes into ESPHome's safe mode.
+  There, its update password is a fixed one that's public in our code, so
+  someone on the same Wi-Fi could replace its program.
+
+**What was tested:** the built bridge and the app's web version together: the
+sticker's link, a wrong Wi-Fi password, the right one, the box connecting, and
+an update from 1.0.0 to 1.1.0 that kept its key. The box was real ESPHome code
+running on a computer. The Bluetooth part ran against a stand-in for the Pi's
+Bluetooth service and for the box's Improv. An update with the wrong key, or
+with no encryption, was refused. Espressif's own tool found the key in the
+storage `make-box.py` makes, and a QR reader read the sticker. **Not tested:**
+compiling the program for an ESP32, or running it on one. The open questions
+there are whether Improv, listening for phones and the radar fit in its memory
+together, and the Pi reaching a real box over Bluetooth.
+
 ## Before selling
 
 Not legal advice; these are the things to take to someone who knows.
@@ -146,7 +220,7 @@ Not legal advice; these are the things to take to someone who knows.
 - **ESPHome's licence.** Its firmware code is GPLv3: you can sell boxes
   running it, but buyers must be able to get the source and, for a consumer
   product, what they need to install their own version. The room program is
-  already public. The bridge only talks to ESPHome over the network.
+  already public, and a box can be reprogrammed over USB. The bridge only talks to ESPHome over the network.
 - **The ESPHome name.** A product name can't contain "ESPHome" unless it ends
   in "for ESPHome" ([rules](https://esphome.io/guides/made_for_esphome/)).
 - **The Pi's card.** Raspberry Pi's own

@@ -1,0 +1,64 @@
+# The program for kit room boxes: one program for every box, with nothing
+# about a home in it. For a box you program yourself, use example-room.yaml.
+#
+# It's homeradar-room.yaml with three differences:
+#   - No Wi-Fi details. The Pi gives the box its Wi-Fi over Bluetooth, when
+#     someone scans the box's sticker in the app (the open Improv standard).
+#   - No key. Each box gets its own when it's made (make-box.py), kept apart
+#     from the program, so an update can be the same file for every box.
+#   - The box's name ends in the last 6 digits of its hardware address.
+#
+# Build it with: esphome compile esphome/kit/room-box.yaml
+# Then see docs/KIT.md, step 4.
+substitutions:
+  name: homeradar-box
+  friendly_name: Room Box
+
+packages:
+  room: !include ../homeradar-room.yaml
+
+esphome:
+  name_add_mac_suffix: true
+  # Not "homeradar.room_box": the bridge only updates boxes with this name. A
+  # box programmed from ESPHome has its Wi-Fi and key inside its program, and
+  # would lose both.
+  project:
+    name: homeradar.kit_box
+    version: "1.0.0"
+  on_boot:
+    # Updates are encrypted with the box's key. ESPHome would also take one
+    # without encryption, so give those a password nobody knows, new each time.
+    priority: 600
+    then:
+      - lambda: |-
+          uint8_t random[16];
+          random_bytes(random, sizeof(random));
+          id(box_ota).set_auth_password(format_hex(random, sizeof(random)));
+
+wifi:
+  ssid: !remove
+  password: !remove
+  # No network of its own: anyone nearby could use it to move the box.
+  ap: !remove
+
+captive_portal: !remove
+
+api:
+  # No key here: see make-box.py.
+  encryption:
+
+ota:
+  - platform: esphome
+    id: box_ota
+    # Replaced at every start, above. Only in ESPHome's safe mode (after 10
+    # failed starts in a row) does this one count.
+    password: "replaced-at-start"
+
+improv_ble:
+  # Boxes have no button to press.
+  authorizer: none
+
+# A box that isn't set up within half an hour stops offering until it's
+# unplugged and plugged in again.
+provisioning:
+  timeout: 30min

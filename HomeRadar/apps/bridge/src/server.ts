@@ -5,7 +5,9 @@ import { BRIDGE_WS_PATH, PROTOCOL_VERSION, placesFromLive, type SubscriptionInfo
 import { WebSocketServer } from "ws";
 import { handleAdmin, type AdminContext } from "./admin";
 import { PairingDesk } from "./approvals";
+import { BoxJoinDesk } from "./boxes/join";
 import { DirectSource } from "./boxes/source";
+import { BoxUpdates, type BoxProgramFile } from "./boxes/updates";
 import { PhoneKeyDesk } from "./phones/capture";
 import { BridgeSetup } from "./setup";
 import { ClientHub } from "./clients";
@@ -46,6 +48,10 @@ export interface BridgeServerOptions {
   defaultRelayUrl?: string | null;
   /** Gets phones' keys over Bluetooth (phones/capture.ts); null: this computer can't. */
   phoneKeyCommand?: readonly string[] | null;
+  /** Gives kit boxes their Wi-Fi over Bluetooth (boxes/join.ts); null: this computer can't. */
+  boxWifiCommand?: readonly string[] | null;
+  /** The newest program for kit boxes (boxes/updates.ts). */
+  boxProgram?: BoxProgramFile | null;
 }
 
 export interface BridgeServer {
@@ -85,6 +91,7 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
   const source = options.source;
   let setup: BridgeSetup | null = null;
   let phoneKeys: PhoneKeyDesk | null = null;
+  let joins: BoxJoinDesk | null = null;
   if (source instanceof DirectSource) {
     phoneKeys = new PhoneKeyDesk(
       options.phoneKeyCommand ?? null,
@@ -94,6 +101,7 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
       },
       log,
     );
+    joins = new BoxJoinDesk({ command: options.boxWifiCommand ?? null, source, store: options.store, log });
     setup = new BridgeSetup({
       store: options.store,
       source,
@@ -101,6 +109,8 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
       history,
       pairings,
       phoneKeys,
+      joins,
+      updates: new BoxUpdates({ source, store: options.store, program: options.boxProgram ?? null, log }),
       deviceRemoved: (id) => hub.closeDevice(id),
       ownersChanged: () => hub.helloAgain(),
     });
@@ -201,6 +211,7 @@ export async function startBridgeServer(options: BridgeServerOptions): Promise<B
     pairings,
     close: async () => {
       phoneKeys?.cancel();
+      joins?.cancel();
       subscriptions?.stop();
       subscriptions?.off("change", onSubscription);
       remote.stop();

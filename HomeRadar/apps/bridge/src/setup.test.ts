@@ -203,7 +203,7 @@ describe("setting up from a phone", () => {
     expect(await phone.setup({ do: "add_box", address: "nowhere.local", key: BOX_KEY, room: "Kitchen" })).toMatchObject({ ok: false, message: expect.stringMatching(/Couldn't reach/) as string });
     expect(await phone.setup({ do: "add_box", address: "kitchen.local", key: BOX_KEY, room: "Kitchen" })).toEqual({ ok: true, message: "" });
     await waitFor(() => phone.bridge.setup!.boxes[0]?.status === "connected");
-    expect(phone.bridge.setup!.boxes).toEqual([{ id: "kitchen_radar", name: "Kitchen Radar", room: "Kitchen", host: "kitchen.local", status: "connected" }]);
+    expect(phone.bridge.setup!.boxes).toEqual([{ id: "kitchen_radar", name: "Kitchen Radar", room: "Kitchen", host: "kitchen.local", status: "connected", version: null, update: null }]);
     expect((await phone.setup({ do: "add_phone_key", name: "Juan", key: PHONE_KEY })).ok).toBe(true);
     expect(phone.bridge.setup!.people).toEqual([expect.objectContaining({ name: "Juan", hasKey: true, room: null, heardBy: [] })]);
     expect(JSON.stringify(phone.bridge)).not.toMatch(new RegExp(`${PHONE_KEY}|${BOX_KEY.slice(0, 20)}`));

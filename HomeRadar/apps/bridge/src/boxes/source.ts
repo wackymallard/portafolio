@@ -30,6 +30,12 @@ const UNAVAILABLE = "unavailable";
 
 export type BoxProblem = "unreachable" | "wrong_key";
 
+/** The program a box runs. */
+export interface BoxProgram {
+  project: string;
+  version: string;
+}
+
 /** What a box said about itself when it was added. */
 interface BoxIntro {
   deviceName: string;
@@ -99,12 +105,20 @@ export function stateText(event: { type: string; state?: unknown; missingState?:
 class BoxLink {
   problem: BoxProblem | null = null;
   connected = false;
+  /** The program it runs, once it has said. */
+  program: BoxProgram | null = null;
   private client: EspHomeClient | null = null;
   private retry: NodeJS.Timeout | null = null;
   private wait: number;
   private stopped = false;
   private attempt = 0;
   private listening: AbortController | null = null;
+
+  /** Where the box is now: the router may have given it a new address since it was added. */
+  get where(): { host: string; port: number } {
+    const found = this.options.finder?.boxes().find((b) => b.deviceName === this.box.deviceName);
+    return { host: found?.address ?? this.box.host, port: found?.port ?? this.box.port };
+  }
 
   constructor(
     readonly box: StoredBox,
@@ -118,12 +132,9 @@ class BoxLink {
     if (this.stopped) return;
     const attempt = ++this.attempt;
     const { box } = this;
-    // The router may have given the box a new address since it was added.
-    const found = this.options.finder?.boxes().find((b) => b.deviceName === box.deviceName);
     const client = this.options.createClient({
       clientId: "HomeRadar",
-      host: found?.address ?? box.host,
-      port: found?.port ?? box.port,
+      ...this.where,
       psk: box.key,
       // This class does the trying again, so the first connection and later ones behave the same.
       reconnect: false,
@@ -158,6 +169,8 @@ class BoxLink {
       client.disconnect();
       return;
     }
+    const info = client.deviceInfo();
+    this.program = info?.projectName && info.projectVersion ? { project: info.projectName.slice(0, 64), version: info.projectVersion.slice(0, 32) } : null;
     this.connected = true;
     this.problem = null;
     this.wait = this.options.retryMs;
@@ -293,6 +306,17 @@ export class DirectSource extends EventEmitter implements HomeSource {
     return link?.connected ? "connected" : (link?.problem ?? "connecting");
   }
 
+  /** A connected box's program, and where to send it a new one. */
+  running(id: string): { program: BoxProgram; host: string } | null {
+    const link = this.links.get(id);
+    return link?.connected && link.program ? { program: link.program, host: link.where.host } : null;
+  }
+
+  /** A kit box announcing itself, by the hardware address on its sticker. */
+  findByMac(mac: string): FoundBox | null {
+    return this.options.finder?.boxes().find((b) => b.mac === mac) ?? null;
+  }
+
   /** Boxes announcing themselves on the network that haven't been added. */
   found(): FoundBox[] {
     const added = new Set(this.store.boxes.map((b) => b.deviceName));
@@ -300,7 +324,7 @@ export class DirectSource extends EventEmitter implements HomeSource {
   }
 
   /** Connects to a box once to check its address and key, then keeps it. Throws with words for the setup page. */
-  async addBox(input: { address: string; key: string; room: string }): Promise<StoredBox> {
+  async addBox(input: { address: string; key: string; room: string; kit?: boolean }): Promise<StoredBox> {
     const where = parseBoxAddress(input.address);
     if (!where) throw new Error("That isn't a box's address. It looks like kitchen-radar.local or 192.168.1.50.");
     const key = input.key.trim();
@@ -317,13 +341,22 @@ export class DirectSource extends EventEmitter implements HomeSource {
     if (!id || this.store.boxes.some((b) => b.id === id)) {
       throw new Error(`Another box is already called ${intro.name}. Give each box its own name in ESPHome.`);
     }
-    const box: StoredBox = { id, name: intro.name.slice(0, 64), deviceName: intro.deviceName, mac: intro.mac, ...where, key, room };
+    const box: StoredBox = { id, name: input.kit ? this.kitName(room) : intro.name.slice(0, 64), deviceName: intro.deviceName, mac: intro.mac, ...where, key, room };
     await this.store.addBox(box);
     this.prepare(box);
     this.updateRegistries();
     this.link(box);
     this.boxChanged();
     return box;
+  }
+
+  /** Kit boxes all call themselves "Room Box" and some digits: the room says more. */
+  private kitName(room: string): string {
+    const taken = new Set(this.store.boxes.map((b) => b.name));
+    for (let n = 1; ; n++) {
+      const name = n === 1 ? `${room} box` : `${room} box ${n}`;
+      if (!taken.has(name)) return name;
+    }
   }
 
   async removeBox(id: string): Promise<void> {

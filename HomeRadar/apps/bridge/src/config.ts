@@ -32,6 +32,10 @@ export interface BridgeConfig {
    * its arguments, or null. It needs administrator rights, so it's off until set.
    */
   phoneKeyCommand: string[] | null;
+  /** Gives kit boxes their Wi-Fi over Bluetooth (BRIDGE_BOX_WIFI_COMMAND). */
+  boxWifiCommand: string[] | null;
+  /** The newest program for kit boxes (BRIDGE_BOX_PROGRAM_DIR). */
+  boxProgramDir: string | null;
   warnings: string[];
 }
 
@@ -133,6 +137,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BridgeConfig {
     historyCapDays,
     relayUrl,
     phoneKeyCommand: standalone ? (setting(env.BRIDGE_PHONE_KEY_COMMAND)?.split(/\s+/) ?? null) : null,
+    boxWifiCommand: standalone ? (setting(env.BRIDGE_BOX_WIFI_COMMAND)?.split(/\s+/) ?? null) : null,
+    boxProgramDir: standalone ? (setting(env.BRIDGE_BOX_PROGRAM_DIR) ?? null) : null,
     warnings,
   };
 }

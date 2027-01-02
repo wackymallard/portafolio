@@ -103,7 +103,8 @@ describe("reading a box", () => {
 
   it("reads announcements, and skips ones it can't use", () => {
     const service = { name: "kitchen-radar", host: "kitchen-radar.local", port: 6053, addresses: ["fe80::1", "192.168.1.50"], txt: { friendly_name: "Kitchen Radar" } };
-    expect(foundBox(service)).toEqual({ deviceName: "kitchen-radar", name: "Kitchen Radar", address: "192.168.1.50", port: 6053 });
+    expect(foundBox(service)).toEqual({ deviceName: "kitchen-radar", name: "Kitchen Radar", address: "192.168.1.50", port: 6053, mac: "", kit: false });
+    expect(foundBox({ ...service, txt: { mac: "063569abf679", project_name: "homeradar.kit_box" } })).toMatchObject({ mac: "063569ABF679", kit: true });
     expect(foundBox({ ...service, addresses: ["fe80::1"] })).toBeNull();
     expect(foundBox({ ...service, name: "<script>" })).toBeNull();
   });
@@ -202,7 +203,7 @@ describe("DirectSource", () => {
     await add();
     await source.stop();
     box.hosts = [];
-    const finder = { boxes: () => [{ deviceName: "kitchen-radar", name: "Kitchen Radar", address: "192.168.1.99", port: 6053 }], stop: () => {} };
+    const finder = { boxes: () => [{ deviceName: "kitchen-radar", name: "Kitchen Radar", address: "192.168.1.99", port: 6053, mac: "", kit: false }], stop: () => {} };
     source = new DirectSource(await BridgeStore.open(dir), { createClient: box.client, finder });
     expect(target()).toBe("unavailable");
     expect(source.found()).toEqual([]);

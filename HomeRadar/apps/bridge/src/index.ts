@@ -1,6 +1,7 @@
 import { findDashboard } from "./dashboard";
 import { startBoxFinder } from "./boxes/finder";
 import { DirectSource } from "./boxes/source";
+import { readBoxProgram } from "./boxes/updates";
 import { loadConfig } from "./config";
 import { HomeAssistantClient } from "./ha/client";
 import { HistoryStore } from "./history";
@@ -68,6 +69,8 @@ const server = await startBridgeServer({
   subscriptions,
   defaultRelayUrl: config.relayUrl,
   phoneKeyCommand: config.phoneKeyCommand,
+  boxWifiCommand: config.boxWifiCommand,
+  boxProgram: config.boxProgramDir ? await readBoxProgram(config.boxProgramDir, log) : null,
 });
 
 const stopAdvertising = config.mdns ? advertise({ name: config.bridgeName, port: server.port, bridgeId: store.bridgeId, log }) : null;

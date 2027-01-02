@@ -1,10 +1,11 @@
-import { formatPairingCode, type SetupAction, type SetupState } from "@homeradar/core";
+import { boxStickerName, formatPairingCode, parseBoxSticker, type BoxJoin, type BoxSticker, type BoxUpdate, type SetupAction, type SetupState } from "@homeradar/core";
 import Ionicons from "@expo/vector-icons/Ionicons";
-import { router } from "expo-router";
+import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { ActivityIndicator, KeyboardAvoidingView, Platform, StyleSheet, TextInput, View } from "react-native";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
+import { CAN_SCAN, Scanner } from "@/components/Scanner";
 import { Screen } from "@/components/Screen";
 import { Txt } from "@/components/Txt";
 import { Chip } from "@/editor/ui";
@@ -100,6 +101,22 @@ function Row({ title, lines, color, children, first }: { title: string; lines: {
   );
 }
 
+function RoomInput({ room, rooms, onChange }: { room: string; rooms: string[]; onChange: (room: string) => void }) {
+  return (
+    <>
+      <Input label="Room it's in" value={room} onChangeText={onChange} maxLength={40} testID="box-room" />
+      {rooms.length > 0 ? (
+        <View style={styles.chips}>
+          {rooms.map((name) => (
+            <Chip key={name} label={name} selected={name === room} onPress={() => onChange(name)} />
+          ))}
+        </View>
+      ) : null}
+    </>
+  );
+}
+
+/** A box programmed from ESPHome: its key is typed. */
 function AddBox({ box, rooms, onDone }: { box: { name: string; address: string } | null; rooms: string[]; onDone: () => void }) {
   const { run, busy, error } = useRun();
   const [address, setAddress] = useState("");
@@ -112,14 +129,7 @@ function AddBox({ box, rooms, onDone }: { box: { name: string; address: string }
     <View style={styles.form} testID="add-box-form">
       <Txt variant="label">{box ? `Add ${box.name}` : "Add a box by its address"}</Txt>
       {box ? null : <Input label="Address, like kitchen-radar.local" value={address} onChangeText={setAddress} autoCapitalize="none" testID="box-address" />}
-      <Input label="Room it's in" value={room} onChangeText={setRoom} maxLength={40} testID="box-room" />
-      {rooms.length > 0 ? (
-        <View style={styles.chips}>
-          {rooms.map((name) => (
-            <Chip key={name} label={name} selected={name === room} onPress={() => setRoom(name)} />
-          ))}
-        </View>
-      ) : null}
+      <RoomInput room={room} rooms={rooms} onChange={setRoom} />
       <Input label="Key" value={key} onChangeText={setKey} autoCapitalize="none" secureTextEntry testID="box-key" />
       <Txt variant="caption">The key is the 44 characters on the “key:” line of the box's file in ESPHome. It goes to the bridge, and isn't kept on this phone.</Txt>
       <Problem text={error} />
@@ -137,35 +147,214 @@ function AddBox({ box, rooms, onDone }: { box: { name: string; address: string }
   );
 }
 
-function Boxes({ setup, rooms }: { setup: SetupState; rooms: string[] }) {
+interface Wifi {
+  ssid: string;
+  password: string;
+}
+
+function ScanSticker({ onSticker, onCancel }: { onSticker: (sticker: BoxSticker) => void; onCancel: () => void }) {
+  const [link, setLink] = useState("");
+  const [problem, setProblem] = useState<string | null>(null);
+  const read = (text: string) => {
+    const sticker = parseBoxSticker(text);
+    if (sticker) onSticker(sticker);
+    else setProblem("That isn't a room box's sticker. It's the square code on the box itself.");
+  };
+  return (
+    <View style={styles.form} testID="scan-sticker">
+      <Txt variant="label">{CAN_SCAN ? "Scan the sticker on the box" : "Paste the link from the box's sticker"}</Txt>
+      {CAN_SCAN ? <Scanner of="the room box" onCode={read} /> : null}
+      <Txt variant="caption">{CAN_SCAN ? "Or paste the link that the phone's own camera shows for it:" : "On an iPhone or Android phone, the app scans it with the camera."}</Txt>
+      <Input label="homeradar://box…" value={link} onChangeText={setLink} autoCapitalize="none" secureTextEntry testID="sticker-link" />
+      <Problem text={problem} />
+      <View style={styles.buttons}>
+        <Button label="Next" kind={CAN_SCAN ? "secondary" : "primary"} compact disabled={!link.trim()} onPress={() => read(link)} testID="sticker-next" />
+        <Button label="Cancel" kind="ghost" compact onPress={onCancel} />
+      </View>
+    </View>
+  );
+}
+
+const JOIN_STEPS: Partial<Record<BoxJoin["stage"], string>> = {
+  looking: "Looking for the box over Bluetooth…",
+  joining: "Found it. It's joining your Wi-Fi…",
+  connecting: "It's on your Wi-Fi. Connecting to it…",
+};
+
+/** A kit box: its sticker has the key, and the bridge gives it the Wi-Fi. */
+function AddKitBox({
+  sticker,
+  setup,
+  rooms,
+  wifi,
+  onWifi,
+  onDone,
+}: {
+  sticker: BoxSticker | null;
+  setup: SetupState;
+  rooms: string[];
+  wifi: Wifi;
+  onWifi: (wifi: Wifi) => void;
+  onDone: () => void;
+}) {
   const { run, busy, error } = useRun();
-  const [adding, setAdding] = useState<{ name: string; address: string } | "typed" | null>(null);
+  const [room, setRoom] = useState("");
+  // A box can still be listed for a while after it left the Wi-Fi: if it didn't answer, ask for the Wi-Fi after all.
+  const [failed, setFailed] = useState(false);
+  const { join } = setup;
+
+  if (join) {
+    const step = JOIN_STEPS[join.stage];
+    return (
+      <View style={styles.form} testID={`join-${join.stage}`}>
+        <Txt variant="label">{join.name}</Txt>
+        {step ? (
+          <View style={styles.waiting}>
+            <ActivityIndicator color={colors.accent} size="small" />
+            <Txt muted style={styles.flex} accessibilityLiveRegion="polite">
+              {step}
+            </Txt>
+          </View>
+        ) : null}
+        {join.stage === "done" ? <Txt color={colors.ok}>Added. Now hang it where it belongs, and place it on your floor plan.</Txt> : null}
+        {join.stage === "failed" ? <Problem text={join.message} /> : null}
+        <Problem text={error} />
+        <View style={styles.buttons}>
+          {join.stage === "failed" && sticker ? (
+            <Button label="Try again" compact disabled={busy} onPress={() => void run({ do: "add_kit_box_cancel" }).then(setFailed)} testID="join-again" />
+          ) : null}
+          <Button
+            label={join.stage === "done" ? "Done" : "Cancel"}
+            kind={join.stage === "done" ? "primary" : "ghost"}
+            compact
+            disabled={busy}
+            onPress={() => void run({ do: "add_kit_box_cancel" }).then((ok) => ok && onDone())}
+            testID="join-close"
+          />
+        </View>
+      </View>
+    );
+  }
+  if (!sticker) return null;
+
+  const name = boxStickerName(sticker.mac);
+  const onWifiAlready = !failed && setup.found.some((b) => b.kit && b.name === name);
+  return (
+    <View style={styles.form} testID="kit-box-form">
+      <Txt variant="label">{name}</Txt>
+      {onWifiAlready ? (
+        <Txt variant="caption">It's on your Wi-Fi already.</Txt>
+      ) : (
+        <Txt>Plug it in close to the HomeRadar Bridge, just for this. You can hang it in its room afterwards.</Txt>
+      )}
+      <RoomInput room={room} rooms={rooms} onChange={setRoom} />
+      {onWifiAlready ? null : (
+        <>
+          <Input label="Wi-Fi name" value={wifi.ssid} onChangeText={(ssid) => onWifi({ ...wifi, ssid })} autoCapitalize="none" maxLength={32} testID="wifi-name" />
+          <Input
+            label="Wi-Fi password"
+            value={wifi.password}
+            onChangeText={(password) => onWifi({ ...wifi, password })}
+            autoCapitalize="none"
+            secureTextEntry
+            maxLength={64}
+            testID="wifi-password"
+          />
+          <Txt variant="caption">
+            Boxes need a 2.4 GHz network. The password goes to the bridge, which passes it to the box over Bluetooth. Only the box keeps it.
+          </Txt>
+        </>
+      )}
+      <Problem text={error} />
+      <View style={styles.buttons}>
+        <Button
+          label="Add box"
+          compact
+          disabled={busy || !room.trim() || (!onWifiAlready && !wifi.ssid.trim())}
+          onPress={() => void run({ do: "add_kit_box", ...sticker, room, ...(onWifiAlready ? { ssid: "", password: "" } : wifi) })}
+          testID="kit-box-add"
+        />
+        <Button label="Cancel" kind="ghost" compact disabled={busy} onPress={onDone} />
+      </View>
+    </View>
+  );
+}
+
+function updateLine(update: BoxUpdate): { text: string; color?: string } {
+  switch (update.stage) {
+    case "available":
+      return { text: `Update ${update.version} is ready. Takes about a minute.` };
+    case "sending":
+      return { text: `Updating… ${update.percent}%. Keep it plugged in.`, color: colors.accent };
+    case "restarting":
+      return { text: "Updated. Starting again…", color: colors.accent };
+    case "failed":
+      return { text: update.message ?? "The update didn't work.", color: colors.danger };
+  }
+}
+
+type Adding = { name: string; address: string } | "typed" | "scan" | BoxSticker;
+
+function Boxes({ setup, rooms, scanned }: { setup: SetupState; rooms: string[]; scanned: BoxSticker | null }) {
+  const { run, busy, error } = useRun();
+  const [adding, setAdding] = useState<Adding | null>(scanned);
+  // Kept while this screen is open, so a second box doesn't ask again.
+  const [wifi, setWifi] = useState<Wifi>({ ssid: "", password: "" });
+  const sticker = adding !== null && typeof adding === "object" && "mac" in adding ? adding : null;
+  const done = () => setAdding(null);
+
+  let form: ReactNode = null;
+  // Coming back to this screen in the middle of adding a box picks it up again.
+  if (setup.join || sticker) form = <AddKitBox key="kit" sticker={sticker} setup={setup} rooms={rooms} wifi={wifi} onWifi={setWifi} onDone={done} />;
+  else if (adding === "scan") form = <ScanSticker onSticker={setAdding} onCancel={done} />;
+  else if (adding === "typed") form = <AddBox key="typed" box={null} rooms={rooms} onDone={done} />;
+  else if (adding && "address" in adding) form = <AddBox key={adding.address} box={adding} rooms={rooms} onDone={done} />;
+
   return (
     <Card testID="setup-boxes">
       <Txt variant="heading">Room boxes</Txt>
-      {setup.boxes.map((box, i) => (
-        <Row
-          key={box.id}
-          first={i === 0}
-          title={box.name}
-          lines={[{ text: box.room }, BOX_STATUS[box.status]]}
-        >
-          <Remove label={`Remove ${box.name}`} hint="The bridge forgets the box and its key." disabled={busy} onConfirm={() => void run({ do: "remove_box", id: box.id })} />
-        </Row>
-      ))}
-      {adding ? (
-        <AddBox key={adding === "typed" ? "typed" : adding.address} box={adding === "typed" ? null : adding} rooms={rooms} onDone={() => setAdding(null)} />
-      ) : (
+      {setup.boxes.map((box, i) => {
+        const updating = box.update?.stage === "sending" || box.update?.stage === "restarting";
+        return (
+          <Row
+            key={box.id}
+            first={i === 0}
+            title={box.name}
+            lines={[{ text: box.room }, ...(updating ? [] : [BOX_STATUS[box.status]]), ...(box.update ? [updateLine(box.update)] : [])]}
+          >
+            <View style={styles.side}>
+              {box.update && !updating ? (
+                <Button
+                  label={box.update.stage === "failed" ? "Try again" : "Update"}
+                  kind="secondary"
+                  compact
+                  disabled={busy || box.status !== "connected"}
+                  onPress={() => void run({ do: "update_box", id: box.id })}
+                  testID={`update-${box.id}`}
+                />
+              ) : null}
+              <Remove
+                label={`Remove ${box.name}`}
+                hint="The bridge forgets the box and its key."
+                disabled={busy || updating}
+                onConfirm={() => void run({ do: "remove_box", id: box.id })}
+              />
+            </View>
+          </Row>
+        );
+      })}
+      {form ?? (
         <>
           {setup.found.map((box) => (
             <Row key={box.address} first={false} title={box.name} lines={[{ text: "Found on your Wi-Fi" }]}>
-              <Button label="Add" kind="secondary" compact onPress={() => setAdding(box)} testID={`add-${box.name}`} />
+              <Button label={box.kit ? "Scan sticker" : "Add"} kind="secondary" compact onPress={() => setAdding(box.kit ? "scan" : box)} testID={`add-${box.name}`} />
             </Row>
           ))}
-          {setup.boxes.length === 0 && setup.found.length === 0 ? (
-            <Txt muted>No boxes yet. Plug one in: it shows up here once it's on your Wi-Fi.</Txt>
-          ) : null}
-          <Button label="Add a box by its address" kind="ghost" compact onPress={() => setAdding("typed")} testID="add-box-typed" />
+          {setup.boxes.length === 0 && setup.found.length === 0 ? <Txt muted>No boxes yet. Scan the sticker on one to add it.</Txt> : null}
+          <View style={styles.buttons}>
+            <Button label="Add a room box" kind="secondary" icon="qr-code-outline" compact onPress={() => setAdding("scan")} testID="add-box-scan" />
+            <Button label="It has no sticker" kind="ghost" compact onPress={() => setAdding("typed")} testID="add-box-typed" />
+          </View>
         </>
       )}
       <Problem text={error} />
@@ -374,6 +563,8 @@ export default function ManageScreen() {
   }, [pairing, source, startHome]);
 
   const rooms = useMemo(() => [...new Set(homeFloors.flatMap((f) => f.rooms.map((r) => r.name)))].slice(0, 20), [homeFloors]);
+  const { box } = useLocalSearchParams<{ box?: string }>();
+  const scanned = useMemo(() => (box ? parseBoxSticker(box) : null), [box]);
   const setup = bridge?.setup;
   const features = status === "live" ? bridge?.features : null;
 
@@ -411,7 +602,7 @@ export default function ManageScreen() {
   } else {
     body = (
       <>
-        <Boxes setup={setup} rooms={rooms} />
+        <Boxes key={box ?? ""} setup={setup} rooms={rooms} scanned={scanned} />
         <People setup={setup} />
         <Phones setup={setup} />
         <Card>

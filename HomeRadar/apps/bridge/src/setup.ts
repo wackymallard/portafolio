@@ -1,6 +1,8 @@
 import type { SetupAction, SetupState } from "@homeradar/core";
 import type { PairingDesk } from "./approvals";
+import type { BoxJoinDesk } from "./boxes/join";
 import type { DirectSource } from "./boxes/source";
+import type { BoxUpdates } from "./boxes/updates";
 import type { HistoryStore } from "./history";
 import type { HomeModel } from "./home";
 import type { PhoneKeyDesk } from "./phones/capture";
@@ -18,6 +20,8 @@ export interface SetupOptions {
   history: HistoryStore | null;
   pairings: PairingDesk;
   phoneKeys: PhoneKeyDesk;
+  joins: BoxJoinDesk;
+  updates: BoxUpdates;
   /** A phone was removed: disconnect it. */
   deviceRemoved(id: string): void;
   /** A phone may do more, or less, than before: tell it. */
@@ -30,10 +34,19 @@ export class BridgeSetup {
   constructor(private readonly options: SetupOptions) {}
 
   state(deviceId: string | null): SetupState {
-    const { store, source, pairings, phoneKeys } = this.options;
+    const { store, source, pairings, phoneKeys, joins, updates } = this.options;
     return {
-      boxes: source.boxes.map((b) => ({ id: b.id, name: b.name, room: b.room, host: b.host, status: source.boxStatus(b.id) })),
-      found: source.found().map((b) => ({ name: b.name, address: `${b.address}:${b.port}` })),
+      boxes: source.boxes.map((b) => ({
+        id: b.id,
+        name: b.name,
+        room: b.room,
+        host: b.host,
+        status: source.boxStatus(b.id),
+        version: source.running(b.id)?.program.version ?? null,
+        update: updates.state(b.id),
+      })),
+      found: source.found().map((b) => ({ name: b.name, address: `${b.address}:${b.port}`, kit: b.kit })),
+      join: joins.state,
       people: store.people.map((p) => {
         const state = source.states.get(p.phoneAreaEntity)?.state;
         return {
@@ -56,10 +69,19 @@ export class BridgeSetup {
 
   /** Throws with words for the phone when it can't be done. */
   async run(action: SetupAction): Promise<void> {
-    const { store, source, model, history, pairings, phoneKeys } = this.options;
+    const { store, source, model, history, pairings, phoneKeys, joins, updates } = this.options;
     switch (action.do) {
       case "add_box":
         await source.addBox(action);
+        return;
+      case "add_kit_box":
+        joins.start(action);
+        return;
+      case "add_kit_box_cancel":
+        joins.cancel();
+        return;
+      case "update_box":
+        updates.start(action.id);
         return;
       case "remove_box":
         await source.removeBox(action.id);

@@ -9,7 +9,6 @@ import {
   requestPairing,
   type PairRequest,
 } from "@homeradar/core";
-import { CameraView, useCameraPermissions, type BarcodeScanningResult } from "expo-camera";
 import { router, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -27,6 +26,7 @@ import Ionicons from "@expo/vector-icons/Ionicons";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
 import { Card } from "@/components/Card";
+import { CAN_SCAN, Scanner } from "@/components/Scanner";
 import { Txt } from "@/components/Txt";
 import {
   browseBridges,
@@ -38,9 +38,6 @@ import {
 import { randomBytes } from "@/bridge/random";
 import { useSession, type PairResult } from "@/session/SessionProvider";
 import { colors, fontFamily, radii } from "@/theme";
-
-/** The camera scanner is for the phone app; the web build only takes a pasted link. */
-const CAN_SCAN = Platform.OS === "ios" || Platform.OS === "android";
 
 /** How long to look before suggesting what might be wrong. */
 const LOOKING_HINT_MS = 8_000;
@@ -54,43 +51,6 @@ function deviceLabel(): string {
 
 type Target = { name: string; host: string; port: number };
 type Asking = { target: Target; code: string | null };
-
-function Scanner({ onCode, busy }: { onCode: (data: string) => void; busy: boolean }) {
-  const [permission, requestPermission] = useCameraPermissions();
-
-  if (!permission) {
-    return <ActivityIndicator color={colors.accent} />;
-  }
-  if (!permission.granted) {
-    return (
-      <View style={styles.stack}>
-        <Txt muted>
-          HomeRadar uses the camera only to read the bridge's code. Nothing is recorded or
-          saved.
-        </Txt>
-        {permission.canAskAgain ? (
-          <Button label="Allow camera" icon="camera-outline" onPress={requestPermission} testID="allow-camera" />
-        ) : (
-          <Txt variant="caption">
-            Camera access is turned off for HomeRadar. Turn it on in Settings, or paste the link below instead.
-          </Txt>
-        )}
-      </View>
-    );
-  }
-  return (
-    <View style={styles.cameraFrame}>
-      <CameraView
-        style={StyleSheet.absoluteFill}
-        facing="back"
-        barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
-        onBarcodeScanned={busy ? undefined : (result: BarcodeScanningResult) => onCode(result.data)}
-        accessibilityLabel="Camera view for scanning the pairing code"
-      />
-      <View style={styles.reticle} pointerEvents="none" />
-    </View>
-  );
-}
 
 function FoundList({ onPick }: { onPick: (bridge: FoundBridge) => void }) {
   const [bridges, setBridges] = useState<FoundBridge[]>([]);
@@ -371,7 +331,7 @@ export default function PairScreen() {
               <Txt variant="caption">
                 The setup code that came with the bridge, or “Pair with a QR code” on its setup page.
               </Txt>
-              {CAN_SCAN ? <Scanner onCode={(data) => pairWithLink(data, true)} busy={busy} /> : null}
+              {CAN_SCAN ? <Scanner of="the bridge" onCode={(data) => pairWithLink(data, true)} busy={busy} /> : null}
               <Txt variant="caption">{CAN_SCAN ? "Or paste the link under the code:" : "Paste the link under the code:"}</Txt>
               <TextInput
                 value={link}
@@ -446,22 +406,6 @@ const styles = StyleSheet.create({
     textAlign: "center",
     fontVariant: ["tabular-nums"],
     paddingVertical: 8,
-  },
-  cameraFrame: {
-    width: "100%",
-    aspectRatio: 1,
-    borderRadius: radii.md,
-    overflow: "hidden",
-    backgroundColor: colors.background,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  reticle: {
-    width: "62%",
-    aspectRatio: 1,
-    borderRadius: radii.md,
-    borderWidth: 2,
-    borderColor: colors.accent,
   },
   addressInput: {
     minHeight: 48,

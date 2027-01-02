@@ -38,7 +38,7 @@ if (bundleId === PLACEHOLDER_ID && process.env.EAS_BUILD_PROFILE === "production
 }
 
 const CAMERA_TEXT =
-  "HomeRadar uses the camera only to scan the pairing code shown by your HomeRadar Bridge. Nothing is recorded or saved.";
+  "HomeRadar uses the camera only to scan the codes on your HomeRadar Bridge and room boxes. Nothing is recorded or saved.";
 
 /**
  * The bridge speaks ws:// on your home network: it has no certificate a phone

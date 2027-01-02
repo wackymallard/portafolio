@@ -17,10 +17,30 @@ export interface PhoneKeyCapture {
   message: string | null;
 }
 
+/** A kit box being given its Wi-Fi and added (add_kit_box). */
+export interface BoxJoin {
+  stage: "looking" | "joining" | "connecting" | "done" | "failed";
+  /** What its sticker calls it. */
+  name: string;
+  /** Why it failed. */
+  message: string | null;
+}
+
+/** A newer program for a kit box. */
+export interface BoxUpdate {
+  version: string;
+  stage: "available" | "sending" | "restarting" | "failed";
+  /** How much of it is sent, 0 to 100. */
+  percent: number;
+  /** Why it failed. */
+  message: string | null;
+}
+
 export interface SetupState {
-  boxes: { id: string; name: string; room: string; host: string; status: SetupBoxStatus }[];
-  /** Boxes announcing themselves on the network that aren't added yet. */
-  found: { name: string; address: string }[];
+  boxes: { id: string; name: string; room: string; host: string; status: SetupBoxStatus; version: string | null; update: BoxUpdate | null }[];
+  /** Boxes announcing themselves on the network that aren't added yet. A kit box is added with its sticker. */
+  found: { name: string; address: string; kit: boolean }[];
+  join: BoxJoin | null;
   people: { id: string; name: string; color: string; hasKey: boolean; room: string | null; heardBy: { name: string; rssi: number }[] }[];
   devices: { id: string; label: string; screen: boolean; owner: boolean; you: boolean; lastSeenAt: number | null }[];
   /** Phones asking to pair, with the 6 digits they show. */
@@ -31,6 +51,11 @@ export interface SetupState {
 
 export type SetupAction =
   | { do: "add_box"; address: string; key: string; room: string }
+  /** A kit box, from its sticker. Without a Wi-Fi name it has to be on the Wi-Fi already. */
+  | { do: "add_kit_box"; mac: string; key: string; room: string; ssid: string; password: string }
+  /** Stops adding a kit box, or clears away how it went. */
+  | { do: "add_kit_box_cancel" }
+  | { do: "update_box"; id: string }
   | { do: "remove_box"; id: string }
   | { do: "add_phone_key"; name: string; key: string }
   | { do: "remove_person"; id: string }
@@ -43,6 +68,9 @@ export type SetupAction =
 
 const ACTION_FIELDS: Record<SetupAction["do"], readonly string[]> = {
   add_box: ["address", "key", "room"],
+  add_kit_box: ["mac", "key", "room", "ssid", "password"],
+  add_kit_box_cancel: [],
+  update_box: ["id"],
   remove_box: ["id"],
   add_phone_key: ["name", "key"],
   remove_person: ["id"],
@@ -75,14 +103,30 @@ export function parseSetupAction(value: unknown): SetupAction | null {
 }
 
 const BOX_STATUSES = new Set<unknown>(["connected", "connecting", "unreachable", "wrong_key"]);
+const JOIN_STAGES = new Set<unknown>(["looking", "joining", "connecting", "done", "failed"]);
+const UPDATE_STAGES = new Set<unknown>(["available", "sending", "restarting", "failed"]);
 const STAGES = new Set<unknown>(["starting", "waiting", "done", "failed"]);
+
+const isBoxUpdate = (v: unknown): boolean =>
+  isObject(v) && isText(v.version) && UPDATE_STAGES.has(v.stage) && isNumber(v.percent) && (v.message === null || isText(v.message));
 
 export function isSetupState(v: unknown): v is SetupState {
   if (!isObject(v)) return false;
   const capture = v.capture;
   return (
-    listOf(v.boxes, (b) => isText(b.id) && isText(b.name) && isText(b.room) && isText(b.host) && BOX_STATUSES.has(b.status)) &&
-    listOf(v.found, (b) => isText(b.name) && isText(b.address)) &&
+    listOf(
+      v.boxes,
+      (b) =>
+        isText(b.id) &&
+        isText(b.name) &&
+        isText(b.room) &&
+        isText(b.host) &&
+        BOX_STATUSES.has(b.status) &&
+        (b.version === null || isText(b.version)) &&
+        (b.update === null || isBoxUpdate(b.update)),
+    ) &&
+    listOf(v.found, (b) => isText(b.name) && isText(b.address) && typeof b.kit === "boolean") &&
+    (v.join === null || (isObject(v.join) && JOIN_STAGES.has(v.join.stage) && isText(v.join.name) && (v.join.message === null || isText(v.join.message)))) &&
     listOf(
       v.people,
       (p) =>

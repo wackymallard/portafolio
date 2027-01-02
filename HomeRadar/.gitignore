@@ -29,3 +29,8 @@ dist-web/
 
 # Wrangler dev secrets (RevenueCat secret key for the shared relay, milestone 8)
 .dev.vars
+
+# Kit room boxes: stickers hold keys, and built programs (docs/KIT.md)
+/stickers/
+/box-program/
+/esphome/kit/stickers/
