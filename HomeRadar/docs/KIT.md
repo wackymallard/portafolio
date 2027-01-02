@@ -15,8 +15,8 @@ hardware. Both use the same bridge, app, floor plans and room boxes.
 | 2 | The Pi works out who is who from their phones (Bermuda's job today) | **Built**, see below. Not tried with a real phone |
 | 3 | Setup from the app, for a Pi with no screen, including getting a phone's key without a Mac | **Built**, see below. Not tried with a real Pi or phone |
 | 4 | Room boxes that arrive programmed: join Wi-Fi from the phone, each with its own key on a sticker, updates from the Pi | **Built**, see below. Not tried on a real ESP32 |
-| 5 | A ready-made memory card for the Pi that starts HomeRadar by itself and updates safely. Also: a way to reset a Pi whose only owner phone is lost (see step 3) | Next |
-| 6 | A few kits in other people's homes | |
+| 5 | A ready-made memory card for the Pi that starts HomeRadar by itself and updates safely. Also: a way to reset a Pi whose only owner phone is lost (see step 3) | **Built**, see below. Not tried on a real Pi |
+| 6 | A few kits in other people's homes | Next, once your own kit works at home |
 | 7 | Clearances to sell, final parts, packaging, support | Ask about these before buying parts in bulk |
 
 ## Step 1: what works now
@@ -112,10 +112,8 @@ Then in `.env`:
 **Limits for now**
 
 - A lost phone: if it was the only owner, only the setup page on the Pi
-  itself can make a new setup code. So make a second phone an owner. The card
-  in step 5 needs a reset that works with no screen.
-- The sticker is for the first phone only, so a second-hand kit needs that
-  reset too.
+  itself can make a new setup code. So make a second phone an owner. Step 5's
+  card has a reset for this, and for a second-hand kit.
 - Remote access and pairing wall screens are still on the setup page only.
 - Anyone within Bluetooth range could pair during the 3 minutes it waits, and
   would be added under that person's name. Check the phone itself says it
@@ -204,6 +202,92 @@ compiling the program for an ESP32, or running it on one. The open questions
 there are whether Improv, listening for phones and the radar fit in its memory
 together, and the Pi reaching a real box over Bluetooth.
 
+## Step 5: the ready-made memory card
+
+**For the buyer.** Plug the Pi in and wait about two minutes. Then, with the
+HomeRadar app installed:
+
+1. Scan the sticker's first code to join the Pi's own Wi-Fi, "HomeRadar" and a
+   few letters. If the phone says it has no internet, stay on it. With a
+   network cable in the Pi, skip this.
+2. Scan the second code and tap Pair.
+3. Pick your Wi-Fi and type its password. The Pi moves over; put the phone back
+   on your Wi-Fi too. If the password was wrong, the Pi's own Wi-Fi comes back.
+
+Later, if your Wi-Fi is gone for three minutes (a new router, a new home), the
+Pi's own Wi-Fi comes back so you can do step 3 again.
+
+**The Pi's power button**
+
+| Press | What happens |
+| --- | --- |
+| Once | Shuts down safely |
+| 5 to 7 times, quickly | Forgets every phone and the activity history. Rooms, boxes and people stay. The sticker's second code works again |
+| 10 times or more, quickly | Erases everything, the Wi-Fi too: for giving the kit away |
+
+**Updates.** The card holds the whole system twice. An update goes onto the
+copy that isn't running, is checked, and is started once as a trial. If
+HomeRadar works for 30 seconds the Pi keeps it. If not, or if the power goes
+out, it goes back to the version it had. Updates have to be signed with your
+key. The Pi asks for one only when an owner opens Set up, and installs it only
+when they tap Update. Each update is a new build of the card, so it brings
+Debian's security fixes with it.
+
+**What's on it.** Debian 13 with Raspberry Pi's own kernel, made with Raspberry
+Pi's [rpi-image-gen](https://github.com/raspberrypi/rpi-image-gen), plus
+Node.js and the bridge. Nobody can log in: it has no password and no SSH. The
+system can't be changed while it runs; your data is in a separate part. The
+bridge runs without special rights. A small program of ours that has them
+(`homeradar-system.py`) does the Wi-Fi, updates and button.
+
+**Making a card**
+
+1. Once: make your signing key (see the top of `kit/card/pack-update.py`).
+   Without it, cards work but can't be updated later. **Keep the private key
+   off GitHub and back it up.** If it's lost, kits already sold can't be
+   updated.
+2. Build, on 64-bit Linux: `kit/card/build.sh 1.0.0 https://your.site/homeradar/`.
+   The address is where updates will be; leave it out for none. It can't be
+   changed on cards already made, except by an update.
+3. Write `kit/card/out/homeradar-card-1.0.0.img.xz` to a card with Raspberry Pi
+   Imager: **Use custom**, and no to changing settings. 8 GB or larger.
+4. Take the card out and put it back in. On a Mac:
+   `pip3 install segno`, then `python3 kit/card/make-card.py /Volumes/BOOTCONFIG`.
+   It gives the card its own setup code and makes the sticker. Print it, stick
+   it on that Pi, delete the picture.
+
+**Making an update.** Build the next version, run `kit/card/pack-update.py`,
+and put its files at the updates' address, `homeradar-card.json` last.
+
+**Limits for now**
+
+- Raspberry Pi 5 only, because of its power button and how it starts.
+- The card isn't encrypted. Someone who takes it can read what's on it,
+  including the Wi-Fi password and the setup code.
+- Anyone who can press the button and read the sticker can take over the kit.
+  They'd see the rooms and people, but not the history.
+- An update has to be able to read the older version's data, and the other way
+  round, or going back won't work.
+- A card that can't start at all has nothing to fall back on if both copies are
+  damaged: write it again.
+- The Wi-Fi country is set to Canada in `kit/card/config/homeradar-card.yaml`.
+
+**What was tested:** the real card was built and started on an imitated ARM
+computer, with the card's own start-up files and pretend Wi-Fi radios, but not
+the Pi's own kernel. Nothing failed to start. It took its name and setup code
+off the small drive, put up its own Wi-Fi, and a pretend phone joined that with
+the password and reached the bridge. A wrong home Wi-Fi password was reported
+and the Pi's own Wi-Fi came back; the right one worked. After the power was cut,
+its settings and Wi-Fi were still there. A signed update downloaded, was written
+to an emptied second copy, was started as a trial, and was kept. The codes and
+Wi-Fi passwords weren't in the log. Going back from a bad update and the power
+button's resets are only covered by the automatic tests with a pretend card.
+
+**Not tested:** a real Raspberry Pi 5. That covers its kernel, Wi-Fi and
+Bluetooth, the power button, and whether its own start-up program switches
+between the two copies (the test did that by hand). Also an iPhone staying on a
+Wi-Fi without internet, and a download that stops halfway on a slow connection.
+
 ## Before selling
 
 Not legal advice; these are the things to take to someone who knows.
@@ -225,7 +309,8 @@ Not legal advice; these are the things to take to someone who knows.
   in "for ESPHome" ([rules](https://esphome.io/guides/made_for_esphome/)).
 - **The Pi's card.** Raspberry Pi's own
   [rpi-image-gen](https://github.com/raspberrypi/rpi-image-gen) builds custom
-  cards and lists the software on them. It doesn't mention safe updates with a
-  fallback copy, so step 5 has to choose how to do that.
+  cards and lists the software on them; step 5 uses it. The card is full of
+  other people's open-source software: its licences are in `/usr/share/doc` on
+  the card, and for the GPL parts buyers must be able to get the source.
 - **Home Assistant isn't in the kit**, so its name shouldn't be on the box as
   if it were.

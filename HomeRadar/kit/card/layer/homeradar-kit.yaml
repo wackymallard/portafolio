@@ -49,4 +49,6 @@ mmdebstrap:
       chroot "$1" useradd --system --uid 890 --gid 890 --groups bluetooth --home-dir /var/lib/homeradar --no-create-home --shell /usr/sbin/nologin homeradar
       install -d -m 0700 -o 890 -g 890 "$1/var/lib/homeradar"
       install -d -m 0700 -o 0 -g 0 "$1/var/lib/homeradar-system"
+      # How the computer that builds the card reaches the internet isn't the card's business.
+      [ ! -f "$1/etc/apt/apt.conf.d/99mmdebstrap" ] || sed -i '/::Proxy\|::CAInfo/d' "$1/etc/apt/apt.conf.d/99mmdebstrap"
     - $BDEBSTRAP_HOOKS/enable-units "$1" homeradar-prepare homeradar-system homeradar-bridge homeradar-phone-key.socket homeradar-end-trial.timer avahi-daemon

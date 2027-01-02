@@ -71,6 +71,7 @@ network.
 | M10: the kit, step 2 | The bridge recognises phones by their IRK and picks the room from how strongly each box hears them, written as the same `_phone_area` sensor Bermuda would give. It only asks boxes for Bluetooth once a phone is added, because ESPHome gives it to one listener and would cut off Bermuda. |
 | M10: the kit, step 3 | A setup code makes the first phone an owner, which sets up boxes, people and other phones from the app, at home only. The code's secret proves both sides in the existing pairing exchange, never travels, and is deleted once used. The Pi can get a phone's key by Bluetooth pairing, through a separate helper that needs root, so the bridge itself doesn't. |
 | M10: the kit, step 4 | Every kit box runs one program with no Wi-Fi or key in it; its own key is written beside it when it's made and printed on its sticker. The app scans the sticker, and the Pi passes the Wi-Fi to the box over Bluetooth (Improv, which isn't encrypted). The bridge sends updates, only when an owner asks and only to boxes made this way. |
+| M10: the kit, step 5 | A Raspberry Pi 5 card built with rpi-image-gen: the system twice, read-only, with data kept apart. Signed updates go to the spare copy and are kept only if they work (`kit/card`). The Pi puts up its own Wi-Fi until it knows the home's, and the power button resets it. What needs root is in one program, which the bridge asks over a socket. |
 
 ## Repository layout
 
