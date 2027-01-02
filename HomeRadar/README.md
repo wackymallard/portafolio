@@ -26,7 +26,7 @@ can't read.
   your iPhone's Bluetooth key, Bermuda, HomeRadar and the app. Each step
   says what you should see, and what to do if you don't.
 - **The room box program** ([`esphome/homeradar-room.yaml`](esphome/homeradar-room.yaml)),
-  for an ESP32 D1 Mini with an HLK-LD2450. Each room's own file is a few
+  for an ESP32 board with an HLK-LD2450. Each room's own file is a few
   lines ([`esphome/example-room.yaml`](esphome/example-room.yaml)) that pull
   it in, so a fix reaches every box the next time you install. It sends each
   person's position as one `x,y` reading about 4 times a second (ESPHome's
@@ -364,14 +364,19 @@ For the house:
 
 For each room:
 
-- **An ESP32 "D1 Mini" board (ESP32-WROOM-32, USB-C).** Small, cheap, with
-  Wi-Fi and Bluetooth, and the board Bermuda's author uses. The room program
-  is set up for it. (Another ESP32 board works too, but you'd change the
-  pins in its room file.)
+- **An Espressif ESP32-DevKitC-32E board.** Espressif's own ESP32 board,
+  with Wi-Fi and Bluetooth, and its pins come already soldered on, so the
+  wires push straight on. Get the **32E** (the older 32D is fine too), not
+  the **VE**: its pins 16 and 17 are taken by its extra memory. The room
+  program is set up for it. (Another ESP32 board works too, but you may
+  need to change the pins in its room file.)
 - **An HLK-LD2450 radar, with its cable.** It sees up to 3 people in the
   room and where each one is.
 - **4 female-to-female jumper wires** to connect the two, no soldering.
-- **A USB-C power adapter and cable** to keep the box on (any phone charger
+- **A USB cable that fits the board and carries data**, not one that only
+  charges (most DevKitC boards take micro-USB). It gives the box its program
+  from the Pi (step 5).
+- **A USB power adapter** to keep the box on in its room (any phone charger
   will do).
 - Optionally **a small plastic case**. The radar sees through plastic, but
   not through metal.
@@ -436,14 +441,15 @@ minute and refresh.
 next to them on both boards.
 
 ```
-D1 Mini 5V  → LD2450 5V
+Board 5V    → LD2450 5V
 GND         → GND
 IO16 (RX)   → TX
 IO17 (TX)   → RX
 ```
 
 TX goes to RX and RX to TX: the crossing is on purpose. On some boards IO16
-and IO17 are printed as just 16 and 17.
+and IO17 are printed as just 16 and 17. Don't use the board's pins marked
+TX and RX: they carry its own USB connection. Any of its GND pins will do.
 
 **Check your Wi-Fi is 2.4 GHz.** The board can't join a 5 GHz network. If
 your router has one name for both bands, that's fine; if it has a separate
@@ -473,6 +479,9 @@ Where to put it comes later, once you can see it working: see
    substitutions:
      name: kitchen-radar
      friendly_name: Kitchen Radar
+     # Your board. esp32dev is Espressif's ESP32-DevKitC, the guide's board,
+     # and fits most other ESP32 boards.
+     board: esp32dev
 
    packages:
      homeradar:
@@ -1512,7 +1521,9 @@ Milestone 9 first:
   loft's "⚠ no area" and the bedroom's old-firmware and radar-Bluetooth
   warnings.
 - `esphome config` (ESPHome 2026.12.3) on a room file that includes the room
-  program from this folder: valid, no warnings.
+  program from this folder: valid, no warnings. Again after the switch to
+  the DevKitC (`board: esp32dev`), and with a room file's `board:` line
+  replacing the room program's old D1 Mini default: the line wins.
 - `pnpm release:pi` once on this repository, without `--push`: a local
   `homeradar-release` branch with just the app and the room program.
 

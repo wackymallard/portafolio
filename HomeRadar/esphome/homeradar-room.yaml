@@ -12,9 +12,10 @@
 # Nothing leaves your home network: the box only talks to Home Assistant.
 
 substitutions:
-  # A Wemos/Lolin D1 Mini ESP32 (ESP32-WROOM-32). Change these if your board
-  # or wiring is different.
-  board: wemos_d1_mini32
+  # Espressif's ESP32-DevKitC (ESP32-WROOM-32E), the guide's board. esp32dev
+  # also fits most other ESP32 boards. Your room's file can change these if
+  # your board or wiring is different.
+  board: esp32dev
   # The radar's TX goes to this pin...
   uart_rx_pin: GPIO16
   # ...and the radar's RX to this one.

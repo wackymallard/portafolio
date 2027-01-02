@@ -4,6 +4,7 @@
 substitutions:
   name: kitchen-radar
   friendly_name: Kitchen Radar
+  board: esp32dev
 
 packages:
   homeradar: !include ../homeradar-room.yaml

@@ -6,6 +6,9 @@ substitutions:
   name: kitchen-radar
   # What you'll see in Home Assistant and HomeRadar.
   friendly_name: Kitchen Radar
+  # Your board. esp32dev is Espressif's ESP32-DevKitC, the guide's board,
+  # and fits most other ESP32 boards.
+  board: esp32dev
 
 # The HomeRadar room program. ESPHome checks for a new version once a day
 # and uses it the next time you install.
